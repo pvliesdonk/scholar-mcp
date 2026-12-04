@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 from typing import TYPE_CHECKING, Any
@@ -10,10 +11,12 @@ from fastmcp import FastMCP
 from fastmcp.dependencies import Depends
 from fastmcp_pvl_core import register_long_running_tool, tool_boundary
 
+from ._library_copies import LibraryCopies, LibraryCopy, StandardHolding, markdown_stem
 from ._record_types import StandardRecord
 from ._server_deps import get_service
 from ._standards_client import StandardsUpstreamError, resolve_identifier_local
 from ._text_window import DEFAULT_MAX_TEXT_CHARS, page_text
+from ._tools_pdf import _paper_markdown
 from .domain import Service
 
 
@@ -101,7 +104,11 @@ def _describe_failure(failure: StandardsUpstreamError) -> str:
 
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from fastmcp_pvl_core import Jobs
+
+    from ._docling_client import DoclingClient
 
 logger = logging.getLogger(__name__)
 
@@ -299,7 +306,8 @@ async def get_standard(
 
     Resolves fuzzy inputs (such as ``rfc9000`` or ``nist 800-53 rev 5``) to
     their canonical form before fetching. With ``fetch_full_text=True`` and
-    docling configured, downloads and converts the full text.
+    docling configured, converts the full text: the operator's library copy
+    when there is one, otherwise the download at ``full_text_url``.
 
     With ``fetch_full_text=True`` the docling conversion takes minutes, so
     such a call returns a job handle to poll with ``get_job_result`` rather
@@ -310,6 +318,11 @@ async def get_standard(
     ``full_text_error``; ``full_text_url`` is there to fetch by hand. No
     ``full_text`` and no ``full_text_error`` means none was on offer, or
     docling is not configured. Neither is worth retrying.
+
+    A ``library`` object means the operator's personal library holds this
+    standard: its ``citekey`` and whether the document is on the server
+    (``file_exists``). ``preview: true`` marks a preview, which is not the
+    standard's text and is never converted.
 
     ``not_found`` means the source answered and holds no such standard: stop
     asking about that identifier. A lookup that never got an answer says so
@@ -334,8 +347,8 @@ async def get_standard(
             NISTIR publications are catalogued per revision, so include it,
             as in ``NIST SP 800-53 Rev. 5``. ``search_standards`` lists the
             published revisions.
-        fetch_full_text: If True and docling is configured, download and
-            convert the full text PDF/HTML via docling.
+        fetch_full_text: If True and docling is configured, convert the
+            full text: the library copy, or the PDF/HTML download.
         text_offset: Character offset at which the full-text page starts.
         max_chars: Maximum full-text characters to return, capped at 20,000.
             Pass ``null`` for the complete text.
@@ -343,7 +356,11 @@ async def get_standard(
     Returns:
         The ``StandardRecord``, or ``{"error": "not_found"}`` if unresolvable.
         With ``fetch_full_text=True``, either ``full_text`` or
-        ``full_text_error`` is present.
+        ``full_text_error`` is present. A standard the personal library
+        holds carries ``library`` (``citekey``, ``file_exists``, and
+        ``preview: true`` for a preview); for a copy that is not a preview
+        and is a readable PDF, ``full_text_available`` is true and the full
+        text is converted from that copy.
     """
     identifier = identifier.strip()
     canonical, cached, aliased = await _canonical_for_lookup(service, identifier)
@@ -418,11 +435,83 @@ async def _standard_payload(
     Returns:
         The record, with ``full_text`` or ``full_text_error`` when asked.
     """
+    copies = await LibraryCopies.open(service.library)
+    holding = await copies.standard_holding(record)
     if fetch_full_text:
-        result = await _handle_full_text(record, service)
+        result = await _full_text(record, service, holding)
     else:
         result = dict(record)
+    if holding is not None:
+        result = _with_holding(result, holding)
     return page_text(result, "full_text", text_offset=text_offset, max_chars=max_chars)
+
+
+def _with_holding(result: dict[str, Any], holding: StandardHolding) -> dict[str, Any]:
+    """Mark a returned record as held by the operator's library.
+
+    A read-time annotation on the copy being returned: the cached record is
+    never changed. ``full_text_available`` turns true only for a copy that
+    ``fetch_full_text`` can convert, never for a preview.
+
+    Args:
+        result: The record as ``get_standard`` returns it, a fresh dict.
+        holding: The library entry the record matched.
+
+    Returns:
+        *result* carrying ``library``.
+    """
+    result["library"] = holding.marker()
+    if holding.convertible:
+        result["full_text_available"] = True
+    return result
+
+
+async def _full_text(
+    record: StandardRecord, service: Service, holding: StandardHolding | None
+) -> dict[str, Any]:
+    """Attach the full text, from the library copy when there is a usable one.
+
+    Args:
+        record: The standard's record.
+        service: The server's services.
+        holding: The library entry the record matched, or None.
+
+    Returns:
+        The record, with ``full_text`` or ``full_text_error`` when either
+        source produced one.
+    """
+    copy = holding.copy() if holding is not None else None
+    if copy is None or service.docling is None:
+        return await _handle_full_text(record, service)
+    md_dir = service.config.cache_dir / "md"
+    return await _library_full_text(record, service.docling, md_dir, copy)
+
+
+async def _library_full_text(
+    record: StandardRecord, docling: DoclingClient, md_dir: Path, copy: LibraryCopy
+) -> dict[str, Any]:
+    """Convert the operator's copy of a standard, instead of downloading it.
+
+    The Markdown is cached under the entry's citekey, the name
+    ``fetch_and_convert`` and ``convert_pdf_to_markdown`` give a library
+    document, so the three share one conversion. Nothing is written to the
+    full-text table, which is keyed by ``full_text_url``.
+
+    Args:
+        record: The standard's record.
+        docling: The configured docling client.
+        md_dir: The cache's Markdown folder.
+        copy: The library copy to convert.
+
+    Returns:
+        The record, with ``full_text`` or ``full_text_error``.
+    """
+    await asyncio.to_thread(md_dir.mkdir, parents=True, exist_ok=True)
+    md_path = md_dir / f"{markdown_stem(copy.entry.citekey)}.md"
+    markdown = await _paper_markdown(docling, copy.path, md_path, False)
+    if isinstance(markdown, dict):
+        return {**record, "full_text_error": markdown.get("detail", "")}
+    return {**record, "full_text": markdown}
 
 
 # The single source of get_sync_status's model-facing text; see its docstring.

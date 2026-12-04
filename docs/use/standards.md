@@ -379,6 +379,7 @@ A `StandardRecord` dict, the same shape returned by `get_standard`:
   fetched again on their next lookup, so they pick up these fields.
 - `full_text_url`, direct link to the freely downloadable document (when available)
 - `full_text_available`, `True` for Tier 1 sources (IETF, NIST, W3C, ETSI) and CC
+- `library`, present when your [personal library](personal-library.md#standards-you-hold) holds the standard; `get_standard` then reports `full_text_available` as `True` for a copy it can convert
 - `related`, cross-linked identifiers (such as CC ↔ ISO/IEC 15408)
 
 ### Tier 2 bodies require sync

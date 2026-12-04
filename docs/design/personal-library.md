@@ -602,3 +602,110 @@ exists, so the tool is no oracle for the rest of the disk.
 pvl-core's sink contract is byte-oriented: `read` holds the whole PDF in
 memory and pvl-core has no download size cap. Library documents are the
 largest files the server serves; no cap is added here.
+
+## Standards (#785)
+
+[#785](https://github.com/pvliesdonk/scholar-mcp/issues/785) lets a
+standard record use the operator's copy of its text. The maintainer's
+decisions comment (2026-12-04) settles the behaviour: an entry names its
+standard in `number`, matched through the existing standard-identifier
+normalisation, titles never parsed, an entry without `number` never
+attaches; `keywords` containing `preview` marks a preview, reported as one
+and never converted; a national adoption whose `number` names the
+international standard attaches to the international record.
+
+### Matching
+
+`LibraryCopies.standard_entry(identifier)` matches a record's `identifier`
+against entries' `number` fields, both through `resolve_identifier_local`:
+
+1. The record's identifier must resolve. One that does not matches nothing.
+2. `LibraryIndex.find_by_number(identifier)` gives the candidates: the loader
+   already keys `number` by the resolver's canonical form, so no new index
+   was built and `_library.py` is unchanged. That bucket can also hold an
+   entry whose `number` the resolver does not recognise but whose
+   case-folded raw text happens to equal the key; every candidate's own
+   `number` must therefore resolve too. A journal issue number (`4`) never
+   attaches. In the maintainer's library, 44 of 269 `number` fields
+   resolve, all NIST and IETF identifiers on `techreport` and `misc`
+   entries (aggregate counts only, read on 2026-12-04).
+3. **Lost tails.** The resolver uses `re.search` and keeps nothing after the
+   edition: `IEC 62304:2006/AMD1:2015`, `IEC 62304:2006+AMD1:2015 CSV` and
+   `ISO/IEC 27001:2022/Amd 1:2024` all resolve to the base edition, and
+   `ETSI EN 303 645 V2.1.1` to `ETSI EN 303 645`. The synced catalogue holds
+   amendment, corrigendum and consolidated records under such identifiers
+   (the Relaton fixtures carry `IEC 60335-2-91:1997/COR1:2000` and
+   `IEC 62841-4-4:2020+AMD1:2024`), so resolving alone would serve a base
+   edition's text as an amendment's. A side whose compacted text (no
+   whitespace, case-folded) carries anything after its compacted canonical
+   form has lost a tail, and then the two must be written alike, compared
+   the same compacted way. Text before the identifier (a national prefix)
+   and rewrites inside it (`IEEE Std 1588-2008` to `IEEE 1588-2008`) are not
+   a lost tail.
+4. **Editions.** ISO, IEC, IEEE and EN identifiers keep their year, so
+   `IEC 62304:2006` and `IEC 62304:2015` are different keys. An ISO or IEC
+   number without a year does not resolve at all, so it never attaches.
+5. **Adoptions.** Following the decisions, an adoption attaches when its
+   `number` names the international standard. The resolver happens to map
+   `NEN-EN-IEC 62443-4-1:2018` to the IEC identifier (the hyphen keeps the
+   `EN IEC` rule from firing), while `EN IEC 62443-4-1:2018` is a CEN
+   identifier of its own; neither behaviour is documented to operators,
+   who are told to write the international identifier.
+
+Of several matching entries, the first non-preview entry in file order wins,
+then the first preview (`min(matches, key=is_preview)`, which keeps the
+first of equal keys). One entry is chosen per call, and the marker, the
+`full_text_available` flag and the conversion all use it; a second
+non-preview entry is not tried when the chosen one's document is unusable.
+
+A preview is an entry with a keyword equal to `preview`, case-folded; a
+keyword merely containing the word does not count.
+
+### The marker and `full_text_available`
+
+`get_standard` adds `library: {"citekey", "file_exists"}`, the shape paper
+and book records carry, plus `"preview": true` for a preview.
+`StandardHolding` holds the entry and one `document_problem` probe, so the
+marker's `file_exists` (mapped as `document_state` maps it) and whether the
+copy can be converted come from the same check.
+
+`full_text_available` is set to `true` in the returned copy when the copy is
+convertible: not a preview, a PDF when the `.bib` was read (the test
+`LibraryCopies.find` applies before it serves a copy) and a readable PDF
+now. Adding only the marker was considered and rejected: the flag is what a
+caller reads to decide whether asking for the text is worthwhile, and a
+paywalled record says `false`, which for the operator is no longer true.
+The flag is never lowered (a preview leaves the record's value as it is),
+and it is a read-time change: neither the standards row nor the alias is
+written with it.
+
+### Where it is applied
+
+In `_standard_payload`, the one point both `get_standard` paths (cache hit,
+as-given row, fresh fetch) pass through after their cache writes; the dict
+it marks is always a new one. `search_standards` and
+`resolve_standard_identifier` are not marked, as #355 marked only the tools
+its decisions named: `search_standards` caches its result list, and marking
+it would add a library snapshot and a probe per result to every search.
+Without a library, `LibraryCopies.open(None)` takes no snapshot and a record
+nothing matches is returned byte for byte as before (tested).
+
+### Converting the copy
+
+With `fetch_full_text=True` and a convertible copy, `_library_full_text`
+converts the library file through `_tools_pdf._paper_markdown`, the helper
+`fetch_and_convert` uses, into `md/<markdown_stem(citekey)>.md`. The three
+library paths share one conversion, and `_cache_markdown`'s identity check
+applies. The copy wins over `full_text_url`, even for an open standard, and
+nothing is written to the URL-keyed full-text table. A failed conversion
+returns the record with `full_text_error` (the helper logs
+`docling_convert_failed` with its traceback, as it does for papers).
+
+A non-preview entry whose document was a PDF at load but is unusable now is
+logged as `library_copy_unusable` (the fetch tools' event, shared through
+`_log_unusable`) and the existing path runs: the cached URL text, a
+download, or the record alone. Without docling the existing path runs too,
+so a library copy is not converted; the record still carries the marker and
+`full_text_available: true`, as an open standard's does without docling.
+Paging (`page_text`) and job promotion are unchanged: the work runs inside
+the same registered tool.

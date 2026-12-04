@@ -1,4 +1,4 @@
-"""The operator's library copy of a paper or book, as one tool call sees it.
+"""The operator's library copy of a paper, book or standard, as one call sees it.
 
 A tool call that may serve a document from the personal library, or report
 that the library holds one, takes one :class:`LibraryCopies`: one snapshot of
@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 from ._library import arxiv_id_from_doi, is_pdf_head, read_document_head
+from ._standards_client import resolve_identifier_local
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping
@@ -33,6 +34,11 @@ logger = logging.getLogger(__name__)
 RecordKind = Literal["paper", "book"]
 
 _UNSAFE_IN_NAME = re.compile(r"[^A-Za-z0-9_-]")
+_WHITESPACE = re.compile(r"\s+")
+
+# The keyword that marks an entry as holding a preview of its standard, not
+# the standard's text (#785).
+_PREVIEW_KEYWORD = "preview"
 
 # What document_problem's answer means for a reported document: whether it
 # exists and whether it is a PDF. An unreachable document counts as absent,
@@ -98,6 +104,77 @@ async def document_state(path: Path | None) -> tuple[bool, bool]:
     if path is None:
         return False, False
     return _STATE_BY_PROBLEM[await asyncio.to_thread(document_problem, path)]
+
+
+def is_preview(entry: LibraryEntry) -> bool:
+    """Say whether *entry* holds only a preview of its document.
+
+    An entry is a preview when one of its keywords is ``preview``, in any
+    letter case; a keyword that merely contains the word does not count.
+
+    Args:
+        entry: The library entry.
+
+    Returns:
+        Whether the entry is marked as a preview.
+    """
+    return any(k.casefold() == _PREVIEW_KEYWORD for k in entry.keywords)
+
+
+@dataclass(frozen=True)
+class StandardHolding:
+    """The library entry a standard record matched, and its document now.
+
+    Attributes:
+        entry: The matched entry.
+        problem: :func:`document_problem`'s answer for its document, checked
+            when the holding was made; ``"missing"`` when the entry names no
+            file.
+    """
+
+    entry: LibraryEntry
+    problem: str | None
+
+    @property
+    def convertible(self) -> bool:
+        """Whether the document can be converted as the standard's full text.
+
+        A preview never can. Otherwise the document must have been a PDF
+        when the ``.bib`` was read and be a readable PDF now, the test the
+        fetch tools apply before they serve a library copy.
+        """
+        return not is_preview(self.entry) and self.entry.is_pdf and not self.problem
+
+    def marker(self) -> dict[str, Any]:
+        """Return the ``library`` object a standard record carries.
+
+        Returns:
+            ``citekey`` and ``file_exists``, as paper and book records carry
+            them, plus ``preview: true`` for a preview.
+        """
+        marker: dict[str, Any] = {
+            "citekey": self.entry.citekey,
+            "file_exists": _STATE_BY_PROBLEM[self.problem][0],
+        }
+        if is_preview(self.entry):
+            marker["preview"] = True
+        return marker
+
+    def copy(self) -> LibraryCopy | None:
+        """Return the copy to convert, logging a document that has gone bad.
+
+        A non-preview entry whose document was a PDF when the ``.bib`` was
+        read but is not usable now is logged as ``library_copy_unusable``,
+        as the fetch tools log it; the caller carries on without it.
+
+        Returns:
+            The copy when :attr:`convertible`; ``None`` otherwise.
+        """
+        if self.convertible and self.entry.file_path is not None:
+            return LibraryCopy(self.entry, self.entry.file_path)
+        if self.problem and self.entry.is_pdf and not is_preview(self.entry):
+            _log_unusable(self.entry, self.problem)
+        return None
 
 
 class LibraryCopies:
@@ -223,6 +300,63 @@ class LibraryCopies:
         """
         return self.paper_entry(record) if kind == "paper" else self.book_entry(record)
 
+    def standard_entry(self, identifier: str) -> LibraryEntry | None:
+        """Return the entry whose ``number`` names the standard *identifier*.
+
+        Both the record's identifier and each entry's ``number`` go through
+        the standards client's identifier normalisation, and an entry whose
+        ``number`` it does not recognise as a standard (an issue number, a
+        report number) never matches. The normalisation drops what follows
+        an edition, such as an amendment, a corrigendum or a version, so a
+        side that loses such a tail matches only an identifier written the
+        same way, up to spaces and letter case: a base edition's copy never
+        stands in for its amendment, nor the other way round.
+
+        Of several matching entries, the first non-preview entry in file
+        order wins, then the first preview.
+
+        Args:
+            identifier: The standard record's identifier.
+
+        Returns:
+            The entry, or ``None`` when none matches, the identifier is not
+            one the normalisation recognises, or there is no library.
+        """
+        if self._index is None:
+            return None
+        resolved = resolve_identifier_local(identifier)
+        if resolved is None:
+            return None
+        matches = [
+            entry
+            for entry in self._index.find_by_number(identifier)
+            if entry.number and _names_standard(entry.number, identifier, resolved[0])
+        ]
+        # min keeps the first of equal keys, so file order breaks the tie.
+        return min(matches, key=is_preview, default=None)
+
+    async def standard_holding(
+        self, record: Mapping[str, Any]
+    ) -> StandardHolding | None:
+        """Return the entry a standard record matches, its document checked now.
+
+        Args:
+            record: A standard record, matched by its ``identifier``.
+
+        Returns:
+            The holding, or ``None`` when no entry matches.
+        """
+        identifier = record.get("identifier")
+        if not isinstance(identifier, str):
+            return None
+        entry = self.standard_entry(identifier)
+        if entry is None:
+            return None
+        if entry.file_path is None:
+            return StandardHolding(entry, "missing")
+        problem = await asyncio.to_thread(document_problem, entry.file_path)
+        return StandardHolding(entry, problem)
+
     async def holdings(
         self, entries: Iterable[LibraryEntry | None]
     ) -> list[dict[str, Any] | None]:
@@ -291,13 +425,58 @@ class LibraryCopies:
         if not entry.is_pdf:
             # The load reported this document already; it is still unusable.
             return False
-        logger.warning(
-            "library_copy_unusable citekey=%s path=%s reason=%s",
-            entry.citekey,
-            entry.file_path,
-            problem,
-        )
+        _log_unusable(entry, problem)
         return False
+
+
+def _log_unusable(entry: LibraryEntry, problem: str) -> None:
+    """Log a library document that was a PDF at load and is not usable now."""
+    logger.warning(
+        "library_copy_unusable citekey=%s path=%s reason=%s",
+        entry.citekey,
+        entry.file_path,
+        problem,
+    )
+
+
+def _compact(text: str) -> str:
+    """Return *text* without whitespace, case-folded, for comparison."""
+    return _WHITESPACE.sub("", text).casefold()
+
+
+def _drops_a_tail(raw: str, canonical: str) -> bool:
+    """Say whether normalising *raw* to *canonical* dropped text after it.
+
+    The normalisation finds the identifier anywhere in the text and keeps
+    nothing after its edition, so ``IEC 1:2006/AMD1:2015`` becomes
+    ``IEC 1:2006``. Text before it (a national prefix) and spellings the
+    normalisation rewrites (``IEEE Std``) are not a dropped tail.
+    """
+    whole, kept = _compact(raw), _compact(canonical)
+    at = whole.find(kept)
+    return at >= 0 and at + len(kept) < len(whole)
+
+
+def _names_standard(number: str, identifier: str, canonical: str) -> bool:
+    """Say whether an entry's ``number`` names the standard *identifier*.
+
+    Args:
+        number: The entry's ``number`` field, already found under the same
+            normalised key as *identifier*.
+        identifier: The standard record's identifier.
+        canonical: *identifier*'s normalised form.
+
+    Returns:
+        Whether the entry attaches to the record.
+    """
+    resolved = resolve_identifier_local(number)
+    if resolved is None:
+        return False
+    if _compact(number) == _compact(identifier):
+        return True
+    return not (
+        _drops_a_tail(number, resolved[0]) or _drops_a_tail(identifier, canonical)
+    )
 
 
 async def mark_record(

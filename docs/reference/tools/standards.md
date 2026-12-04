@@ -101,7 +101,8 @@ Retrieve a standard by identifier (canonical or fuzzy).
 
 Resolves fuzzy inputs (such as ``rfc9000`` or ``nist 800-53 rev 5``) to
 their canonical form before fetching. With ``fetch_full_text=True`` and
-docling configured, downloads and converts the full text.
+docling configured, converts the full text: the operator's library copy
+when there is one, otherwise the download at ``full_text_url``.
 
 With ``fetch_full_text=True`` the docling conversion takes minutes, so
 such a call returns a job handle to poll with ``get_job_result`` rather
@@ -112,6 +113,11 @@ A conversion that fails still returns the record, with the reason in
 ``full_text_error``; ``full_text_url`` is there to fetch by hand. No
 ``full_text`` and no ``full_text_error`` means none was on offer, or
 docling is not configured. Neither is worth retrying.
+
+A ``library`` object means the operator's personal library holds this
+standard: its ``citekey`` and whether the document is on the server
+(``file_exists``). ``preview: true`` marks a preview, which is not the
+standard's text and is never converted.
 
 ``not_found`` means the source answered and holds no such standard: stop
 asking about that identifier. A lookup that never got an answer says so
@@ -130,7 +136,7 @@ document in one response.
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `identifier` | `string` | required | Canonical or fuzzy standard identifier. NIST SP and NISTIR publications are catalogued per revision, so include it, as in ``NIST SP 800-53 Rev. 5``. ``search_standards`` lists the published revisions. |
-| `fetch_full_text` | `boolean` | `false` | If True and docling is configured, download and convert the full text PDF/HTML via docling. |
+| `fetch_full_text` | `boolean` | `false` | If True and docling is configured, convert the full text: the library copy, or the PDF/HTML download. |
 | `text_offset` | `integer` | `0` | Character offset at which the full-text page starts. |
 | `max_chars` | `integer \| null` | `20000` | Maximum full-text characters to return, capped at 20,000. Pass ``null`` for the complete text. |
 
@@ -138,7 +144,11 @@ document in one response.
 
 The ``StandardRecord``, or ``{"error": "not_found"}`` if unresolvable.
 With ``fetch_full_text=True``, either ``full_text`` or
-``full_text_error`` is present.
+``full_text_error`` is present. A standard the personal library
+holds carries ``library`` (``citekey``, ``file_exists``, and
+``preview: true`` for a preview); for a copy that is not a preview
+and is a readable PDF, ``full_text_available`` is true and the full
+text is converted from that copy.
 
 <!-- DOMAIN-EXAMPLE-get_standard-START -->
 The converted text is cached, so a later request for it is not converted again, but a call without `fetch_full_text=true` returns the metadata record alone, whoever fetched the text before.

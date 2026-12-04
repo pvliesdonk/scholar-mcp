@@ -25,7 +25,7 @@ SCHOLAR_MCP_LIBRARY_BIB=/srv/papers/bib/library.bib
 SCHOLAR_MCP_LIBRARY_ROOT=/srv/papers
 ```
 
-The server does not read the file when it starts. It reads it when a tool first uses the library: `search_library` (see [Find an entry](#find-an-entry)), `fetch_paper_pdf` or `fetch_and_convert` (see [Fetch a paper you hold](#fetch-a-paper-you-hold)), or `get_paper`, `batch_resolve` and `get_book` (see [See what you hold](#see-what-you-hold)). After that first read, each use checks the file's modification time and reads the file again when you have changed it, so an edit needs no restart. Whether each document exists is checked at that read too, and the log says what was found (see [Check what was read](#check-what-was-read)).
+The server does not read the file when it starts. It reads it when a tool first uses the library: `search_library` (see [Find an entry](#find-an-entry)), `fetch_paper_pdf` or `fetch_and_convert` (see [Fetch a paper you hold](#fetch-a-paper-you-hold)), `get_paper`, `batch_resolve` and `get_book` (see [See what you hold](#see-what-you-hold)), or `get_standard` (see [Standards you hold](#standards-you-hold)). After that first read, each use checks the file's modification time and reads the file again when you have changed it, so an edit needs no restart. Whether each document exists is checked at that read too, and the log says what was found (see [Check what was read](#check-what-was-read)).
 
 Before a tool returns a document, it looks at the file once more, so a document you removed is never reported as there, and one you added or turned into a PDF since that read is reported and served without a change to the BibTeX file.
 
@@ -85,6 +85,61 @@ The `file_path` that `search_library` returns, and the `path` of a library copy 
 `file_exists` is checked when the agent asks, as in `search_library`. An entry that names no file, or whose document is gone, shows `file_exists: false`. A record that matches no entry comes back exactly as it would without a library, and the cached record never carries the mark. Whether the document is a PDF is for `search_library` to say: give it the citation key.
 
 `batch_resolve` matches papers only when it returns their identifiers: its `compact` field set leaves them out, so papers resolved with it carry no mark. `search_papers` and the other tools that list papers carry none either.
+
+## Standards you hold
+
+A standard you bought, such as an IEC or ISO standard, shows up in `get_standard` with `full_text_available: false`, because its publisher offers no free download. Name the standard in the entry's `number` field and `get_standard` reports that you hold it:
+
+```bibtex
+@techreport{iec99001-2,
+  title = {Widget Safety, Part 2},
+  number = {IEC 99001-2:2019},
+  file = {standards/iec99001-2.pdf}
+}
+```
+
+Write the identifier the way `get_standard` reports the standard, edition year included: `IEC 99001-2:2019`, `ISO/IEC 27001:2022`, `RFC 9000`, `NIST SP 800-53 Rev. 5`. Letter case and spacing don't matter, and the usual variants of an identifier match: `rfc9000` matches `RFC 9000`, and `IEC/ISO 27001:2022` matches `ISO/IEC 27001:2022`. The title is never read, and an entry without `number` never attaches to a standard. A `number` that isn't a standard identifier, such as a journal's issue number, is ignored here.
+
+The edition counts:
+
+- An ISO or IEC number without its year, such as `ISO 9001`, attaches to nothing. Add the year of the edition you hold.
+- A copy of one edition never attaches to another: `IEC 99004:2006` and `IEC 99004:2015` are different records.
+- A number with an amendment, corrigendum or version after it, such as `IEC 99004:2006+AMD1:2015` or `ETSI EN 303 645 V2.1.1`, attaches only to a record with exactly that identifier. To attach a copy to the base record, write the base identifier, `IEC 99004:2006` or `ETSI EN 303 645`.
+- A national adoption whose text is the international standard's attaches to the international record when `number` names the international standard. Keep the adoption's own designation in the entry's `note`:
+
+```bibtex
+@techreport{adoption99001-2,
+  title = {Widget Safety, Part 2},
+  number = {IEC 99001-2:2019},
+  note = {National adoption of IEC 99001-2:2019, identical text.},
+  file = {standards/national-99001-2.pdf}
+}
+```
+
+The record then carries a `library` object, as a paper does:
+
+```json
+{"citekey": "iec99001-2", "file_exists": true}
+```
+
+and `full_text_available` is `true` when the document is a PDF the server can read. The cached record never carries either. With `fetch_full_text=true`, and [PDF conversion](pdf-conversion.md) set up, `get_standard` converts your copy rather than downloading anything, even when the publisher offers a download. The Markdown is cached under the entry's citation key, the same name `convert_pdf_to_markdown` and `fetch_and_convert` use, so a document is converted once. If the document has gone or is no longer a PDF, the log says `library_copy_unusable` and `get_standard` carries on as if you held no copy. A conversion that fails returns the record with the reason in `full_text_error`.
+
+### Previews
+
+A preview, such as the first pages a publisher gives away, is not the standard's text. Mark its entry with the keyword `preview`:
+
+```bibtex
+@techreport{iec99002-preview,
+  title = {Gadget Interfaces},
+  number = {IEC 99002:2020},
+  keywords = {preview},
+  file = {standards/iec99002-preview.pdf}
+}
+```
+
+`preview` has to be one whole keyword, in any letter case; a keyword such as `previews of things` doesn't count. The record then says `"preview": true` in its `library` object, keeps `full_text_available` as the publisher has it, and `fetch_full_text=true` never converts the preview.
+
+When several entries name one standard, the first entry in the BibTeX file that isn't a preview is the one reported and converted; a preview is reported only when every matching entry is one. `search_standards` and `resolve_standard_identifier` don't mark records; ask `get_standard`.
 
 ## Check what was read
 
