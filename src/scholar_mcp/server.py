@@ -297,7 +297,8 @@ def make_server(
     if config.library_bib is not None:
         instructions_for(mcp).add(
             "To read a document from the personal library, pass the file_path "
-            "search_library returns to convert_pdf_to_markdown. For a paper "
+            "of a search_library entry whose is_pdf is true to "
+            "convert_pdf_to_markdown. For a paper "
             "with a DOI or arXiv ID, fetch_paper_pdf and fetch_and_convert "
             "serve the library's copy themselves.",
             role=InstructionRole.WORKFLOWS,

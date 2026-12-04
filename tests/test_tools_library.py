@@ -287,7 +287,10 @@ async def test_read_only_server_offers_the_tool(
     assert not named, f"the description names tools this server hides: {named}"
 
 
-_LIBRARY_STEP = "pass the file_path search_library returns to convert_pdf_to_markdown"
+_LIBRARY_STEP = (
+    "pass the file_path of a search_library entry whose is_pdf is true to "
+    "convert_pdf_to_markdown"
+)
 _LIBRARY = {"SCHOLAR_MCP_LIBRARY_BIB": "/srv/papers/library.bib"}
 
 

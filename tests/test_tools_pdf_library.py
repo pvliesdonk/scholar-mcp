@@ -763,10 +763,45 @@ async def test_convert_keys_library_documents_by_citekey(
     second = await _convert(app, library_base / "other" / "smith2020.pdf")
 
     md_dir = docling_service.config.cache_dir / "md"
+    smith_stem = markdown_stem("Smith2020", smith.resolve())
+    other_stem = markdown_stem(
+        "other2020", (library_base / "other" / "smith2020.pdf").resolve()
+    )
     assert first["markdown"] == "# smith"
-    assert first["path"] == str(md_dir / f"{markdown_stem('Smith2020')}.md")
+    assert first["path"] == str(md_dir / f"{smith_stem}.md")
     assert second["markdown"] == "# other"
-    assert second["path"] == str(md_dir / f"{markdown_stem('other2020')}.md")
+    assert second["path"] == str(md_dir / f"{other_stem}.md")
+
+
+async def test_convert_replaced_library_document_is_converted_again(
+    docling_service: Service, library_base: Path, slow_jobs: Jobs
+) -> None:
+    """A library document replaced under its citekey yields the new text.
+
+    The conversion fetch_and_convert cached for the old file is not served
+    for the new one; the unchanged file before it is converted once across
+    both tools.
+    """
+
+    async def convert(pdf_bytes: bytes, name: str, **kwargs: Any) -> str:  # noqa: ARG001
+        return "# replaced" if b"%replaced" in pdf_bytes else "# original"
+
+    mock = AsyncMock(side_effect=convert)
+    docling_service.docling.convert = mock  # type: ignore[union-attr]
+    app = pdf_app(docling_service, slow_jobs)
+    document = library_base / "docs" / "smith2020.pdf"
+    with respx.mock() as router:
+        router.get(**_PAPER_ROUTE).mock(return_value=httpx.Response(404))
+        fetched = await _call(app, "fetch_and_convert", _SMITH_DOI)
+    unchanged = await _convert(app, document)
+    document.write_bytes(PDF_BYTES + b"%replaced\n")
+    replaced = await _convert(app, document)
+
+    assert unchanged["path"] == fetched["md_path"]
+    assert unchanged["markdown"] == "# original"
+    assert replaced["markdown"] == "# replaced"
+    assert replaced["path"] != fetched["md_path"]
+    assert mock.await_count == 2
 
 
 async def test_convert_shares_the_library_markdown_with_fetch_and_convert(

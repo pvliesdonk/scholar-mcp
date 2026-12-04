@@ -355,18 +355,19 @@ The two flags are not the snapshot's: each returned entry's document is
 checked again with `document_problem`, the probe `LibraryCopies` uses before
 it serves a copy (made public for this), so a document added, removed or
 replaced since the `.bib` was read is reported as it is now. The probe is
-shared; when it runs is not. `LibraryCopies` probes only entries whose
-snapshot says PDF, so a PDF added or put in place of a non-PDF since the
-load shows `is_pdf: true` here while the fetch tools still pass it over
-until the next load. An unreachable document counts as absent, as at
-load. Only the returned entries are checked, concurrently. A changed
+shared, and since the whole-stack review so is the decision: the fetch
+tools serve a copy on the probe's answer alone, so a PDF added or put in
+place of a non-PDF since the load shows `is_pdf: true` here and is served
+by them too. An unreachable document counts as absent, as at load. Only the returned entries are checked, concurrently. A changed
 document is not logged here: the result reports it, and nothing is served.
 
 A non-PDF document is reported with `is_pdf: false`; the tool converts
 nothing. The description names no other tool: it says only that
 `file_path` is the document's absolute path on the server. The sequence
-(pass `file_path` to `convert_pdf_to_markdown`; a paper with a DOI or arXiv
-ID goes through `fetch_paper_pdf` or `fetch_and_convert`) is a WORKFLOWS
+(pass the `file_path` of an entry whose `is_pdf` is true to
+`convert_pdf_to_markdown`, which has no PDF check of its own and would send
+any file to docling-serve; a paper with a DOI or arXiv ID goes through
+`fetch_paper_pdf` or `fetch_and_convert`) is a WORKFLOWS
 instructions snippet in `server.py`'s `DOMAIN-WIRING`, added only when
 `SCHOLAR_MCP_LIBRARY_BIB` is set and with `requires_tools` naming those
 tools. They are write-tagged, so a read-only server, the default, keeps
@@ -399,8 +400,11 @@ so two library documents with one file name, or a library file named like a
 cached paper id, shared a conversion: the path `search_library` hands out
 led straight to it. `_local_markdown_stem` now looks the given path up in
 the library (`LibraryCopies.entry_at`, resolved paths compared, one
-snapshot) and, for a library document, uses `markdown_stem(citekey)`, the
-key `fetch_and_convert` uses, so the two tools share one conversion. Any
+snapshot) and, for a library document, uses `markdown_stem(citekey, path)`
+on the resolved path, which is the entry's `file_path`: the key
+`fetch_and_convert` uses, so the two tools share one conversion of an
+unchanged document, whatever spelling of the path the caller passed, and a
+document replaced under the citekey is converted again. Any
 other path keeps its file stem, so existing cache files stay valid. A path
 that cannot be resolved is compared made absolute, as the loader keeps it.
 When two entries name one document, the first in file order gives the key,
