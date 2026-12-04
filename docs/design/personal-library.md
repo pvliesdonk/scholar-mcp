@@ -106,13 +106,23 @@ lets a header follow some leading bytes, and real producers write such
 files, so a byte-0 check would call valid PDFs non-PDF.
 
 Whether a file exists and whether it is a PDF are checked when the `.bib`
-is loaded and kept in the snapshot. A document the server cannot reach
-(`stat` or `open` fails with an error other than "not found", such as a
-folder the server's user may not search under a read-only bind mount) is
-logged as `library_file_unreadable` and treated as missing for that entry
-alone; `Path.is_file` swallows only not-found errors, so without that guard
-one such folder would end the whole load. A path that cannot be resolved (a
-symlink loop) is kept as written. A document added or removed later is
+is loaded and kept in the snapshot. The loader stats each document itself
+and sorts the outcome three ways, the same on every supported Python:
+
+- **absent** (`ENOENT`, `ENOTDIR`, or a path that is not a regular file):
+  `library_file_missing`;
+- **unreachable** (any other error from `stat` or from opening the file,
+  such as a folder the server's user may not search under a read-only bind
+  mount): `library_file_unreadable` with the error's name;
+- **present**: its first KiB is read for the PDF marker.
+
+Absent and unreachable documents both have `file_exists` false and both
+count as `files_missing` in the summary; `files_not_pdf` counts only
+documents that were read. Only the document's own entry is affected.
+`Path.is_file` cannot make this distinction portably: up to Python 3.13 it
+raises a permission error (which would end the whole load), and from 3.14,
+where it delegates to `os.path.isfile`, it reports the document as absent.
+A path that cannot be resolved (a symlink loop) is kept as written. A document added or removed later is
 seen at the next load, after the `.bib` changes or the server restarts, so
 a layer that serves a file checks it again at that point.
 

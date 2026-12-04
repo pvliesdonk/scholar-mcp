@@ -272,14 +272,14 @@ def test_stat_failure_costs_only_its_entry(
     """The same, with the stat failure injected, so it also runs as root."""
     with library.bib_path.open("a", encoding="utf-8") as fh:
         fh.write("}\n@misc{locked, title = {Locked}, file = {private/locked.pdf}}\n")
-    real_is_file = Path.is_file
+    real_stat = Path.stat
 
-    def deny(self: Path, *args: Any, **kwargs: Any) -> bool:
+    def deny(self: Path, *args: Any, **kwargs: Any) -> os.stat_result:
         if self.name == "locked.pdf":
             raise PermissionError(13, "Permission denied", str(self))
-        return real_is_file(self, *args, **kwargs)
+        return real_stat(self, *args, **kwargs)
 
-    monkeypatch.setattr(Path, "is_file", deny)
+    monkeypatch.setattr(Path, "stat", deny)
     with caplog.at_level(logging.DEBUG, logger="scholar_mcp._library"):
         index = library.index()
     _assert_only_locked_is_unreachable(index, caplog)
@@ -331,7 +331,7 @@ def test_unresolvable_path_is_kept_as_written(
     assert entry.file_exists is False
 
 
-def test_unreadable_document_is_not_a_pdf(
+def test_document_that_cannot_be_opened_counts_as_unreachable(
     library: PersonalLibrary,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
@@ -345,13 +345,33 @@ def test_unreadable_document_is_not_a_pdf(
         return real_open(self, mode, *args, **kwargs)
 
     monkeypatch.setattr(Path, "open", refuse_binary)
-    with caplog.at_level(logging.WARNING, logger="scholar_mcp._library"):
-        entry = _entry(library, "Smith2020")
-    assert (entry.file_exists, entry.is_pdf) == (True, False)
+    with caplog.at_level(logging.INFO, logger="scholar_mcp._library"):
+        index = library.index()
+    entry = index.get("Smith2020")
+    assert entry is not None
+    assert (entry.file_exists, entry.is_pdf) == (False, False)
     unreadable = [
         r for r in caplog.records if r.msg.startswith("library_file_unreadable")
     ]
     assert {r.args[0] for r in unreadable} >= {"Smith2020"}
+    assert not [
+        r
+        for r in caplog.records
+        if r.msg.startswith("library_file_missing") and r.args[0] == "Smith2020"
+    ], "one line per file"
+    (summary,) = (r for r in caplog.records if r.msg.startswith("library_loaded"))
+    # Every existing document became unreachable: missing doe2021 plus the
+    # five unopenable ones; handbook2019 is no longer counted as not-PDF.
+    assert summary.args[2:4] == (6, 0)
+
+
+def test_named_folder_is_not_a_document(tmp_path: Path) -> None:
+    (tmp_path / "docs").mkdir()
+    bib = tmp_path / "refs.bib"
+    bib.write_text("@misc{dir, file = {docs}}\n", encoding="utf-8")
+    entry = PersonalLibrary(bib).index().get("dir")
+    assert entry is not None
+    assert (entry.file_exists, entry.is_pdf) == (False, False)
 
 
 # -- lookups ---------------------------------------------------------------

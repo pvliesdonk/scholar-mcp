@@ -46,7 +46,7 @@ Each time the server reads the file, its log says what it found. One line per do
 library_file_missing citekey=doe2021 path=/srv/papers/docs/doe2021.pdf
 ```
 
-A document in a folder the server's user cannot open gets a line of its own. The rest of the library still loads:
+A document the server's user cannot reach, because its folder or the file itself is closed to that user, gets a line of its own. The rest of the library still loads:
 
 ```text
 library_file_unreadable citekey=roe2022 path=/srv/papers/private/roe2022.pdf error=PermissionError
@@ -59,7 +59,7 @@ library_loaded bib=/srv/papers/bib/library.bib entries=212 files_missing=1 files
 ```
 
 - `files_missing` counts both kinds above: documents that are absent and documents the server cannot reach.
-- `files_not_pdf` counts documents that exist but carry no PDF marker (`%PDF-`) in their first KiB.
+- `files_not_pdf` counts documents the server could read that carry no PDF marker (`%PDF-`) in their first KiB.
 - `blocks_failed` counts entries the parser could not read; a warning before the summary gives the line each one starts on.
 - `duplicate_citekeys` counts entries that reuse an earlier citation key. The first entry keeps the key; the later one is skipped.
 - `duplicate_fields` counts entries that give a field twice. They are kept with the first value of the field, as BibTeX keeps them.

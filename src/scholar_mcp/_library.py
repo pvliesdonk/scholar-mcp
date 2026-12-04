@@ -23,6 +23,7 @@ import re
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
+from stat import S_ISREG
 from typing import TYPE_CHECKING
 
 from bibtexparser.entrypoint import parse_string
@@ -93,8 +94,9 @@ class LibraryEntry:
         url: The ``url`` field, or ``None``.
         file_path: The absolute, resolved path of the entry's document, or
             ``None`` when the entry names no file.
-        file_exists: Whether ``file_path`` names an existing regular file
-            the server can reach.
+        file_exists: Whether ``file_path`` names a regular file the server
+            can stat and open; false both when it is absent and when it
+            cannot be reached.
         is_pdf: Whether that file has the PDF marker ``%PDF-`` in its first
             KiB.
     """
@@ -592,41 +594,63 @@ def _to_entry(block: BibEntry, root: Path) -> LibraryEntry:
 def _file_state(citekey: str, path: Path | None) -> tuple[bool, bool]:
     """Check an entry's document, logging one line when it is not usable.
 
-    A document the server cannot reach (a folder it may not search, say) is
-    reported for that entry alone; ``Path.is_file`` swallows only "does not
-    exist" errors, so a permission error would otherwise end the whole load.
-
     Args:
         citekey: The entry's citekey, for the log line.
         path: The resolved document path, or ``None`` when the entry names
             none.
 
     Returns:
-        ``(file_exists, is_pdf)``.
+        ``(file_exists, is_pdf)``; ``file_exists`` is false for a document
+        that is absent and for one the server cannot reach.
     """
     if path is None:
         return False, False
-    try:
-        exists = path.is_file()
-    except OSError as exc:
-        _log_unreadable(citekey, path, exc)
+    head = _read_head(citekey, path)
+    if head is None:
         return False, False
-    if not exists:
-        logger.warning("library_file_missing citekey=%s path=%s", citekey, path)
-        return False, False
-    try:
-        with path.open("rb") as fh:
-            head = fh.read(_PDF_HEADER_WINDOW)
-    except OSError as exc:
-        _log_unreadable(citekey, path, exc)
-        return True, False
     if _PDF_MARKER not in head:
         logger.debug("library_file_not_pdf citekey=%s path=%s", citekey, path)
         return True, False
     return True, True
 
 
-def _log_unreadable(citekey: str, path: Path, exc: OSError) -> None:
+def _read_head(citekey: str, path: Path) -> bytes | None:
+    """Return the first KiB of an entry's document, or log why there is none.
+
+    The document is stat'ed explicitly rather than through ``Path.is_file``:
+    that hides a permission error as "no file" on Python 3.14 and later
+    (``os.path.isfile``) and raises it on earlier versions, and the operator
+    needs "missing" told apart from "cannot reach" on every version. Only
+    the document's own entry is affected either way.
+
+    Args:
+        citekey: The entry's citekey, for the log line.
+        path: The resolved document path.
+
+    Returns:
+        The bytes, or ``None`` when the document is absent, not a regular
+        file, or cannot be reached.
+    """
+    try:
+        mode = path.stat().st_mode
+    except (FileNotFoundError, NotADirectoryError):
+        logger.warning("library_file_missing citekey=%s path=%s", citekey, path)
+        return None
+    except (OSError, ValueError) as exc:
+        _log_unreadable(citekey, path, exc)
+        return None
+    if not S_ISREG(mode):
+        logger.warning("library_file_missing citekey=%s path=%s", citekey, path)
+        return None
+    try:
+        with path.open("rb") as fh:
+            return fh.read(_PDF_HEADER_WINDOW)
+    except OSError as exc:
+        _log_unreadable(citekey, path, exc)
+        return None
+
+
+def _log_unreadable(citekey: str, path: Path, exc: OSError | ValueError) -> None:
     """Log a document the server can name but not reach.
 
     Args:
