@@ -291,6 +291,24 @@ def make_server(
         requires_tools=("search_papers", "batch_resolve", "get_paper"),
     )
 
+    # The personal library's sequence spans tools a read-only server hides, so
+    # it lives here rather than in search_library's description, and only
+    # where an operator named a library (#784).
+    if config.library_bib is not None:
+        instructions_for(mcp).add(
+            "To read a document from the personal library, pass the file_path "
+            "search_library returns to convert_pdf_to_markdown. For a paper "
+            "with a DOI or arXiv ID, fetch_paper_pdf and fetch_and_convert "
+            "serve the library's copy themselves.",
+            role=InstructionRole.WORKFLOWS,
+            requires_tools=(
+                "search_library",
+                "convert_pdf_to_markdown",
+                "fetch_paper_pdf",
+                "fetch_and_convert",
+            ),
+        )
+
     # -- Transfer subsystem (capability-link upload + download) ----------------
     #
     # Wiring the /transfer/{token} route needs HTTP transport (the route cannot

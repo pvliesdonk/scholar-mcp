@@ -49,15 +49,12 @@ async def search_library(
 ) -> dict[str, Any]:
     """Find documents in this server's personal library by citekey or words.
 
-    Returns each matching entry's bibliographic fields, its ``file_path`` on
-    the server, and whether that file exists and is a PDF now. The library
-    lists documents the operator obtained by hand, such as bought standards
-    and paywalled papers; for a paper with a DOI or arXiv ID,
-    fetch_paper_pdf serves the library's copy itself. Entries come in the
+    Returns each matching entry's bibliographic fields, ``file_path`` (the
+    document's absolute path on the server), and whether that file exists
+    and is a PDF now. The library lists documents the operator obtained by
+    hand, such as bought standards and paywalled papers. Entries come in the
     library's own order, at most ``limit`` of them, with ``total`` counting
-    every match; ``entries`` is empty when nothing matches. To read an entry
-    whose ``is_pdf`` is true, pass its ``file_path`` to
-    convert_pdf_to_markdown.
+    every match; ``entries`` is empty when nothing matches.
 
     Args:
         query: A citekey, matched whole in any letter case; otherwise words
@@ -95,13 +92,13 @@ async def search_library(
         )
     index = await asyncio.to_thread(library.index)
     if index.load_failed:
-        # The loader logged why at WARNING when it read the file; nothing in
-        # the bibliography is a server fault the operator is paged for.
+        # Outcome 4: a configured .bib the server cannot load needs the
+        # operator, so ERROR; the loader logged the cause when it read it.
         raise ToolError(
             "This server's personal library cannot be read right now; the "
-            "request was fine. Tell the user the library needs fixing, and use "
-            "search_papers meanwhile.",
-            log_level=logging.WARNING,
+            "request was fine. Tell the user the library needs fixing on the "
+            "server.",
+            log_level=logging.ERROR,
         )
     matched_by, matches = await asyncio.to_thread(_match, index, query, terms)
     shown = matches[: max(1, min(limit, _MAX_LIMIT))]

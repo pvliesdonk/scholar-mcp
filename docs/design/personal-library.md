@@ -363,8 +363,15 @@ load. Only the returned entries are checked, concurrently. A changed
 document is not logged here: the result reports it, and nothing is served.
 
 A non-PDF document is reported with `is_pdf: false`; the tool converts
-nothing. The description tells the model to pass a PDF entry's `file_path`
-to `convert_pdf_to_markdown`, which takes any absolute path.
+nothing. The description names no other tool: it says only that
+`file_path` is the document's absolute path on the server. The sequence
+(pass `file_path` to `convert_pdf_to_markdown`; a paper with a DOI or arXiv
+ID goes through `fetch_paper_pdf` or `fetch_and_convert`) is a WORKFLOWS
+instructions snippet in `server.py`'s `DOMAIN-WIRING`, added only when
+`SCHOLAR_MCP_LIBRARY_BIB` is set and with `requires_tools` naming those
+tools. They are write-tagged, so a read-only server, the default, keeps
+`search_library` and drops the snippet, and the model never reads about a
+tool it does not have.
 
 ### Outcomes
 
@@ -373,11 +380,13 @@ to `convert_pdf_to_markdown`, which takes any absolute path.
 | Matches, or none | result; `entries` empty for none | the middleware's completion line |
 | No library configured | `ToolError`: the server has no library, use `search_papers` | INFO: an opt-in feature left off |
 | Query with no words | `ToolError`: call again with a citekey or words | INFO |
-| `.bib` missing, unreadable or unparseable | `ToolError`: the library cannot be read, tell the user | WARNING |
+| `.bib` missing, unreadable or unparseable | `ToolError`: the library cannot be read, tell the user | ERROR |
 
 An empty snapshot is ambiguous: an empty `.bib` and a failed load both give
 one. So that a failure never reads as "no match", `LibraryIndex` carries
-`load_failed`, set on each of the loader's failure paths. The failure is
-logged at WARNING rather than ERROR, following the loader's ruling that
-nothing in the bibliography is a server fault; the loader has already
-logged the cause once.
+`load_failed`, set on each of the loader's failure paths. The refusal is
+outcome 4 at ERROR: the operator named a `.bib` and the server cannot load
+it, so only the operator can act, and the message tells the model to tell
+the user rather than change strategy. The loader's own `library_unreadable`
+line stays at WARNING, once per change of the file; the tool's ERROR is the
+call that found the library unusable.

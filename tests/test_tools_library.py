@@ -19,6 +19,7 @@ from fastmcp import FastMCP
 from fastmcp.client import Client
 from fastmcp.exceptions import ToolError
 
+from scholar_mcp import _tools_library
 from scholar_mcp._library import PersonalLibrary
 from scholar_mcp._tools_library import register_library_tools, search_library
 from tests.conftest import tasks_server
@@ -129,10 +130,20 @@ async def test_limit_caps_entries_but_total_counts_every_match(
     assert data["total"] == 3
 
 
-@pytest.mark.parametrize("limit", [0, 500], ids=["below", "above"])
-async def test_limit_is_clamped(library_service: Service, limit: int) -> None:
-    data = await _search(library_service, query="a", limit=limit)
-    assert 1 <= len(data["entries"]) <= 50
+@pytest.mark.parametrize(
+    ("limit", "shown"), [(0, 1), (-3, 1), (500, 2)], ids=["zero", "negative", "above"]
+)
+async def test_limit_is_clamped(
+    library_service: Service,
+    monkeypatch: pytest.MonkeyPatch,
+    limit: int,
+    shown: int,
+) -> None:
+    """The cap is lowered to 2 so three matches can show it biting."""
+    monkeypatch.setattr(_tools_library, "_MAX_LIMIT", 2)
+    data = await _search(library_service, query="widget", limit=limit)
+    assert len(data["entries"]) == shown
+    assert data["total"] == 3
 
 
 async def test_no_match_is_an_empty_result(library_service: Service) -> None:
@@ -240,9 +251,11 @@ async def test_unreadable_library_is_not_an_empty_result(
     service.library = PersonalLibrary(tmp_path / "absent.bib")
     with pytest.raises(ToolError) as caught:
         await search_library("widget", service=service)
-    assert caught.value.log_level == logging.WARNING
-    assert "cannot be read" in str(caught.value)
-    assert "Tell the user" in str(caught.value)
+    assert caught.value.log_level == logging.ERROR
+    message = str(caught.value)
+    assert "cannot be read" in message
+    assert "Tell the user" in message
+    assert "search_papers" not in message, "an outcome 4 does not change strategy"
 
 
 async def test_refusals_reach_the_client_as_tool_errors(service: Service) -> None:
@@ -255,7 +268,9 @@ async def test_refusals_reach_the_client_as_tool_errors(service: Service) -> Non
     assert "no personal library" in result.content[0].text
 
 
-async def test_read_only_server_offers_the_tool(client: Client[Any]) -> None:
+async def test_read_only_server_offers_the_tool(
+    server: FastMCP, client: Client[Any]
+) -> None:
     """The tool writes nothing, so the default read-only server lists it."""
     tools = {t.name: t for t in await client.list_tools()}
     tool = tools["search_library"]
@@ -263,6 +278,31 @@ async def test_read_only_server_offers_the_tool(client: Client[Any]) -> None:
     assert tool.annotations.read_only_hint is True
     assert tool.annotations.open_world_hint is False
     description = tool.description or ""
-    assert "convert_pdf_to_markdown" in description
     assert "file_path" in description
     assert "Args:" not in description
+    registered = {t.name for t in await server._list_tools()}
+    hidden = registered - set(tools)
+    assert hidden, "the read-only server hides the write tools"
+    named = sorted(name for name in hidden if name in description)
+    assert not named, f"the description names tools this server hides: {named}"
+
+
+_LIBRARY_STEP = "pass the file_path search_library returns to convert_pdf_to_markdown"
+_LIBRARY = {"SCHOLAR_MCP_LIBRARY_BIB": "/srv/papers/library.bib"}
+
+
+@pytest.mark.parametrize(
+    ("server", "expected"),
+    [
+        (_LIBRARY | {"SCHOLAR_MCP_READ_ONLY": "false"}, True),
+        (_LIBRARY, False),
+        ({"SCHOLAR_MCP_READ_ONLY": "false"}, False),
+    ],
+    indirect=["server"],
+    ids=["library-read-write", "library-read-only", "no-library"],
+)
+async def test_library_workflow_is_told_only_where_its_tools_are(
+    server: FastMCP, expected: bool
+) -> None:
+    """The convert step lives in instructions, gated on the tools it names."""
+    assert (_LIBRARY_STEP in (server.instructions or "")) is expected

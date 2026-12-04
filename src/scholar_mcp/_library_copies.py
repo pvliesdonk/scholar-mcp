@@ -46,10 +46,10 @@ class LibraryCopy:
 def document_problem(path: Path) -> str | None:
     """Say why a library document cannot be served now, if it cannot.
 
-    The one call-time check of a library document, shared by every tool that
-    reports or serves one, so they agree with each other and with the
-    loader's own probe. It reads up to a KiB, so async callers run it through
-    :func:`asyncio.to_thread`.
+    The one call-time check of a library document: every tool that reports
+    or serves one shares this probe, and it is built from the loader's own
+    (:func:`read_document_head`, :func:`is_pdf_head`). It reads up to a KiB,
+    so async callers run it through :func:`asyncio.to_thread`.
 
     Args:
         path: The document's resolved path.

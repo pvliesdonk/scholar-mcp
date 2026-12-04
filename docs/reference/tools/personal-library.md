@@ -18,15 +18,12 @@ These tools read the BibTeX file named by `SCHOLAR_MCP_LIBRARY_BIB` and write no
 
 Find documents in this server's personal library by citekey or words.
 
-Returns each matching entry's bibliographic fields, its ``file_path`` on
-the server, and whether that file exists and is a PDF now. The library
-lists documents the operator obtained by hand, such as bought standards
-and paywalled papers; for a paper with a DOI or arXiv ID,
-`fetch_paper_pdf` serves the library's copy itself. Entries come in the
+Returns each matching entry's bibliographic fields, ``file_path`` (the
+document's absolute path on the server), and whether that file exists
+and is a PDF now. The library lists documents the operator obtained by
+hand, such as bought standards and paywalled papers. Entries come in the
 library's own order, at most ``limit`` of them, with ``total`` counting
-every match; ``entries`` is empty when nothing matches. To read an entry
-whose ``is_pdf`` is true, pass its ``file_path`` to
-`convert_pdf_to_markdown`.
+every match; ``entries`` is empty when nothing matches.
 
 **Parameters**
 
@@ -52,7 +49,7 @@ plus ``file_path`` (``null`` when the entry names no file),
 
 <!-- DOMAIN-EXAMPLE-search_library-START -->
 <!-- A worked example for this tool; kept across regeneration. -->
-`search_library(query="widget handbook")` against a library holding one matching entry returns:
+`search_library(query="widget field")` against a library holding one matching entry returns:
 
 ```json
 {
@@ -60,13 +57,14 @@ plus ``file_path`` (``null`` when the entry names no file),
   "total": 1,
   "entries": [
     {
-      "citekey": "handbook2019",
-      "entry_type": "book",
-      "title": "The Widget Handbook",
-      "authors": ["Acme Research Labs"],
-      "year": "2019",
-      "isbn": "9780306406157",
-      "file_path": "/srv/papers/docs/handbook.pdf",
+      "citekey": "Smith2020",
+      "entry_type": "article",
+      "title": "Secure Widgets: A Field Study",
+      "authors": ["Smith, Jane", "Müller, André"],
+      "year": "2020",
+      "doi": "10.1234/synth.2020.001",
+      "keywords": ["widgets", "field study"],
+      "file_path": "/srv/papers/docs/smith2020.pdf",
       "file_exists": true,
       "is_pdf": true
     }
@@ -74,5 +72,5 @@ plus ``file_path`` (``null`` when the entry names no file),
 }
 ```
 
-`search_library(query="handbook2019")` returns the same entry with `"matched_by": "citekey"`.
+`search_library(query="smith2020")` returns the same entry with `"matched_by": "citekey"`.
 <!-- DOMAIN-EXAMPLE-search_library-END -->
