@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -29,7 +31,7 @@ from scholar_mcp._library_copies import (
     is_preview,
     markdown_stem,
 )
-from scholar_mcp._tools_pdf import _local_markdown_stem
+from scholar_mcp._tools_pdf import _local_markdown_stem, convert_pdf_to_markdown
 from scholar_mcp._tools_standards import register_standards_tools
 from tests.conftest import PlainClient, tasks_server
 from tests.fixtures.library import PDF_BYTES
@@ -571,6 +573,37 @@ async def test_a_record_nothing_holds_is_sent_exactly_as_without_a_library(
     assert "library" not in json.loads(with_library)
 
 
+@pytest.mark.parametrize(
+    ("identifier", "citekey"),
+    [("IEC 99004:2006", "consolidated"), ("RFC 99013", "seeAlso")],
+    ids=["amendment-after", "words-before"],
+)
+def test_a_number_holding_more_than_the_identifier_is_logged(
+    library_service: Service,
+    identifier: str,
+    citekey: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An entry the loose normalisation files under a standard, but which never
+    attaches to it, is named in the log for the operator to fix."""
+    with caplog.at_level(logging.INFO, logger="scholar_mcp._library_copies"):
+        _copies(library_service).standard_entry(identifier)
+    logged = [r for r in caplog.records if r.msg.startswith("library_number_not_whole")]
+    assert [r.args for r in logged] == [(citekey,)]
+    assert logged[0].levelno == logging.INFO
+
+
+def test_a_whole_number_is_not_logged(
+    library_service: Service, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Entries that do attach, and numbers that are not identifiers, log nothing."""
+    with caplog.at_level(logging.INFO, logger="scholar_mcp._library_copies"):
+        copies = _copies(library_service)
+        copies.standard_entry("IEC 99001-2:2019")
+        copies.standard_entry("4")
+    assert not [r for r in caplog.records if r.msg.startswith("library_number_not")]
+
+
 # ---------------------------------------------------------------------------
 # get_standard converts the library copy
 # ---------------------------------------------------------------------------
@@ -603,7 +636,7 @@ async def test_full_text_comes_from_the_library_copy(
     pdf = library_base / "docs" / "widget-full.pdf"
     docling.convert.assert_awaited_once()
     assert docling.convert.await_args.args[0] == PDF_BYTES
-    stem = markdown_stem("widgetFull")
+    stem = markdown_stem("widgetFull", pdf.resolve())
     assert stem == await _local_markdown_stem(library_service, pdf)
     md_path = library_service.config.cache_dir / "md" / f"{stem}.md"
     assert md_path.read_text(encoding="utf-8").startswith("# Widget Safety")
@@ -614,12 +647,13 @@ async def test_full_text_comes_from_the_library_copy(
 
 
 async def test_a_second_call_reads_the_shared_markdown(
-    library_service: Service, slow_jobs: Jobs, docling: MagicMock
+    library_service: Service, slow_jobs: Jobs, docling: MagicMock, library_base: Path
 ) -> None:
-    """Markdown already cached for the citekey is served without converting."""
+    """Markdown already cached for the document is served without converting."""
     md_dir = library_service.config.cache_dir / "md"
     md_dir.mkdir(parents=True, exist_ok=True)
-    (md_dir / f"{markdown_stem('widgetFull')}.md").write_text(
+    pdf = (library_base / "docs" / "widget-full.pdf").resolve()
+    (md_dir / f"{markdown_stem('widgetFull', pdf)}.md").write_text(
         "# Converted earlier\n", encoding="utf-8"
     )
     await library_service.cache.set_standard("IEC 99001-2:2019", _WIDGET)  # type: ignore[arg-type]
@@ -628,6 +662,77 @@ async def test_a_second_call_reads_the_shared_markdown(
     )
     assert data["full_text"] == "# Converted earlier\n"
     docling.convert.assert_not_called()
+
+
+async def test_convert_pdf_to_markdown_and_get_standard_share_one_conversion(
+    library_service: Service, slow_jobs: Jobs, docling: MagicMock, library_base: Path
+) -> None:
+    """An unchanged document converted by one tool is read, not converted, by the other."""
+    pdf = library_base / "docs" / "widget-full.pdf"
+    converted = await convert_pdf_to_markdown(str(pdf), service=library_service)
+    await library_service.cache.set_standard("IEC 99001-2:2019", _WIDGET)  # type: ignore[arg-type]
+    data = await _get(
+        library_service, slow_jobs, identifier="IEC 99001-2:2019", fetch_full_text=True
+    )
+    assert data["full_text"] == converted["markdown"]
+    docling.convert.assert_awaited_once()
+
+
+async def test_a_bought_copy_replacing_a_preview_is_converted_afresh(
+    library_service: Service, slow_jobs: Jobs, docling: MagicMock, library_base: Path
+) -> None:
+    """The preview's cached text is never returned for the bought standard.
+
+    The preview is converted through convert_pdf_to_markdown. The operator
+    then puts the bought standard in its file and drops the ``preview``
+    keyword, under the same citekey; get_standard converts the new file.
+    """
+
+    async def convert(pdf_bytes: bytes, name: str, **kwargs: Any) -> str:  # noqa: ARG001
+        return "# Bought text" if b"%bought" in pdf_bytes else "# Preview text"
+
+    docling.convert = AsyncMock(side_effect=convert)
+    document = library_base / "docs" / "gadget.pdf"
+    preview = await convert_pdf_to_markdown(str(document), service=library_service)
+    assert preview["markdown"] == "# Preview text"
+
+    document.write_bytes(PDF_BYTES + b"%bought\n")
+    bib = library_base / "library.bib"
+    bib.write_text(BIB_TEXT.replace("  keywords = {Preview},\n", ""), encoding="utf-8")
+    later = bib.stat().st_mtime_ns + 10**9
+    os.utime(bib, ns=(later, later))
+    await library_service.cache.set_standard(
+        "IEC 99002:2020",
+        _record("IEC 99002:2020"),  # type: ignore[arg-type]
+    )
+
+    data = await _get(
+        library_service, slow_jobs, identifier="IEC 99002:2020", fetch_full_text=True
+    )
+
+    assert data["library"] == {"citekey": "gadgetPreview", "file_exists": True}
+    assert data["full_text"] == "# Bought text"
+    assert docling.convert.await_count == 2
+
+
+async def test_a_document_made_a_pdf_since_load_is_converted(
+    library_service: Service, slow_jobs: Jobs, docling: MagicMock, library_base: Path
+) -> None:
+    """A document that was no PDF when the ``.bib`` was read and is one now counts.
+
+    The holding is judged by the check made now, as the fetch tools and
+    search_library judge it, so fixing the file needs no change to the
+    ``.bib``.
+    """
+    (library_base / "docs" / "not-pdf.pdf").write_bytes(PDF_BYTES)
+    await library_service.cache.set_standard("RFC 99006", _record("RFC 99006"))  # type: ignore[arg-type]
+    listed = await _get(library_service, slow_jobs, identifier="RFC 99006")
+    converted = await _get(
+        library_service, slow_jobs, identifier="RFC 99006", fetch_full_text=True
+    )
+    assert listed["full_text_available"] is True
+    assert converted["full_text"].startswith("# Widget Safety")
+    docling.convert.assert_awaited_once()
 
 
 async def test_the_library_text_is_paged(

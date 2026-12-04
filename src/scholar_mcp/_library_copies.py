@@ -138,11 +138,11 @@ class StandardHolding:
     def convertible(self) -> bool:
         """Whether the document can be converted as the standard's full text.
 
-        A preview never can. Otherwise the document must have been a PDF
-        when the ``.bib`` was read and be a readable PDF now, the test the
-        fetch tools apply before they serve a library copy.
+        A preview never can. Otherwise the document must be a readable PDF
+        now, the test the fetch tools apply before they serve a library
+        copy; what the ``.bib``'s last read found does not count.
         """
-        return not is_preview(self.entry) and self.entry.is_pdf and not self.problem
+        return not is_preview(self.entry) and not self.problem
 
     def marker(self) -> dict[str, Any]:
         """Return the ``library`` object a standard record carries.
@@ -316,7 +316,10 @@ class LibraryCopies:
         1588-2008``.
 
         Of several matching entries, the first non-preview entry in file
-        order wins, then the first preview.
+        order wins, then the first preview. An entry whose ``number`` names
+        this standard only in part (the identifier with an amendment or
+        words around it) is logged as ``library_number_not_whole`` at INFO,
+        once per call, so the operator learns why it never attaches.
 
         Args:
             identifier: The standard record's identifier.
@@ -330,11 +333,15 @@ class LibraryCopies:
         resolved = resolve_whole_identifier(identifier)
         if resolved is None:
             return None
-        matches = [
-            entry
-            for entry in self._index.find_by_number(identifier)
-            if entry.number and _names_standard(entry.number, resolved[0])
-        ]
+        matches: list[LibraryEntry] = []
+        for entry in self._index.find_by_number(identifier):
+            if entry.number and _names_standard(entry.number, resolved[0]):
+                matches.append(entry)
+            else:
+                # Indexed under this standard, but its number holds more than
+                # the identifier, so it never attaches; the operator can fix
+                # the .bib.
+                logger.info("library_number_not_whole citekey=%s", entry.citekey)
         # min keeps the first of equal keys, so file order breaks the tie.
         return min(matches, key=is_preview, default=None)
 

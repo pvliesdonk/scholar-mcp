@@ -496,10 +496,12 @@ async def _library_full_text(
 ) -> dict[str, Any]:
     """Convert the operator's copy of a standard, instead of downloading it.
 
-    The Markdown is cached under the entry's citekey, the name
-    ``fetch_and_convert`` and ``convert_pdf_to_markdown`` give a library
-    document, so the three share one conversion. Nothing is written to the
-    full-text table, which is keyed by ``full_text_url``.
+    The Markdown is cached under the name ``fetch_and_convert`` and
+    ``convert_pdf_to_markdown`` give a library document, made from the
+    entry's citekey and the document as it is now, so the three share one
+    conversion of an unchanged document and a replaced one is converted
+    again. Nothing is written to the full-text table, which is keyed by
+    ``full_text_url``.
 
     Args:
         record: The standard's record.
@@ -511,7 +513,8 @@ async def _library_full_text(
         The record, with ``full_text`` or ``full_text_error``.
     """
     await asyncio.to_thread(md_dir.mkdir, parents=True, exist_ok=True)
-    md_path = md_dir / f"{markdown_stem(copy.entry.citekey)}.md"
+    stem = await asyncio.to_thread(markdown_stem, copy.entry.citekey, copy.path)
+    md_path = md_dir / f"{stem}.md"
     markdown = await _paper_markdown(docling, copy.path, md_path, False)
     if isinstance(markdown, dict):
         return {**record, "full_text_error": markdown.get("detail", "")}

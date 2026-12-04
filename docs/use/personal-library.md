@@ -98,7 +98,11 @@ A standard you bought, such as an IEC or ISO standard, shows up in `get_standard
 }
 ```
 
-Write the identifier the way `get_standard` reports the standard, edition year included: `IEC 99001-2:2019`, `ISO/IEC 27001:2022`, `RFC 9000`, `NIST SP 800-53 Rev. 5`. Letter case and spacing don't matter, and the usual variants of an identifier match: `rfc9000` matches `RFC 9000`, and `IEC/ISO 27001:2022` matches `ISO/IEC 27001:2022`. The title is never read, and an entry without `number` never attaches to a standard. The `number` has to be the identifier and nothing else; brackets or a full stop around it don't matter. A `number` that isn't a standard identifier, such as a journal's issue number, is ignored here, and so is one with other words or designations before or after the identifier, such as `see RFC 9000` or `NEN-EN-IEC 99001-2:2019`.
+Write the identifier the way `get_standard` reports the standard, edition year included: `IEC 99001-2:2019`, `ISO/IEC 27001:2022`, `RFC 9000`, `NIST SP 800-53 Rev. 5`. Letter case and spacing don't matter, and the usual variants of an identifier match: `rfc9000` matches `RFC 9000`, and `IEC/ISO 27001:2022` matches `ISO/IEC 27001:2022`. The title is never read, and an entry without `number` never attaches to a standard. The `number` has to be the identifier and nothing else; brackets or a full stop around it don't matter. A `number` that isn't a standard identifier, such as a journal's issue number, is ignored here, and so is one with other words or designations before or after the identifier, such as `see RFC 9000` or `NEN-EN-IEC 99001-2:2019`. When `get_standard` looks up a standard, the log names each entry it ignored for such additions, so you can correct its `number`:
+
+```text
+library_number_not_whole citekey=sprocket2015
+```
 
 The edition counts:
 
@@ -122,7 +126,7 @@ The record then carries a `library` object, as a paper does:
 {"citekey": "iec99001-2", "file_exists": true}
 ```
 
-and `full_text_available` is `true` when the document is a PDF the server can read. The cached record never carries either. With `fetch_full_text=true`, and [PDF conversion](pdf-conversion.md) set up, `get_standard` converts your copy rather than downloading anything, even when the publisher offers a download. The Markdown is cached under the entry's citation key, the same name `convert_pdf_to_markdown` and `fetch_and_convert` use, so a document is converted once. If the document has gone or is no longer a PDF, the log says `library_copy_unusable` and `get_standard` carries on as if you held no copy. A conversion that fails returns the record with the reason in `full_text_error`.
+and `full_text_available` is `true` when the document is a PDF the server can read. The cached record never carries either. With `fetch_full_text=true`, and [PDF conversion](pdf-conversion.md) set up, `get_standard` converts your copy rather than downloading anything, even when the publisher offers a download. The Markdown is cached under the name `convert_pdf_to_markdown` and `fetch_and_convert` use, made from the entry's citation key and the document as it is now, so an unchanged document is converted once across the three tools. When you put the bought standard in place of a preview and drop the `preview` keyword, under the same citation key, the new document is converted rather than served the preview's text. If the document has gone or is no longer a PDF, the log says `library_copy_unusable` and `get_standard` carries on as if you held no copy. A conversion that fails returns the record with the reason in `full_text_error`.
 
 ### Previews
 

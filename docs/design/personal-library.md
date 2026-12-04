@@ -647,7 +647,12 @@ a stricter form of `resolve_identifier_local` added to the standards client:
    own `number` must resolve wholly to the record's canonical form, case
    aside, so a raw text that happens to equal the key, or a suffixed number
    in the same bucket, is dropped. A journal issue number (`4`) never
-   attaches.
+   attaches. Each dropped candidate is logged as `library_number_not_whole`
+   with its citekey at INFO, once per lookup: added in the whole-stack
+   review, because the operator can fix the `.bib` and nothing else says
+   why such an entry never attaches. Only the citekey is logged, as the
+   loader logs it. An issue number never shares a standard's bucket, so it
+   is not logged.
 3. **Editions.** ISO, IEC, IEEE and EN identifiers keep their year, so
    `IEC 62304:2006` and `IEC 62304:2015` are different keys. An ISO or IEC
    number without a year does not resolve at all, so it never attaches.
@@ -681,9 +686,11 @@ marker's `file_exists` (mapped as `document_state` maps it) and whether the
 copy can be converted come from the same check.
 
 `full_text_available` is set to `true` in the returned copy when the copy is
-convertible: not a preview, a PDF when the `.bib` was read (the test
-`LibraryCopies.find` applies before it serves a copy) and a readable PDF
-now. Adding only the marker was considered and rejected: the flag is what a
+convertible: not a preview, and a readable PDF now (the test
+`LibraryCopies.find` applies before it serves a copy). The snapshot's
+`is_pdf` was part of the test until the whole-stack review dropped it, so
+the record, `search_library` and the fetch tools agree on a document fixed
+since the load. Adding only the marker was considered and rejected: the flag is what a
 caller reads to decide whether asking for the text is worthwhile, and a
 paywalled record says `false`, which for the operator is no longer true.
 The flag is never lowered (a preview leaves the record's value as it is),
@@ -705,9 +712,13 @@ nothing matches is returned byte for byte as before (tested).
 
 With `fetch_full_text=True` and a convertible copy, `_library_full_text`
 converts the library file through `_tools_pdf._paper_markdown`, the helper
-`fetch_and_convert` uses, into `md/<markdown_stem(citekey)>.md`. The three
-library paths share one conversion, and `_cache_markdown`'s identity check
-applies. The copy wins over `full_text_url`, even for an open standard, and
+`fetch_and_convert` uses, into `md/<markdown_stem(citekey, path)>.md`. The
+three library paths share one conversion of an unchanged document, and
+`_cache_markdown`'s identity check applies. A document replaced under the
+citekey, such as a preview swapped for the bought standard with its
+`preview` keyword dropped, gets a new name and is converted again; keyed by
+citekey alone, the preview's cached text was returned as the standard's,
+which the whole-stack review found. The copy wins over `full_text_url`, even for an open standard, and
 nothing is written to the URL-keyed full-text table. A failed conversion
 returns the record with `full_text_error` (the helper logs
 `docling_convert_failed` with its traceback, as it does for papers).
