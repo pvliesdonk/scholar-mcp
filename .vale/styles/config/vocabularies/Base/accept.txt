@@ -226,3 +226,5 @@ OCLC
 redirector
 # --- Standards bodies (ETSI calls its documents deliverables) ---
 [Dd]eliverables?
+# --- Personal library (BibTeX entry keys) ---
+[Cc]itekeys?

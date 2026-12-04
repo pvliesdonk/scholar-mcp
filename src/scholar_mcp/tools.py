@@ -121,4 +121,8 @@ def register_tools(
 
     register_standards_tools(mcp, jobs)
 
+    from ._tools_library import register_library_tools
+
+    register_library_tools(mcp)
+
     register_job_tools(mcp, jobs, note=_JOBS_NOTE)

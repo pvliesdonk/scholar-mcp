@@ -25,9 +25,9 @@ SCHOLAR_MCP_LIBRARY_BIB=/srv/papers/bib/library.bib
 SCHOLAR_MCP_LIBRARY_ROOT=/srv/papers
 ```
 
-The server does not read the file when it starts. It reads it when a tool first uses the library: `fetch_paper_pdf` or `fetch_and_convert` (see [Fetch a paper you hold](#fetch-a-paper-you-hold)). After that first read, each use checks the file's modification time and reads the file again when you have changed it, so an edit needs no restart. Whether each document exists is checked at that read too, and the log says what was found (see [Check what was read](#check-what-was-read)).
+The server does not read the file when it starts. It reads it when a tool first uses the library: `search_library` (see [Find an entry](#find-an-entry)), `fetch_paper_pdf` or `fetch_and_convert` (see [Fetch a paper you hold](#fetch-a-paper-you-hold)). After that first read, each use checks the file's modification time and reads the file again when you have changed it, so an edit needs no restart. Whether each document exists is checked at that read too, and the log says what was found (see [Check what was read](#check-what-was-read)).
 
-Before a fetch tool serves a document, it looks at the file once more, so a document you removed is never returned, and one you added or turned into a PDF since that read is served without a change to the BibTeX file.
+Before a tool returns a document, it looks at the file once more, so a document you removed is never reported as there, and one you added or turned into a PDF since that read is reported and served without a change to the BibTeX file.
 
 ## Describe each document
 
@@ -39,6 +39,14 @@ Each entry names its document in a `file` field. Two forms work:
 When a `file` field lists several files, separated by `;`, the first PDF counts.
 
 From each entry the server keeps the citation key, entry type, title, authors, year, `doi`, the arXiv identifier (`eprint` with `archivePrefix = {arXiv}`, or else a `doi` of the form `10.48550/arXiv.2101.00001`), `isbn`, `number`, `keywords` and `url`. Identifiers match however they are written. Case does not matter for a DOI or an arXiv identifier, nor does a `https://doi.org/` or `arXiv:` prefix, and an arXiv version suffix is ignored. An ISBN-10 matches its ISBN-13.
+
+## Find an entry
+
+`search_library` finds entries by citation key or by words. A query that is an entry's citation key, in any letter case, returns that entry alone. Otherwise every word of the query has to appear in the entry's title, author names or year, in any letter case and with or without accents: `widget 2019` finds an entry titled "The Widget Handbook" from 2019, and `muller` finds one by Müller. Matches come in the order of the BibTeX file, ten by default and at most fifty, and `total` counts all of them.
+
+Each result gives the entry's fields, the document's `file_path` on the server, and whether that file exists and is a PDF. Both are checked at the moment the agent asks, so a document you added or removed since the server read the BibTeX file shows as it is now. To read a PDF entry, the agent passes its `file_path` to `convert_pdf_to_markdown`, which needs `SCHOLAR_MCP_READ_ONLY=false` and [PDF conversion](pdf-conversion.md) set up. A document that isn't a PDF is reported, not converted.
+
+`search_library` writes nothing, so it works on a read-only server too. Without `SCHOLAR_MCP_LIBRARY_BIB` it tells the agent the server has no library. When the BibTeX file can't be read, it tells the agent the library needs fixing rather than reporting no match.
 
 ## Fetch a paper you hold
 

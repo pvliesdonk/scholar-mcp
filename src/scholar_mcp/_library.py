@@ -127,9 +127,13 @@ class LibraryIndex:
 
     Attributes:
         entries: Every entry, in file order.
+        load_failed: Whether the ``.bib`` file could not be found, read or
+            parsed, which leaves the snapshot empty; an empty but readable
+            file leaves it false.
     """
 
     entries: tuple[LibraryEntry, ...] = ()
+    load_failed: bool = False
     _by_citekey: Mapping[str, LibraryEntry] = field(default_factory=dict, repr=False)
     _by_doi: Mapping[str, LibraryEntry] = field(default_factory=dict, repr=False)
     _by_arxiv: Mapping[str, LibraryEntry] = field(default_factory=dict, repr=False)
@@ -295,7 +299,8 @@ class PersonalLibrary:
         """Return the current snapshot, reading the file again if it changed.
 
         Returns:
-            The snapshot; empty when the file cannot be read or parsed.
+            The snapshot; empty, with ``load_failed`` set, when the file
+            cannot be found, read or parsed.
         """
         signature = self._stat()
         # Lock-free fast path: a signature read here never pairs with an older
@@ -329,11 +334,12 @@ class PersonalLibrary:
                 the file could not be found.
 
         Returns:
-            The new snapshot; empty when the file cannot be read or parsed.
+            The new snapshot; empty, with ``load_failed`` set, when the file
+            cannot be found, read or parsed.
         """
         if signature is None:
             logger.warning("library_unreadable bib=%s reason=not_found", self._bib_path)
-            return LibraryIndex()
+            return LibraryIndex(load_failed=True)
         try:
             text = self._bib_path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
@@ -342,7 +348,7 @@ class PersonalLibrary:
                 self._bib_path,
                 type(exc).__name__,
             )
-            return LibraryIndex()
+            return LibraryIndex(load_failed=True)
         # Broad on purpose: whatever the parser or a path lookup raises on an
         # odd bibliography, the library goes empty and the failure is
         # remembered like an unreadable file, instead of failing, and
@@ -356,7 +362,7 @@ class PersonalLibrary:
                 type(exc).__name__,
                 exc_info=True,
             )
-            return LibraryIndex()
+            return LibraryIndex(load_failed=True)
         _log_summary(self._bib_path, entries, counts)
         return LibraryIndex.build(entries)
 

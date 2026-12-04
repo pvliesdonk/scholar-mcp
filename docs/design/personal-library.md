@@ -313,3 +313,71 @@ own, and its conversion then fails as it would have anyway, as
 `conversion_failed`. The Markdown is written only when the document is
 unchanged since it was read (`_cache_markdown`'s identity check), as for any
 other PDF.
+
+## Finding an entry (#784)
+
+[#784](https://github.com/pvliesdonk/scholar-mcp/issues/784) adds one
+read-only tool, `search_library`, in `_tools_library.py`. Its "Decisions
+(2026-12-04)" comment settles the behaviour below.
+
+### Name and registration
+
+The name follows the other searches (`search_papers`, `search_books`,
+`search_standards`); its group, `group:personal-library`, gives it a
+reference page of its own, because the full-text page opens by saying its
+tools write to the cache and are hidden in read-only mode, which this one is
+not. It reads one snapshot and at most a KiB of each document it returns, so
+it cannot run long and is registered with `mcp.tool(...)(tool_boundary(fn))`.
+It carries no `write` tag: a read-only server offers it. No tool here has an
+icon, and neither does this one.
+
+### Matching
+
+1. **Citekey.** `LibraryIndex.get(query)`, which compares case-insensitively.
+   A hit returns that entry alone, `matched_by: "citekey"`.
+2. **Words.** Otherwise the query is split on whitespace and an entry matches
+   when every word is a substring of its title, author names and year joined
+   together. Both sides are case-folded and stripped of combining marks
+   (NFKD), so `muller` finds `Müller`. Plain substrings, no regular
+   expression and no ranking: matches keep file order, `total` counts them
+   all and `limit` (default 10, clamped to 1..50, as `recommend_books`
+   clamps) cuts the list. Identifiers are not searched: a DOI or arXiv
+   identifier already reaches the library copy through `fetch_paper_pdf`.
+
+Both the reload check and the match run through `asyncio.to_thread`, since a
+first load parses the whole file.
+
+### Each result
+
+`entry_fields` (the fields layer 2 returns as `library_entry`), plus
+`keywords`, `file_path` (`null` without a file), `file_exists` and `is_pdf`.
+The two flags are not the snapshot's: each returned entry's document is
+checked again with `document_problem`, the probe `LibraryCopies` uses before
+it serves a copy (made public for this), so a document added, removed or
+replaced since the `.bib` was read is reported as it is now. The probe is
+shared; when it runs is not. `LibraryCopies` probes only entries whose
+snapshot says PDF, so a PDF added or put in place of a non-PDF since the
+load shows `is_pdf: true` here while the fetch tools still pass it over
+until the next load. An unreachable document counts as absent, as at
+load. Only the returned entries are checked, concurrently. A changed
+document is not logged here: the result reports it, and nothing is served.
+
+A non-PDF document is reported with `is_pdf: false`; the tool converts
+nothing. The description tells the model to pass a PDF entry's `file_path`
+to `convert_pdf_to_markdown`, which takes any absolute path.
+
+### Outcomes
+
+| Case | Outcome | Log |
+|---|---|---|
+| Matches, or none | result; `entries` empty for none | the middleware's completion line |
+| No library configured | `ToolError`: the server has no library, use `search_papers` | INFO: an opt-in feature left off |
+| Query with no words | `ToolError`: call again with a citekey or words | INFO |
+| `.bib` missing, unreadable or unparseable | `ToolError`: the library cannot be read, tell the user | WARNING |
+
+An empty snapshot is ambiguous: an empty `.bib` and a failed load both give
+one. So that a failure never reads as "no match", `LibraryIndex` carries
+`load_failed`, set on each of the loader's failure paths. The failure is
+logged at WARNING rather than ERROR, following the loader's ruling that
+nothing in the bibliography is a server fault; the loader has already
+logged the cause once.

@@ -43,5 +43,6 @@ Every tool runs with the server's own privileges; the [security model](../../sec
 | Standards | [`search_standards`](standards.md#search_standards) | Search Standards | Search technical standards by identifier, title, or free text. |
 | Standards | [`get_standard`](standards.md#get_standard) | Get Standard | Retrieve a standard by identifier (canonical or fuzzy). |
 | Standards | [`get_sync_status`](standards.md#get_sync_status) | Get Sync Status | Report the last standards sync run for each standards body. |
+| Personal library | [`search_library`](personal-library.md#search_library) | Search Personal Library | Find documents in this server's personal library by citekey or words. |
 | Jobs | [`get_job_result`](jobs.md#get_job_result) | Get Job Result | Get the status of a background job started by a long-running tool on this server; returns status (working, completed or failed) with the result or error once it finishes. |
 | Server info | [`get_server_info`](server_info.md#get_server_info) | Server Info | Report the version information of scholar-mcp; returns `server_name`, `server_version`, `core_version`, the MCP protocol revisions supported and the revision and client of this connection, and, when configured, the upstream service's version. |

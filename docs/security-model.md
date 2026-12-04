@@ -78,7 +78,9 @@ keep what they fetch in a local cache.
   reads that BibTeX file and the first KiB of each document it names, to
   check the document exists and is a PDF; it writes nothing there.
   `fetch_paper_pdf` and `fetch_and_convert` return a matching document's
-  path and entry to any caller, and `fetch_and_convert` sends the document
+  path and entry to any caller. `search_library` returns any entry and its
+  document's path to any caller, on a read-only server too, and reads the
+  first KiB of each document it returns. `fetch_and_convert` sends the document
   to docling-serve and caches its Markdown with the rest of the cache. An
   entry's `file` may name a path outside `SCHOLAR_MCP_LIBRARY_ROOT`, so the
   `.bib` decides which PDFs on the server these tools can return.

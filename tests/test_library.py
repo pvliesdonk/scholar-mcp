@@ -543,8 +543,11 @@ def test_missing_bib_is_an_empty_library_until_it_appears(
     assert len(unreadable) == 1, "a failed load is cached, not repeated"
     assert unreadable[0].args == (bib.resolve(),)
 
+    assert library.index().load_failed
+
     bib.write_text("@misc{later, title = {Later}}\n", encoding="utf-8")
     assert library.index().get("later") is not None
+    assert not library.index().load_failed
 
 
 def test_undecodable_bib_is_an_empty_library(
@@ -553,7 +556,9 @@ def test_undecodable_bib_is_an_empty_library(
     bib = tmp_path / "refs.bib"
     bib.write_bytes(b"@misc{a, title = {\xff\xfe}}\n")
     with caplog.at_level(logging.WARNING, logger="scholar_mcp._library"):
-        assert len(PersonalLibrary(bib).index()) == 0
+        index = PersonalLibrary(bib).index()
+    assert len(index) == 0
+    assert index.load_failed
     (record,) = (r for r in caplog.records if r.msg.startswith("library_unreadable"))
     assert record.args == (bib.resolve(), "UnicodeDecodeError")
 
@@ -574,6 +579,7 @@ def test_parser_failure_is_an_empty_library_and_is_remembered(
         assert len(library.index()) == 0
         assert len(library.index()) == 0
     assert calls == ["parse"]
+    assert library.index().load_failed
     (record,) = (r for r in caplog.records if r.msg.startswith("library_unparseable"))
     assert record.args == (library.bib_path, "ValueError")
     assert record.levelno == logging.WARNING
