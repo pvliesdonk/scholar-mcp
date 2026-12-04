@@ -61,6 +61,10 @@ index holds the argument for the direction and order.
   available to the fetch and convert tools from then on. Some copies carry a
   personal licence; keeping them on a server that serves one person is the
   operator's responsibility, and no access-control machinery is planned.
+- **[stated]** Whether a file really is the document it is filed as is the
+  operator's quality issue, not Scholar MCP's. An operator who holds only a
+  preview drops the entry or marks it as a preview; Scholar MCP trusts the
+  bibliography and does not inspect the files.
 - **[evidenced: [epic
   #353](https://github.com/pvliesdonk/scholar-mcp/issues/353)]** The epic's
   frozen "Done when" (ingest a described collection, show identified documents
@@ -269,10 +273,11 @@ backlog; commit it to a package when it should ship in that cut.
   library can bind to?** Not checked. An open question of the loader,
   [#354](https://github.com/pvliesdonk/scholar-mcp/issues/354); not knowing
   does not change the first slice, which reads the BibTeX already in use.
-- **[derived] How does a library entry name its standard, and say whether its
-  file is the standard, a national adoption or a catalogue printout?** Resolved
-  by [#785](https://github.com/pvliesdonk/scholar-mcp/issues/785) before it is
-  ready; it decides how many standards the library can attach at all.
+- **[derived] How does a library entry name its standard, and mark itself as
+  a preview?** Resolved by
+  [#785](https://github.com/pvliesdonk/scholar-mcp/issues/785) before it is
+  ready; how an entry names its standard decides how many standards the
+  library can attach at all.
 - **[evidenced: [markdown-vault-mcp#1436](https://github.com/pvliesdonk/markdown-vault-mcp/issues/1436)]
   When can Scholar MCP consume the markdown-vault library?** That repository's
   library refinement resolves it; library search
