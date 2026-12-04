@@ -114,6 +114,47 @@ def test_entry_with_repeated_field_is_kept_and_finished(
     assert entry.file_exists is True
 
 
+def test_repeated_field_keeps_first_value_and_logs_once(
+    library: PersonalLibrary, caplog: pytest.LogCaptureFixture
+) -> None:
+    """BibTeX keeps the first of a repeated field; only our line reports it."""
+    with caplog.at_level(logging.DEBUG):
+        entry = _entry(library, "twice2024")
+    assert entry.year == "2024"
+    assert [r.name for r in caplog.records if "twice2024" in r.getMessage()] == [
+        "scholar_mcp._library"
+    ]
+    assert not [
+        r for r in caplog.records if r.name.startswith("bibtexparser.middlewares")
+    ]
+
+
+@pytest.mark.parametrize(
+    "doi", ["10.48550/arXiv.2203.00002", "10.48550/ARXIV.2203.00002v3"]
+)
+def test_datacite_arxiv_doi_names_the_arxiv_id(tmp_path: Path, doi: str) -> None:
+    bib = tmp_path / "refs.bib"
+    bib.write_text(f"@misc{{dc, title = {{T}}, doi = {{{doi}}}}}\n", encoding="utf-8")
+    index = PersonalLibrary(bib).index()
+    entry = index.find_by_arxiv("arXiv:2203.00002v1")
+    assert entry is not None
+    assert entry.citekey == "dc"
+    assert entry.arxiv_id == "2203.00002"
+    assert index.find_by_doi(doi) is entry
+
+
+def test_eprint_wins_over_datacite_doi(tmp_path: Path) -> None:
+    bib = tmp_path / "refs.bib"
+    bib.write_text(
+        "@misc{both, archivePrefix = {arXiv}, eprint = {2101.00001},"
+        " doi = {10.48550/arXiv.2203.00002}}\n",
+        encoding="utf-8",
+    )
+    entry = PersonalLibrary(bib).index().get("both")
+    assert entry is not None
+    assert entry.arxiv_id == "2101.00001"
+
+
 # -- files -----------------------------------------------------------------
 
 
@@ -201,8 +242,99 @@ def test_absolute_and_escaped_zotero_paths(tmp_path: Path) -> None:
     assert gaps.isbn == "9780306406157"
 
 
+@pytest.mark.skipif(
+    hasattr(os, "geteuid") and os.geteuid() == 0,
+    reason="root can search any folder",
+)
+def test_folder_the_server_cannot_search_costs_only_its_entries(
+    library: PersonalLibrary, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A real EACCES from stat: the entry is unreachable, the rest loads."""
+    private = tmp_path / "private"
+    private.mkdir()
+    (private / "locked.pdf").write_bytes(PDF_BYTES)
+    with library.bib_path.open("a", encoding="utf-8") as fh:
+        fh.write("}\n@misc{locked, title = {Locked}, file = {private/locked.pdf}}\n")
+    private.chmod(0)
+    try:
+        with caplog.at_level(logging.DEBUG, logger="scholar_mcp._library"):
+            index = library.index()
+    finally:
+        private.chmod(0o755)
+    _assert_only_locked_is_unreachable(index, caplog)
+
+
+def test_stat_failure_costs_only_its_entry(
+    library: PersonalLibrary,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The same, with the stat failure injected, so it also runs as root."""
+    with library.bib_path.open("a", encoding="utf-8") as fh:
+        fh.write("}\n@misc{locked, title = {Locked}, file = {private/locked.pdf}}\n")
+    real_is_file = Path.is_file
+
+    def deny(self: Path, *args: Any, **kwargs: Any) -> bool:
+        if self.name == "locked.pdf":
+            raise PermissionError(13, "Permission denied", str(self))
+        return real_is_file(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "is_file", deny)
+    with caplog.at_level(logging.DEBUG, logger="scholar_mcp._library"):
+        index = library.index()
+    _assert_only_locked_is_unreachable(index, caplog)
+
+
+def _assert_only_locked_is_unreachable(
+    index: LibraryIndex, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert len(index) == 8
+    locked = index.get("locked")
+    assert locked is not None
+    assert (locked.file_exists, locked.is_pdf) == (False, False)
+    smith = index.get("Smith2020")
+    assert smith is not None
+    assert smith.is_pdf is True
+    events = [r.msg.split()[0] for r in caplog.records]
+    assert "library_unparseable" not in events
+    (line,) = (r for r in caplog.records if r.msg.startswith("library_file_unreadable"))
+    assert line.levelno == logging.WARNING
+    assert line.args is not None
+    assert line.args[0] == "locked"
+    assert line.args[2] == "PermissionError"
+    missing = [
+        r.args[0] for r in caplog.records if r.msg.startswith("library_file_missing")
+    ]
+    assert missing == ["doe2021"]
+    (summary,) = (r for r in caplog.records if r.msg.startswith("library_loaded"))
+    assert summary.args is not None
+    assert summary.args[2] == 2, "files_missing counts unreachable documents too"
+
+
+def test_unresolvable_path_is_kept_as_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bib = tmp_path / "refs.bib"
+    bib.write_text("@misc{loop, file = {docs/loop.pdf}}\n", encoding="utf-8")
+    library = PersonalLibrary(bib)
+    real_resolve = Path.resolve
+
+    def loop(self: Path, *args: Any, **kwargs: Any) -> Path:
+        if self.name == "loop.pdf":
+            raise RuntimeError("Symlink loop")
+        return real_resolve(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "resolve", loop)
+    entry = library.index().get("loop")
+    assert entry is not None
+    assert entry.file_path == library.root / "docs" / "loop.pdf"
+    assert entry.file_exists is False
+
+
 def test_unreadable_document_is_not_a_pdf(
-    library: PersonalLibrary, monkeypatch: pytest.MonkeyPatch
+    library: PersonalLibrary,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     real_open = Path.open
 
@@ -213,7 +345,13 @@ def test_unreadable_document_is_not_a_pdf(
         return real_open(self, mode, *args, **kwargs)
 
     monkeypatch.setattr(Path, "open", refuse_binary)
-    assert _entry(library, "Smith2020").is_pdf is False
+    with caplog.at_level(logging.WARNING, logger="scholar_mcp._library"):
+        entry = _entry(library, "Smith2020")
+    assert (entry.file_exists, entry.is_pdf) == (True, False)
+    unreadable = [
+        r for r in caplog.records if r.msg.startswith("library_file_unreadable")
+    ]
+    assert {r.args[0] for r in unreadable} >= {"Smith2020"}
 
 
 # -- lookups ---------------------------------------------------------------
@@ -341,7 +479,7 @@ def test_load_logs_summary_and_each_missing_file(
     # newline, so the second ``Smith2020`` opens on line 58.
     assert records["library_duplicate_citekey"].args == ("Smith2020", 58)
     assert records["library_duplicate_field"].args == ("twice2024", 63)
-    assert records["library_block_failed"].args[0] == 71
+    assert records["library_block_failed"].args[0] == 72
     assert records["library_block_failed"].levelno == logging.WARNING
     assert records["library_file_not_pdf"].levelno == logging.DEBUG
     assert all(r.levelno < logging.ERROR for r in caplog.records)

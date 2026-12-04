@@ -61,6 +61,8 @@ _ARXIV_PREFIX = re.compile(
     r"^(?:arxiv:\s*|https?://arxiv\.org/(?:abs|pdf)/)", re.IGNORECASE
 )
 _ARXIV_VERSION = re.compile(r"v\d+$", re.IGNORECASE)
+# normalize_doi lower-cases, so the prefix is compared in lower case.
+_ARXIV_DOI_PREFIX = "10.48550/arxiv."
 _ISBN_SEPARATORS = re.compile(r"[-\s]")
 _LIST_SEPARATORS = re.compile(r"[,;]")
 
@@ -82,7 +84,8 @@ class LibraryEntry:
         year: The ``year`` field, or the year of a biblatex ``date``.
         doi: The normalised DOI, or ``None``.
         arxiv_id: The normalised arXiv identifier from ``eprint`` when
-            ``archivePrefix`` (or biblatex ``eprinttype``) is ``arXiv``.
+            ``archivePrefix`` (or biblatex ``eprinttype``) is ``arXiv``,
+            else from a DataCite arXiv DOI (``10.48550/arXiv.<id>``).
         isbn: The normalised ISBN, or ``None``.
         number: The ``number`` field as written: a report or standard
             number, or an issue number.
@@ -90,8 +93,10 @@ class LibraryEntry:
         url: The ``url`` field, or ``None``.
         file_path: The absolute, resolved path of the entry's document, or
             ``None`` when the entry names no file.
-        file_exists: Whether ``file_path`` names an existing regular file.
-        is_pdf: Whether that file starts with a PDF header.
+        file_exists: Whether ``file_path`` names an existing regular file
+            the server can reach.
+        is_pdf: Whether that file has the PDF marker ``%PDF-`` in its first
+            KiB.
     """
 
     citekey: str
@@ -472,7 +477,10 @@ def _finish_recovered(
     """Run the parse stack over an entry the parser set aside.
 
     The parser rejects a repeated field before any middleware runs, so the
-    entry it keeps aside still has its enclosing braces.
+    entry it keeps aside still has its enclosing braces. Its repeats are
+    dropped first, keeping the first value as BibTeX does, so the key
+    normalisation has none left to warn about: the operator sees our one
+    ``library_duplicate_field`` line instead of a second, unstructured one.
 
     Args:
         block: The failed block, holding the entry.
@@ -486,16 +494,36 @@ def _finish_recovered(
     entry = block.ignore_error_block
     if not isinstance(entry, BibEntry):
         return None
+    _drop_repeated_fields(entry)
     single = BibLibrary(blocks=[*library.strings, entry], fail_on_duplicate_key=False)
     for middleware in _parse_stack():
         single = middleware.transform(single)
     return single.entries[0] if single.entries else None
 
 
+def _drop_repeated_fields(entry: BibEntry) -> None:
+    """Keep only the first of each field an entry repeats, case-insensitively.
+
+    Args:
+        entry: The entry, changed in place.
+    """
+    seen: set[str] = set()
+    kept = []
+    for f in entry.fields:
+        key = f.key.lower()
+        if key not in seen:
+            seen.add(key)
+            kept.append(f)
+    entry.fields = kept
+
+
 def _log_summary(
     bib_path: Path, entries: tuple[LibraryEntry, ...], counts: _LoadCounts
 ) -> None:
-    """Log one line per missing file, then the load summary.
+    """Log the load summary; each unusable file was logged as it was checked.
+
+    ``files_missing`` counts documents the server cannot find or cannot
+    reach.
 
     Args:
         bib_path: The ``.bib`` file, for the summary.
@@ -508,18 +536,8 @@ def _log_summary(
             without_file += 1
         elif not entry.file_exists:
             missing += 1
-            logger.warning(
-                "library_file_missing citekey=%s path=%s",
-                entry.citekey,
-                entry.file_path,
-            )
         elif not entry.is_pdf:
             not_pdf += 1
-            logger.debug(
-                "library_file_not_pdf citekey=%s path=%s",
-                entry.citekey,
-                entry.file_path,
-            )
     logger.info(
         "library_loaded bib=%s entries=%d files_missing=%d files_not_pdf=%d "
         "entries_without_file=%d blocks_failed=%d duplicate_citekeys=%d "
@@ -550,17 +568,17 @@ def _to_entry(block: BibEntry, root: Path) -> LibraryEntry:
         for key, f in block.fields_dict.items()
         if isinstance(value := f.value, str) and value.strip()
     }
+    doi = normalize_doi(fields.get("doi", ""))
     file_path = _resolve_file(fields.get("file"), root)
-    file_exists = file_path is not None and file_path.is_file()
-    is_pdf = file_path is not None and file_exists and _has_pdf_header(file_path)
+    file_exists, is_pdf = _file_state(block.key, file_path)
     return LibraryEntry(
         citekey=block.key,
         entry_type=block.entry_type.lower(),
         title=_DECODER.decode(fields["title"]) if "title" in fields else None,
         authors=_authors(fields.get("author")),
         year=_year(fields),
-        doi=normalize_doi(fields.get("doi", "")),
-        arxiv_id=_arxiv_id(fields),
+        doi=doi,
+        arxiv_id=_arxiv_id(fields, doi),
         isbn=_first_isbn(fields.get("isbn")),
         number=_strip(fields.get("number")),
         keywords=_split_list(fields.get("keywords")),
@@ -568,6 +586,59 @@ def _to_entry(block: BibEntry, root: Path) -> LibraryEntry:
         file_path=file_path,
         file_exists=file_exists,
         is_pdf=is_pdf,
+    )
+
+
+def _file_state(citekey: str, path: Path | None) -> tuple[bool, bool]:
+    """Check an entry's document, logging one line when it is not usable.
+
+    A document the server cannot reach (a folder it may not search, say) is
+    reported for that entry alone; ``Path.is_file`` swallows only "does not
+    exist" errors, so a permission error would otherwise end the whole load.
+
+    Args:
+        citekey: The entry's citekey, for the log line.
+        path: The resolved document path, or ``None`` when the entry names
+            none.
+
+    Returns:
+        ``(file_exists, is_pdf)``.
+    """
+    if path is None:
+        return False, False
+    try:
+        exists = path.is_file()
+    except OSError as exc:
+        _log_unreadable(citekey, path, exc)
+        return False, False
+    if not exists:
+        logger.warning("library_file_missing citekey=%s path=%s", citekey, path)
+        return False, False
+    try:
+        with path.open("rb") as fh:
+            head = fh.read(_PDF_HEADER_WINDOW)
+    except OSError as exc:
+        _log_unreadable(citekey, path, exc)
+        return True, False
+    if _PDF_MARKER not in head:
+        logger.debug("library_file_not_pdf citekey=%s path=%s", citekey, path)
+        return True, False
+    return True, True
+
+
+def _log_unreadable(citekey: str, path: Path, exc: OSError) -> None:
+    """Log a document the server can name but not reach.
+
+    Args:
+        citekey: The entry's citekey.
+        path: The document path.
+        exc: The error ``stat`` or ``open`` raised.
+    """
+    logger.warning(
+        "library_file_unreadable citekey=%s path=%s error=%s",
+        citekey,
+        path,
+        type(exc).__name__,
     )
 
 
@@ -618,19 +689,28 @@ def _year(fields: Mapping[str, str]) -> str | None:
     return date[:4] if date and date[:4].isdigit() else None
 
 
-def _arxiv_id(fields: Mapping[str, str]) -> str | None:
-    """Return the entry's arXiv identifier, when ``eprint`` is an arXiv one.
+def _arxiv_id(fields: Mapping[str, str], doi: str | None) -> str | None:
+    """Return the entry's arXiv identifier.
+
+    ``eprint`` counts when ``archivePrefix`` (or biblatex ``eprinttype``) is
+    ``arXiv``. Without one, a DataCite arXiv DOI (``10.48550/arXiv.<id>``)
+    names the identifier just as exactly.
 
     Args:
         fields: The entry's fields.
+        doi: The entry's normalised DOI.
 
     Returns:
         The normalised identifier, or ``None``.
     """
     archive = fields.get("archiveprefix") or fields.get("eprinttype") or ""
-    if archive.strip().casefold() != "arxiv":
-        return None
-    return normalize_arxiv_id(fields.get("eprint", ""))
+    if archive.strip().casefold() == "arxiv" and (
+        arxiv_id := normalize_arxiv_id(fields.get("eprint", ""))
+    ):
+        return arxiv_id
+    if doi and doi.startswith(_ARXIV_DOI_PREFIX):
+        return normalize_arxiv_id(doi[len(_ARXIV_DOI_PREFIX) :])
+    return None
 
 
 def _first_isbn(raw: str | None) -> str | None:
@@ -685,7 +765,14 @@ def _resolve_file(raw: str | None, root: Path) -> Path | None:
         candidates[0][0],
     )
     path = Path(chosen)
-    return (path if path.is_absolute() else root / path).resolve()
+    target = path if path.is_absolute() else root / path
+    try:
+        return target.resolve()
+    except (OSError, RuntimeError):
+        # A symlink loop (RuntimeError before Python 3.13) or a folder the
+        # server may not search: keep the path as written, and let the file
+        # check report the document as unreachable.
+        return target.absolute()
 
 
 def _file_candidates(raw: str) -> list[tuple[str, str]]:
@@ -739,24 +826,6 @@ def _looks_like_pdf(path: str, kind: str) -> bool:
         True for a PDF MIME type or a ``.pdf`` extension.
     """
     return kind in _PDF_KINDS or path.lower().endswith(".pdf")
-
-
-def _has_pdf_header(path: Path) -> bool:
-    """Return whether *path* holds a PDF, judged by its header.
-
-    Args:
-        path: An existing file.
-
-    Returns:
-        True when ``%PDF-`` appears in the first KiB.
-    """
-    try:
-        with path.open("rb") as fh:
-            head = fh.read(_PDF_HEADER_WINDOW)
-    except OSError:
-        logger.debug("library_file_unreadable path=%s", path, exc_info=True)
-        return False
-    return _PDF_MARKER in head
 
 
 def normalize_doi(doi: str) -> str | None:

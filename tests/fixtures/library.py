@@ -95,6 +95,7 @@ BIB_TEXT = r"""
   year = {2024},
   urldate = {2024-01-01},
   urldate = {2024-01-02},
+  year = {2025},
   file = {docs/smith2020.pdf}
 }
 

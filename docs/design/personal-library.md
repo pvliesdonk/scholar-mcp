@@ -61,10 +61,14 @@ field keys lower-cased.
   splitter, so a corporate author written `{Widget and Gadget Consortium}`
   stays one name.
 - **Rejected blocks.** A repeated citekey keeps its first entry. An entry
-  that repeats a field is kept, as BibTeX itself keeps it with a warning;
-  bibtexparser sets such an entry aside before any middleware runs, so the
-  loader runs the parse stack over it. Any other failed block is lost and
-  logged.
+  that repeats a field is kept with the field's first value, as BibTeX
+  itself keeps it with a warning; bibtexparser sets such an entry aside
+  before any middleware runs, so the loader drops the repeats and runs the
+  parse stack over it. Dropping them first also keeps `NormalizeFieldKeys`
+  from logging its own unstructured warning beside `library_duplicate_field`.
+  (A field repeated only in letter case, `Title` and `title`, is not set
+  aside by the parser; there bibtexparser's warning is the only report, and
+  its last value wins.) Any other failed block is lost and logged.
 
 ### Fields kept per entry
 
@@ -74,8 +78,10 @@ year of a biblatex `date`), DOI, arXiv identifier, ISBN, `number`,
 whether it is a PDF.
 
 - **arXiv identifier**: `eprint` when `archivePrefix` (or biblatex
-  `eprinttype`) is `arXiv`. A DOI of the form `10.48550/arXiv.*` is not
-  turned into an arXiv identifier; it is matched as a DOI.
+  `eprinttype`) is `arXiv`. Without one, a DataCite arXiv DOI
+  (`10.48550/arXiv.<id>`, any case) names the identifier: that is arXiv's
+  own registration, a fixed mapping rather than a guess, so the entry is
+  indexed under both the DOI and the identifier.
 - **Normalised identifiers.** A DOI is lower-cased without a `doi:` or
   `https://doi.org/` prefix; an arXiv identifier without prefix, URL or
   version suffix (both identifier schemes); an ISBN as its ISBN-13 when the
@@ -100,14 +106,23 @@ lets a header follow some leading bytes, and real producers write such
 files, so a byte-0 check would call valid PDFs non-PDF.
 
 Whether a file exists and whether it is a PDF are checked when the `.bib`
-is loaded and kept in the snapshot. A document added or removed later is
+is loaded and kept in the snapshot. A document the server cannot reach
+(`stat` or `open` fails with an error other than "not found", such as a
+folder the server's user may not search under a read-only bind mount) is
+logged as `library_file_unreadable` and treated as missing for that entry
+alone; `Path.is_file` swallows only not-found errors, so without that guard
+one such folder would end the whole load. A path that cannot be resolved (a
+symlink loop) is kept as written. A document added or removed later is
 seen at the next load, after the `.bib` changes or the server restarts, so
 a layer that serves a file checks it again at that point.
 
 ### What the operator sees
 
-At each load: one `library_file_missing` warning per entry whose file is
-absent, one warning per rejected or recovered block (with its one-based
+The `.bib` is read only by a lookup, so nothing is logged at start and,
+until a tool uses the library, nothing is logged at all. At each load: one
+`library_file_missing` warning per entry whose file is absent, one
+`library_file_unreadable` warning per file the server cannot reach, one
+warning per rejected or recovered block (with its one-based
 line), and one `library_loaded` summary at INFO with the counts of entries,
 missing files, non-PDF files, entries without a file, failed blocks,
 repeated citekeys and entries with a repeated field. Nothing in the
