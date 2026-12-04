@@ -80,7 +80,9 @@ keep what they fetch in a local cache.
   `fetch_paper_pdf` and `fetch_and_convert` return a matching document's
   path and entry to any caller. `search_library` returns any entry and its
   document's path to any caller, on a read-only server too, and reads the
-  first KiB of each document it returns. `fetch_and_convert`, and
+  first KiB of each document it returns. `get_paper`, `batch_resolve` and
+  `get_book` return the citekey of an entry a record matches, and read the
+  first KiB of that entry's document. `fetch_and_convert`, and
   `convert_pdf_to_markdown` given a `file_path` that `search_library`
   returned, read the whole document, send it to docling-serve and cache its
   Markdown with the rest of the cache. An

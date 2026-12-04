@@ -25,7 +25,7 @@ SCHOLAR_MCP_LIBRARY_BIB=/srv/papers/bib/library.bib
 SCHOLAR_MCP_LIBRARY_ROOT=/srv/papers
 ```
 
-The server does not read the file when it starts. It reads it when a tool first uses the library: `search_library` (see [Find an entry](#find-an-entry)), `fetch_paper_pdf` or `fetch_and_convert` (see [Fetch a paper you hold](#fetch-a-paper-you-hold)). After that first read, each use checks the file's modification time and reads the file again when you have changed it, so an edit needs no restart. Whether each document exists is checked at that read too, and the log says what was found (see [Check what was read](#check-what-was-read)).
+The server does not read the file when it starts. It reads it when a tool first uses the library: `search_library` (see [Find an entry](#find-an-entry)), `fetch_paper_pdf` or `fetch_and_convert` (see [Fetch a paper you hold](#fetch-a-paper-you-hold)), or `get_paper`, `batch_resolve` and `get_book` (see [See what you hold](#see-what-you-hold)). After that first read, each use checks the file's modification time and reads the file again when you have changed it, so an edit needs no restart. Whether each document exists is checked at that read too, and the log says what was found (see [Check what was read](#check-what-was-read)).
 
 Before a tool returns a document, it looks at the file once more, so a document you removed is never reported as there, and one you added or turned into a PDF since that read is reported and served without a change to the BibTeX file.
 
@@ -69,6 +69,18 @@ The server checks the document again before it serves it. A document you deleted
 ```text
 library_copy_unusable citekey=smith2020 path=/srv/papers/docs/smith2020.pdf reason=missing
 ```
+
+## See what you hold
+
+`get_paper`, `batch_resolve` and `get_book` mark each record your library holds, so the agent sees that you have a copy before it looks for one. A paper matches an entry by the DOI or arXiv identifier in its Semantic Scholar record, and a book by its ISBN. The record then carries a `library` object:
+
+```json
+{"citekey": "smith2020", "file_exists": true}
+```
+
+`file_exists` is checked when the agent asks, as in `search_library`. An entry that names no file, or whose document is gone, shows `file_exists: false`. A record that matches no entry comes back exactly as it would without a library, and the cached record never carries the mark. Whether the document is a PDF is for `search_library` to say: give it the citation key.
+
+`batch_resolve` matches papers only when it returns their identifiers: its `compact` field set leaves them out, so papers resolved with it carry no mark. `search_papers` and the other tools that list papers carry none either.
 
 ## Check what was read
 

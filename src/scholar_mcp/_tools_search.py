@@ -9,6 +9,7 @@ from fastmcp import FastMCP
 from fastmcp.dependencies import Depends
 
 from ._access_links import build_access_links, parse_access_link_templates
+from ._library_copies import mark_record
 from ._paper_cache import resolve_paper
 from ._s2_client import FIELD_SETS, SEARCH_LIMIT_MAX, clamp_limit, s2_error_payload
 from ._s2_jobs import register_s2_tool
@@ -147,6 +148,11 @@ async def get_paper(
     enriched; should that run long it continues in the background and returns
     a job handle to poll with ``get_job_result``.
 
+    When the server's personal library (documents the operator obtained by
+    hand) holds the paper, matched by its DOI or arXiv ID, the record also
+    carries ``library``: the entry's ``citekey`` plus a ``file_exists`` flag
+    checked when the call is made.
+
     Args:
         identifier: Paper identifier: DOI, S2 paper ID, arXiv ID
             (prefix with ``ARXIV:``), ACM ID (``ACM:``), or PubMed ID
@@ -159,7 +165,8 @@ async def get_paper(
         mapping also carries ``access_links``, labelled routes to the paper
         that the server itself never opens, when the paper has the
         identifiers a configured route needs. By default that is the
-        doi.org link, so a paper without a DOI gets none.
+        doi.org link, so a paper without a DOI gets none. A paper the
+        personal library holds also carries ``library``, ``{"citekey", "file_exists"}``; any other paper has no such key.
     """
     try:
         paper = await resolve_paper(service.cache, service.s2.get_paper, identifier)
@@ -175,7 +182,7 @@ async def get_paper(
     links = build_access_links(paper, templates)
     if links:
         result["access_links"] = links
-    return result
+    return await mark_record(service.library, result, "paper")
 
 
 async def get_author(

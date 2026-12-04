@@ -358,7 +358,8 @@ replaced since the `.bib` was read is reported as it is now. The probe is
 shared, and since the whole-stack review so is the decision: the fetch
 tools serve a copy on the probe's answer alone, so a PDF added or put in
 place of a non-PDF since the load shows `is_pdf: true` here and is served
-by them too. An unreachable document counts as absent, as at load. Only the returned entries are checked, concurrently. A changed
+by them too. An unreachable document counts as absent, as at load. Only the
+returned entries are checked, concurrently. A changed
 document is not logged here: the result reports it, and nothing is served.
 
 A non-PDF document is reported with `is_pdf: false`; the tool converts
@@ -410,3 +411,81 @@ that cannot be resolved is compared made absolute, as the loader keeps it.
 When two entries name one document, the first in file order gives the key,
 while `fetch_and_convert` uses the entry its identifier matched; the cost is
 at most one extra conversion of that document.
+
+## Records report a library copy (#355)
+
+[#355](https://github.com/pvliesdonk/scholar-mcp/issues/355) marks the paper
+and book records `get_paper`, `batch_resolve` and `get_book` return when the
+library holds them. Its "Decisions (2026-12-04)" comment settles the
+behaviour below.
+
+### The marker
+
+A matching record gains `library`: `{"citekey", "file_exists"}`, the two
+things the decisions name. `is_pdf` was considered and left out: it would
+read as "the fetch tools can serve this", which it does not promise, since
+`LibraryCopies.find` passes over an entry whose snapshot says non-PDF
+before it probes. `file_exists` means what it means in `search_library`:
+both come from `document_state`, which maps `document_problem` the way
+`search_library` did (an unreachable document counts as absent) and is now
+shared by both. A document present but not a PDF has `file_exists: true`.
+An entry that names no file is still reported, with `file_exists: false`:
+the library holds the entry, not a document.
+
+The flag is live, so it can run ahead of the fetch tools: a document added
+after the `.bib` was read shows `file_exists: true` here while
+`fetch_paper_pdf` still passes it over until the next load, as for
+`search_library`.
+
+A record that matches nothing is returned as the same object, so its
+result is byte-for-byte what a server without a library sends; that is
+tested against the same call with `Service.library` unset.
+
+### Matching keys
+
+- **Papers**: the record's `externalIds.DOI`, then `externalIds.ArXiv`,
+  through `LibraryCopies._matches`, the lookup the fetch tools use (DOI and
+  arXiv index both, a DataCite arXiv DOI mapped to its identifier). Only the
+  record's own identifiers count, as the task ruling says; the caller's
+  identifier is not consulted. `get_paper` always fetches `externalIds`
+  (`PAPER_RECORD_FIELDS` includes the `full` preset), and so does
+  `batch_resolve` with `standard` (its default) or `full`; its `compact`
+  preset does not, so compact records are never marked. The tool description
+  says so. OpenAlex fallback records carry `externalIds.DOI` in S2's casing
+  and match too; OpenAlex gives no arXiv identifier.
+- **Books**: `isbn_13`, then `isbn_10`, through `LibraryIndex.find_by_isbn`,
+  which normalises both to ISBN-13, so an entry written with an ISBN-10
+  matches. `batch_resolve`'s `ISBN:` entries are book records too and are
+  marked the same way.
+
+No new normaliser: every key goes through the loader's.
+
+### Read-time only
+
+Cached records are never written. Neither the enrichment pipeline nor
+`resolve_paper` is the place: both write the record they handle to the cache
+(`resolve_book_by_isbn(enrich=True)`, `_resolve_work`, the paper cache), so
+a marker added there would be cached with a probe result that goes stale.
+The annotation is the last step of each tool instead: `mark_record` returns
+the record itself when nothing matches and a copy carrying `library`
+otherwise, and `batch_resolve` replaces each matched `paper` or `book` value
+with such a copy (the value may be the cache's own object; the entry around
+it was built by the call). So `search_papers`, the citation-graph tools and
+the other record-returning tools do not pick the marker up; only the three
+tools the decisions name carry it.
+
+### Cost
+
+One `LibraryCopies` per call: one `index()` through `asyncio.to_thread`, so
+the one-`stat` reload check (or a first parse) never blocks the loop, and one
+snapshot serves a whole batch. Only matched entries are probed, each distinct
+citekey once, concurrently (`LibraryCopies.holdings`), whatever their
+snapshot says. Without a library the
+call costs nothing: `LibraryCopies.open(None)` takes no snapshot. A `.bib`
+that cannot be loaded gives an empty snapshot, so records are returned
+unmarked; the loader logged why, and refusing a metadata lookup over an
+optional annotation would help no one. The cost is the ambiguity
+`load_failed` exists to prevent: a record without `library` reads as "not
+held" while the library is in fact unreadable. `search_library` still
+refuses in that state, so a caller that asks it learns the truth. Nothing new is logged: the result
+reports the document's state, and nothing is served.

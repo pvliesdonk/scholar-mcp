@@ -1,11 +1,12 @@
-"""The operator's library copy of a paper, as one tool call sees it.
+"""The operator's library copy of a paper or book, as one tool call sees it.
 
-A tool call that may serve a document from the personal library takes one
-:class:`LibraryCopies`: one snapshot of the library, so every lookup in the
-call agrees, and each matched document checked on disk once. The snapshot
-records whether a document existed and was a PDF when the ``.bib`` was read;
-the document may have changed since, so whether it is served is decided by
-checking it again. The design record is ``docs/design/personal-library.md``.
+A tool call that may serve a document from the personal library, or report
+that the library holds one, takes one :class:`LibraryCopies`: one snapshot of
+the library, so every lookup in the call agrees, and each matched document
+checked on disk once. The snapshot records whether a document existed and was
+a PDF when the ``.bib`` was read; the document may have changed since, so
+whether it is served or reported is decided by checking it again. The design
+record is ``docs/design/personal-library.md``.
 """
 
 from __future__ import annotations
@@ -15,19 +16,33 @@ import hashlib
 import logging
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from ._library import arxiv_id_from_doi, is_pdf_head, read_document_head
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Iterable, Iterator, Mapping
     from pathlib import Path
 
     from ._library import LibraryEntry, LibraryIndex, PersonalLibrary
 
 logger = logging.getLogger(__name__)
 
+#: Which identifiers a record is matched by: a paper's DOI and arXiv
+#: identifier, or a book's ISBN.
+RecordKind = Literal["paper", "book"]
+
 _UNSAFE_IN_NAME = re.compile(r"[^A-Za-z0-9_-]")
+
+# What document_problem's answer means for a reported document: whether it
+# exists and whether it is a PDF. An unreachable document counts as absent,
+# as it does at load.
+_STATE_BY_PROBLEM: dict[str | None, tuple[bool, bool]] = {
+    None: (True, True),
+    "not_pdf": (True, False),
+    "missing": (False, False),
+    "unreadable": (False, False),
+}
 
 
 @dataclass(frozen=True)
@@ -65,6 +80,24 @@ def document_problem(path: Path) -> str | None:
     except (OSError, ValueError):
         return "unreadable"
     return None if is_pdf_head(head) else "not_pdf"
+
+
+async def document_state(path: Path | None) -> tuple[bool, bool]:
+    """Report whether a library document exists and is a PDF now.
+
+    Runs :func:`document_problem` off the event loop. A document the server
+    cannot reach counts as absent, as it does when the ``.bib`` is loaded.
+
+    Args:
+        path: The entry's resolved document path, or ``None`` when the entry
+            names no file.
+
+    Returns:
+        ``(file_exists, is_pdf)``; both false when *path* is ``None``.
+    """
+    if path is None:
+        return False, False
+    return _STATE_BY_PROBLEM[await asyncio.to_thread(document_problem, path)]
 
 
 class LibraryCopies:
@@ -133,6 +166,95 @@ class LibraryCopies:
                 return LibraryCopy(entry, entry.file_path)
         return None
 
+    def paper_entry(self, record: Mapping[str, Any]) -> LibraryEntry | None:
+        """Return the entry a paper record names by its DOI or arXiv identifier.
+
+        Only the record's own identifiers count, ``externalIds.DOI`` then
+        ``externalIds.ArXiv``, so a record fetched without ``externalIds``
+        matches nothing.
+
+        Args:
+            record: A Semantic Scholar paper record, or one mapped onto its
+                shape.
+
+        Returns:
+            The first matching entry; ``None`` when none matches or there is
+            no library.
+        """
+        ids = record.get("externalIds")
+        if not isinstance(ids, dict):
+            return None
+        keys = [ids.get("DOI"), ids.get("ArXiv")]
+        return next(self._matches(k for k in keys if isinstance(k, str) and k), None)
+
+    def book_entry(self, record: Mapping[str, Any]) -> LibraryEntry | None:
+        """Return the entry a book record names by its ISBN.
+
+        ``isbn_13`` is tried, then ``isbn_10``; the library's lookup
+        normalises both, so an entry's ISBN-10 matches the record's ISBN-13.
+
+        Args:
+            record: A book record.
+
+        Returns:
+            The first matching entry; ``None`` when none matches or there is
+            no library.
+        """
+        if self._index is None:
+            return None
+        for key in ("isbn_13", "isbn_10"):
+            isbn = record.get(key)
+            if isinstance(isbn, str) and (entry := self._index.find_by_isbn(isbn)):
+                return entry
+        return None
+
+    def entry_for(
+        self, kind: RecordKind, record: Mapping[str, Any]
+    ) -> LibraryEntry | None:
+        """Return the entry a paper or book record names.
+
+        Args:
+            kind: ``"paper"`` for :meth:`paper_entry`, ``"book"`` for
+                :meth:`book_entry`.
+            record: The record.
+
+        Returns:
+            The matching entry, or ``None``.
+        """
+        return self.paper_entry(record) if kind == "paper" else self.book_entry(record)
+
+    async def holdings(
+        self, entries: Iterable[LibraryEntry | None]
+    ) -> list[dict[str, Any] | None]:
+        """Describe the library's copy for each matched entry, as it is now.
+
+        Each distinct entry's document is checked once, and the checks run
+        concurrently, so a batch of records costs one probe per document.
+
+        Args:
+            entries: One matched entry, or ``None``, per record.
+
+        Returns:
+            Per input, ``None`` for ``None``, else the ``library`` object:
+            ``citekey`` and ``file_exists``.
+        """
+        matched = list(entries)
+        distinct = {e.citekey: e for e in matched if e is not None}
+        states = await asyncio.gather(
+            *(document_state(e.file_path) for e in distinct.values())
+        )
+        # The marker reports existence only, as #355's decisions settle.
+        by_citekey = {
+            citekey: exists
+            for citekey, (exists, _) in zip(distinct, states, strict=True)
+        }
+        return [
+            None
+            if entry is None
+            else {"citekey": entry.citekey, "file_exists": by_citekey[entry.citekey]}
+            for entry in matched
+        ]
+
     def _matches(self, identifiers: Iterable[str]) -> Iterator[LibraryEntry]:
         """Yield the entries *identifiers* name, in order."""
         if self._index is None:
@@ -176,6 +298,29 @@ class LibraryCopies:
             problem,
         )
         return False
+
+
+async def mark_record(
+    library: PersonalLibrary | None, record: dict[str, Any], kind: RecordKind
+) -> dict[str, Any]:
+    """Return *record* with a ``library`` object when the library holds it.
+
+    A read-time annotation: *record* is never changed, so a cached record
+    stays as it was.
+
+    Args:
+        library: The service's personal library, or ``None``.
+        record: A paper or book record, as a tool returns it.
+        kind: ``"paper"`` to match by DOI and arXiv identifier, ``"book"``
+            to match by ISBN.
+
+    Returns:
+        *record* itself when no entry matches; otherwise a copy carrying
+        ``library``.
+    """
+    copies = await LibraryCopies.open(library)
+    (holding,) = await copies.holdings([copies.entry_for(kind, record)])
+    return record if holding is None else {**record, "library": holding}
 
 
 def entry_fields(entry: LibraryEntry) -> dict[str, Any]:

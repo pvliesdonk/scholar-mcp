@@ -18,6 +18,7 @@ from ._book_enrichment import (
     resolve_book_by_isbn,
 )
 from ._cache import normalize_isbn
+from ._library_copies import mark_record
 from ._openlibrary_client import (
     normalize_book,
     normalize_subject,
@@ -143,6 +144,11 @@ async def get_book(
     with a job handle to poll using ``get_job_result`` instead of the
     record itself.
 
+    When the server's personal library (documents the operator obtained by
+    hand) holds the book, matched by its ISBN, the record also carries
+    ``library``: the entry's ``citekey`` plus a ``file_exists`` flag checked
+    when the call is made.
+
     Args:
         identifier: ISBN-10, ISBN-13, Open Library work ID (such as
             ``OL1168083W``), or edition ID (such as ``OL1429049M``).
@@ -153,7 +159,8 @@ async def get_book(
             (medium), ``"L"`` (large). Defaults to ``"M"``.
 
     Returns:
-        The book record, or ``{"error": "not_found"}`` if not found.
+        The book record, or ``{"error": "not_found"}`` if not found. A book
+        the personal library holds also carries ``library``, ``{"citekey", "file_exists"}``; any other book has no such key.
     """
     cleaned = identifier.strip()
 
@@ -195,7 +202,7 @@ async def get_book(
                         exc_info=True,
                     )
 
-    return result
+    return await mark_record(service.library, result, "book")
 
 
 def _google_books_error(exc: httpx.HTTPError, isbn: str) -> dict[str, Any]:

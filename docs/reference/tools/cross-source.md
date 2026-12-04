@@ -28,6 +28,12 @@ Identifiers fan out across three upstream sources, so a large batch runs long
 and is then handed back as a job handle to poll with ``get_job_result``
 rather than the records themselves.
 
+When the server's personal library (documents the operator obtained by
+hand) holds a paper or book, its record carries ``library``: the entry's
+``citekey`` plus a ``file_exists`` flag checked when the call is made.
+Papers match by the DOI or arXiv ID in their ``externalIds``, which the
+``compact`` field set leaves out; books match by ISBN.
+
 **Parameters**
 
 | Name | Type | Default | Description |
@@ -41,6 +47,9 @@ rather than the records themselves.
 have a ``paper`` key, patent entries a ``patent`` key and
 ``source_type: "patent"``, book entries a ``book`` key and
 ``source_type: "book"``. Unresolved entries have an ``error`` key.
+A paper or book record the personal library holds also carries
+``library``, ``{"citekey", "file_exists"}``; any other
+record has no such key.
 
 <!-- DOMAIN-EXAMPLE-batch_resolve-START -->
 - **Paper results**: the OpenAlex fallback looks the paper up by DOI. An OpenAlex `paper` also has `tldr` and `fieldsOfStudy` null, and `openAccessPdf` set only when OpenAlex has a direct PDF link. When the citation string contains chapter patterns (such as "Chapter 3" or "pp. 45-67"), a `chapter_info` dict is attached with parsed chapter/page information.
