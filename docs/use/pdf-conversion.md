@@ -214,6 +214,19 @@ An uploaded PDF joins the shared cache, so later requests for the same paper get
 
 Upload links exist only on an HTTP deployment with `SCHOLAR_MCP_BASE_URL` set. Under stdio, put the file on the server's disk and call `convert_pdf_to_markdown` with its path. [Transfer links](../deploy/transfer-links.md) covers what the operator configures.
 
+## Download a PDF the server holds
+
+A path a PDF tool returns names a file on the server's disk. An agent on another machine can't open it there, so it asks for a download link instead:
+
+1. The agent calls `create_download_link` with the `pdf_path` that `fetch_paper_pdf`, `fetch_and_convert`, `fetch_pdf_by_url` or `fetch_patent_pdf` returned, or the `file_path` that `search_library` returned. It gets a one-time `url`.
+2. You, or the agent, fetch that URL with one `GET`. The PDF travels over HTTP, outside the conversation.
+
+The link serves PDFs in the server's PDF cache and in your [personal library](personal-library.md) only. Any other path is refused, even one that leads there through `..` or a symbolic link. The server checks the file again when the link is fetched: a file deleted or replaced with something other than a PDF since then answers `410`, and one now reached through a link out of those folders answers `403`.
+
+Ask for a link each time you need the file. The identifier or citation key is what stays valid; a link answers once and expires.
+
+Download links exist only where upload links do: on an HTTP deployment with `SCHOLAR_MCP_BASE_URL` set and `SCHOLAR_MCP_READ_ONLY=false`. [Transfer links](../deploy/transfer-links.md) covers what the operator configures.
+
 ## Limitations
 
 - **Paywalled papers**: alternative resolution only finds openly available versions. A paywalled paper needs a manual download, which reaches the server through your [personal library](personal-library.md), an [upload link](#upload-a-pdf-you-downloaded) or a file path for `convert_pdf_to_markdown`. [Access links](#access-links-for-licensed-papers) point you to your library's copy, and `fetch_pdf_by_url` takes a direct link you find.

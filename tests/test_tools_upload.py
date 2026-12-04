@@ -79,13 +79,6 @@ async def test_sink_overwrites_invalid_cached_file(tmp_path: Path) -> None:
     assert (pdf_dir / "p1.pdf").read_bytes() == b"%PDF-1.7 new"
 
 
-async def test_sink_read_is_not_served(tmp_path: Path) -> None:
-    sink = PdfUploadSink(tmp_path / "pdfs")
-    with pytest.raises(TransferSinkError) as excinfo:
-        await sink.read("p1")
-    assert excinfo.value.status_code == 404
-
-
 @pytest.mark.parametrize("handle", ["../x", "a/b", "a\\b", "..", ".", ""])
 async def test_sink_rejects_traversal_handle(tmp_path: Path, handle: str) -> None:
     sink = PdfUploadSink(tmp_path / "pdfs")
@@ -138,7 +131,7 @@ def test_tool_absent_without_base_url(
     with caplog.at_level(logging.INFO):
         mcp = _build(monkeypatch, tmp_path, "http", env)
     assert not _visible(mcp)
-    assert "pdf_upload_disabled" in caplog.text
+    assert "pdf_transfer_disabled" in caplog.text
 
 
 def test_tool_hidden_read_only(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

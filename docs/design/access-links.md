@@ -148,7 +148,8 @@ upload done outside the conversation, and an ordinary conversion call.
   conversions when the link is minted. If the right file never arrives, the
   wrong content is gone anyway, so there is no separate remove tool.
 - **No public URL, no tool.** Upload links need `SCHOLAR_MCP_BASE_URL`. A
-  server without it starts as before and logs `pdf_upload_disabled`, rather
+  server without it starts as before and logs `pdf_transfer_disabled` (named
+  `pdf_upload_disabled` before download links, #356), rather
   than refusing to start as the template recipe suggests, which would break
   existing HTTP deployments on upgrade.
 - **The failure payload names the tool only when it is callable.**

@@ -70,6 +70,10 @@ The server checks the document again before it serves it. A document you deleted
 library_copy_unusable citekey=smith2020 path=/srv/papers/docs/smith2020.pdf reason=missing
 ```
 
+## Hand a document to another machine
+
+The `file_path` that `search_library` returns, and the `path` of a library copy that `fetch_paper_pdf` returns, name a file on the server. For an agent on another machine, `create_download_link` turns that path into a one-time download link; see [Download a PDF the server holds](pdf-conversion.md#download-a-pdf-the-server-holds). It serves PDFs under `SCHOLAR_MCP_LIBRARY_ROOT` (or the BibTeX file's folder when that's unset) and nothing else there: the BibTeX file and any other file beside the documents stay on the server. An entry whose `file` names a document outside that folder can't be downloaded this way.
+
 ## See what you hold
 
 `get_paper`, `batch_resolve` and `get_book` mark each record your library holds, so the agent sees that you have a copy before it looks for one. A paper matches an entry by the DOI or arXiv identifier in its Semantic Scholar record, and a book by its ISBN. The record then carries a `library` object:
@@ -116,4 +120,4 @@ A container sees only what you mount into it. Mount the library's folder read-on
 
 ## Keep a personal licence personal
 
-A document licensed to you alone, such as a standard bought for one reader, belongs on a server only you use. Every caller of a server works with the same library, so on a server several people share, your copy is theirs too. The [security model](../security-model.md) says who can reach the server.
+A document licensed to you alone, such as a standard bought for one reader, belongs on a server only you use. Every caller of a server works with the same library, so on a server several people share, your copy is theirs too. Where download links are on, it also reaches whoever a caller hands a link to. The [security model](../security-model.md) says who can reach the server.

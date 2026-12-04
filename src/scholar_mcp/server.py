@@ -374,28 +374,44 @@ def make_server(
     #     # (dropped automatically if the tool is hidden by TOOLS_DENY):
     #     add_transfer_workflow(mcp, download_tool="share_document")
     #
-    # -- Upload links for PDFs the server could not fetch (#546) ---------------
+    # -- Upload links (#546) and download links (#356) for PDFs ----------------
     #
-    # Path 2 above, upload only. Unlike the recipe, a missing base URL does not
-    # stop the server: it starts without the tool, as markdown-vault-mcp does,
-    # because .env.example ships BASE_URL commented out and a refusal to start
-    # would break existing HTTP deployments on upgrade.
+    # Path 2 above, both directions over one route, one sink and one token
+    # store. Unlike the recipe, a missing base URL does not stop the server: it
+    # starts without the tools, as markdown-vault-mcp does, because
+    # .env.example ships BASE_URL commented out and a refusal to start would
+    # break existing HTTP deployments on upgrade.
     if transport != "stdio" and config.server.base_url:
-        from fastmcp_pvl_core import build_transfer_links
+        from fastmcp_pvl_core import add_transfer_workflow, build_transfer_links
 
-        from scholar_mcp._tools_upload import PdfUploadSink, register_upload_tool
-
-        register_upload_tool(
-            mcp,
-            build_transfer_links(
-                mcp,
-                config.server,
-                config.transfer,
-                sink=PdfUploadSink(config.cache_dir / "pdfs"),
-            ),
+        from scholar_mcp._tools_download import (
+            DOWNLOAD_TOOL,
+            PdfTransferSink,
+            register_download_tool,
+            served_roots,
         )
+        from scholar_mcp._tools_upload import (
+            UPLOAD_TOOL,
+            PdfUploadSink,
+            register_upload_tool,
+        )
+
+        # One tuple for the download tool and the sink, so the check at minting
+        # and the re-check at download cannot disagree.
+        roots = served_roots(config)
+        links = build_transfer_links(
+            mcp,
+            config.server,
+            config.transfer,
+            sink=PdfTransferSink(PdfUploadSink(config.cache_dir / "pdfs"), roots),
+        )
+        register_upload_tool(mcp, links)
+        register_download_tool(mcp, links, roots)
+        # One snippet for both: the two tools are shown and hidden together,
+        # and pvl-core's joint wording is shorter than two single-tool ones.
+        add_transfer_workflow(mcp, upload_tool=UPLOAD_TOOL, download_tool=DOWNLOAD_TOOL)
     elif transport != "stdio":
-        logger.info("pdf_upload_disabled reason=%s", "base_url_unset")
+        logger.info("pdf_transfer_disabled reason=%s", "base_url_unset")
     # DOMAIN-WIRING-END
 
     # Unauthenticated liveness (``<prefix>/health``, static 200) and readiness
