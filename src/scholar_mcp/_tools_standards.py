@@ -433,7 +433,8 @@ async def _standard_payload(
         max_chars: Maximum full-text characters, or None for all of it.
 
     Returns:
-        The record, with ``full_text`` or ``full_text_error`` when asked.
+        The record, with ``full_text`` or ``full_text_error`` when asked,
+        and ``library`` when the personal library holds the standard.
     """
     copies = await LibraryCopies.open(service.library)
     holding = await copies.standard_holding(record)

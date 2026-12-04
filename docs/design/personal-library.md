@@ -626,9 +626,7 @@ against entries' `number` fields, both through `resolve_identifier_local`:
    entry whose `number` the resolver does not recognise but whose
    case-folded raw text happens to equal the key; every candidate's own
    `number` must therefore resolve too. A journal issue number (`4`) never
-   attaches. In the maintainer's library, 44 of 269 `number` fields
-   resolve, all NIST and IETF identifiers on `techreport` and `misc`
-   entries (aggregate counts only, read on 2026-12-04).
+   attaches.
 3. **Lost tails.** The resolver uses `re.search` and keeps nothing after the
    edition: `IEC 62304:2006/AMD1:2015`, `IEC 62304:2006+AMD1:2015 CSV` and
    `ISO/IEC 27001:2022/Amd 1:2024` all resolve to the base edition, and
