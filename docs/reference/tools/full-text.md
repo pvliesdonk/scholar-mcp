@@ -30,8 +30,8 @@ source ``library`` and the entry's ``citekey``; when Semantic Scholar
 has no record of the paper, ``library_entry`` carries the entry's own
 title, authors and identifiers.
 
-A PDF already in the cache or the library answers immediately; a
-fresh download usually takes 10-30 seconds and may be returned as a
+A PDF already in the cache or the library needs no download; a fresh
+download usually takes 10-30 seconds and may be returned as a
 background job handle instead.
 
 **Parameters**
@@ -193,7 +193,7 @@ On full success, a response looks like:
 
 A successful HTTP response whose body does not begin with `%PDF-` returns `{"error": "not_pdf"}` before conversion. The `pdf_source` field indicates the download source.
 
-A paper from the operator's [personal library](../../use/personal-library.md) is converted from the library file itself, and its Markdown is cached under that file's name (`md/smith2020.md` for `smith2020.pdf`). The response adds `citekey`; when Semantic Scholar did not resolve the identifier, `library_entry` takes the place of `metadata`.
+A paper from the operator's [personal library](../../use/personal-library.md) is converted from the library file itself, and its Markdown is cached under a name made from the entry's citation key (`md/library_Smith2020_<digest>.md`), so two documents with one file name never share a conversion. The response adds `citekey`; when Semantic Scholar did not resolve the identifier, `library_entry` takes the place of `metadata`.
 
 The `metadata` block is read from the same 30-day cache `get_paper` uses, and a freshly resolved record is written back to it. A call whose PDF and Markdown are both already on disk makes no Semantic Scholar request at all, except for a library copy of a paper Semantic Scholar has no record of: each call for it asks once.
 

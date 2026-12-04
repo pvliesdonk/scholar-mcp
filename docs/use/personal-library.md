@@ -42,7 +42,7 @@ From each entry the server keeps the citation key, entry type, title, authors, y
 
 ## Fetch a paper you hold
 
-`fetch_paper_pdf` and `fetch_and_convert` look in the library before they try any network source. Both write to the server's cache, so they're available only with `SCHOLAR_MCP_READ_ONLY=false`, and `fetch_and_convert` also needs [PDF conversion](pdf-conversion.md) set up. A paper matches an entry when its DOI or arXiv identifier is the entry's. The identifier the agent passes is tried first, in any form the tools accept: `DOI:10.1234/abc`, `10.1234/abc`, `https://doi.org/10.1234/abc`, `ARXIV:2101.00001` or a bare `2101.00001`. When that doesn't match, as with a Semantic Scholar paper ID, the server asks Semantic Scholar for the paper and tries the DOI and arXiv identifier it reports.
+`fetch_paper_pdf` and `fetch_and_convert` look in the library before they try any network source. Both write to the server's cache, so they're available only with `SCHOLAR_MCP_READ_ONLY=false`, and `fetch_and_convert` also needs [PDF conversion](pdf-conversion.md) set up. A paper matches an entry when its DOI or arXiv identifier is the entry's. The identifier the agent passes is tried first, in any form the tools accept: `DOI:10.1234/abc`, `10.1234/abc`, `https://doi.org/10.1234/abc`, `ARXIV:2101.00001`, a bare `2101.00001` or arXiv's own DOI, `10.48550/arXiv.2101.00001`. When that doesn't match, as with a Semantic Scholar paper ID, the server asks Semantic Scholar for the paper and tries the DOI and arXiv identifier it reports.
 
 The order is:
 
@@ -52,9 +52,9 @@ The order is:
 
 Your copy is served in place. The result's `path` (or `pdf_path`) is the file the entry names; the server keeps no copy of it. The result says `"source": "library"` (`"pdf_source"` for `fetch_and_convert`) and gives the entry's `citekey`.
 
-`fetch_and_convert` caches the Markdown it makes under the file's own name: `docs/smith2020.pdf` becomes `md/smith2020.md` in the cache folder.
+`fetch_and_convert` caches the Markdown it makes under a name made from the entry's citation key, such as `md/library_smith2020_<digest>.md` in the cache folder. Two documents that share a file name never share a conversion.
 
-A match on the identifier the agent passed works even when Semantic Scholar doesn't know the paper, is throttling requests or can't be reached. The server asks Semantic Scholar once and doesn't retry when it's told to slow down, though a request still waits its turn while an earlier slowdown is in force. If no record comes back, the result describes the paper with your entry's own fields under `library_entry`: citation key, entry type, title, authors, year and identifiers. Otherwise `fetch_and_convert` returns Semantic Scholar's record under `metadata`, as it does for any paper.
+A match on the identifier the agent passed works even when Semantic Scholar doesn't know the paper, is throttling requests or can't be reached. The server gives Semantic Scholar one request and a few seconds to answer it. While Semantic Scholar has asked the server to slow down, it skips that request. If no record comes back, the result describes the paper with your entry's own fields under `library_entry`: citation key, entry type, title, authors, year and identifiers. Otherwise `fetch_and_convert` returns Semantic Scholar's record under `metadata`, as it does for any paper.
 
 The server checks the document again before it serves it. A document you deleted, or overwrote with something that isn't a PDF, since the server last read the BibTeX file is skipped: the tools carry on as if the library didn't hold the paper. The log names it:
 

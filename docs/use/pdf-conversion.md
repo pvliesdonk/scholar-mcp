@@ -50,7 +50,7 @@ Four tools are available once configured:
 | `fetch_and_convert` | Full pipeline: looks up the paper and downloads and converts its PDF |
 | `fetch_pdf_by_url` | Downloads a PDF from a public URL and optionally converts to Markdown |
 
-Downloaded PDFs are stored in `$SCHOLAR_MCP_CACHE_DIR/pdfs/` and Markdown files in `$SCHOLAR_MCP_CACHE_DIR/md/`. A PDF from your [personal library](personal-library.md) stays where it is; its Markdown goes in `md/` under the file's own name.
+Downloaded PDFs are stored in `$SCHOLAR_MCP_CACHE_DIR/pdfs/` and Markdown files in `$SCHOLAR_MCP_CACHE_DIR/md/`. A PDF from your [personal library](personal-library.md) stays where it is; its Markdown goes in `md/` under a name made from the entry's citation key.
 
 Downloads are accepted only when the response body begins with the PDF header
 `%PDF-`. Other successful HTTP responses return `not_pdf` before conversion;

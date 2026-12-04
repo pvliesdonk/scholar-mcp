@@ -11,11 +11,13 @@ served. The design record is ``docs/design/personal-library.md``.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from ._library import has_pdf_marker
+from ._library import arxiv_id_from_doi, is_pdf_head, read_document_head
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -24,6 +26,8 @@ if TYPE_CHECKING:
     from ._library import LibraryEntry, LibraryIndex, PersonalLibrary
 
 logger = logging.getLogger(__name__)
+
+_UNSAFE_IN_NAME = re.compile(r"[^A-Za-z0-9_-]")
 
 
 @dataclass(frozen=True)
@@ -50,13 +54,12 @@ def _document_problem(path: Path) -> str | None:
         document is a readable PDF.
     """
     try:
-        if not path.is_file():
-            return "missing"
-        if not has_pdf_marker(path):
-            return "not_pdf"
-    except OSError:
+        head = read_document_head(path)
+    except FileNotFoundError:
+        return "missing"
+    except (OSError, ValueError):
         return "unreadable"
-    return None
+    return None if is_pdf_head(head) else "not_pdf"
 
 
 class LibraryCopies:
@@ -94,7 +97,9 @@ class LibraryCopies:
         Each identifier is looked up as a DOI and as an arXiv identifier, in
         any form the library's lookups normalise (``DOI:`` or ``doi:``
         prefix, ``https://doi.org/`` URL, ``ARXIV:`` prefix, a bare arXiv
-        identifier with or without its version).
+        identifier with or without its version). A DataCite arXiv DOI
+        (``10.48550/arXiv.<id>``) also matches an entry known only by its
+        ``eprint``.
 
         Args:
             identifiers: Candidate identifiers, most specific first.
@@ -113,9 +118,10 @@ class LibraryCopies:
         if self._index is None:
             return
         for identifier in identifiers:
+            arxiv_id = arxiv_id_from_doi(identifier) or identifier
             for entry in (
                 self._index.find_by_doi(identifier),
-                self._index.find_by_arxiv(identifier),
+                self._index.find_by_arxiv(arxiv_id),
             ):
                 if entry is not None:
                     yield entry
@@ -170,3 +176,24 @@ def entry_fields(entry: LibraryEntry) -> dict[str, Any]:
         "url": entry.url,
     }
     return {key: value for key, value in fields.items() if value}
+
+
+def markdown_stem(citekey: str) -> str:
+    """Return the Markdown cache file stem for a library entry's document.
+
+    The cache is keyed by citekey, unique within the library, rather than by
+    the document's file name, which two entries can share for different
+    documents. The citekey is made safe for a file name, and a digest of it
+    as written keeps two citekeys that differ only in unsafe characters or
+    letter case apart, on case-insensitive file systems too. The ``library_``
+    prefix keeps the name apart from the paper ids downloads are named for.
+
+    Args:
+        citekey: The entry's citekey, as written.
+
+    Returns:
+        ``library_<safe citekey>_<digest>``.
+    """
+    safe = _UNSAFE_IN_NAME.sub("_", citekey)[:64]
+    digest = hashlib.sha256(citekey.encode("utf-8")).hexdigest()[:12]
+    return f"library_{safe}_{digest}"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import hashlib
 import logging
 import os
@@ -24,10 +25,10 @@ from fastmcp_pvl_core import register_long_running_tool
 
 from ._access_links import build_access_links, parse_access_link_templates
 from ._docling_client import DoclingClient
-from ._library_copies import LibraryCopies, LibraryCopy, entry_fields
+from ._library_copies import LibraryCopies, LibraryCopy, entry_fields, markdown_stem
 from ._paper_cache import resolve_paper
 from ._pdf_url_resolver import ResolvedPdf, iter_alternative_pdfs
-from ._rate_limiter import RateLimitedError
+from ._rate_limiter import S2_RETRY_CONTEXT, RateLimitedError
 from ._s2_client import s2_error_payload
 from ._s2_jobs import register_s2_tool
 from ._server_deps import get_service
@@ -310,6 +311,17 @@ class _PaperPdf:
             "library_entry": entry_fields(self.entry),
         }
 
+    def markdown_stem(self) -> str:
+        """Return the file stem this PDF's Markdown is cached under.
+
+        Returns:
+            The PDF's own stem (the paper id) for a cache or downloaded
+            PDF; for a library copy, a name derived from its citekey.
+        """
+        if self.entry is None:
+            return self.path.stem
+        return markdown_stem(self.entry.citekey)
+
     def description(self) -> dict[str, Any]:
         """Return the result keys that say which paper this is.
 
@@ -429,15 +441,65 @@ def _s2_failure_payload(exc: httpx.HTTPStatusError, identifier: str) -> dict[str
     return s2_error_payload(exc)
 
 
+# How long a call that already holds the library copy lets the Semantic
+# Scholar record lookup run before answering without the record.
+_LIBRARY_RECORD_TIMEOUT_S = 5.0
+
+
+async def _throttled(identifier: str) -> PaperRecord:
+    """Stand in for the Semantic Scholar lookup while a cooldown is running.
+
+    Raises:
+        RateLimitedError: Always: the shared limiter is holding requests.
+    """
+    raise RateLimitedError
+
+
+async def _bounded_record(service: Service, identifier: str) -> PaperRecord:
+    """Resolve *identifier* through the paper cache and one bounded S2 request.
+
+    No request is made while the shared limiter is cooling down after a
+    throttle. Otherwise Semantic Scholar is asked once, a 429 is not retried,
+    and the whole lookup is cut off after ``_LIBRARY_RECORD_TIMEOUT_S``. The
+    lookup runs without the tool's S2 retry context, so a wait for the
+    limiter is never reported as throttling, which would turn the call into
+    a background job.
+
+    Args:
+        service: Domain service, for the paper cache and S2 client.
+        identifier: The caller's identifier.
+
+    Returns:
+        The Semantic Scholar record.
+
+    Raises:
+        RateLimitedError: Semantic Scholar is throttling.
+        httpx.HTTPError: The request failed or returned an error status.
+        ValueError: The response was not JSON.
+        TimeoutError: The lookup did not finish within the bound.
+    """
+    fetch = (
+        _throttled
+        if service.s2.limiter.cooling_down()
+        else partial(service.s2.get_paper, retry=False)
+    )
+    context = contextvars.copy_context()
+    context.run(S2_RETRY_CONTEXT.set, None)
+    task = asyncio.create_task(
+        resolve_paper(service.cache, fetch, identifier), context=context
+    )
+    return await asyncio.wait_for(task, _LIBRARY_RECORD_TIMEOUT_S)
+
+
 async def _library_answer(
     service: Service, identifier: str, copy: LibraryCopy
 ) -> PaperRecord | _PaperPdf:
     """Resolve a paper the library holds, answering from the library on failure.
 
-    Semantic Scholar is asked once and a 429 is not retried, so the library
-    copy answers even when Semantic Scholar does not know the identifier,
-    throttles this request or cannot be reached. A cooldown already running
-    on the shared limiter is still waited out.
+    The record lookup is bounded (:func:`_bounded_record`), so the library
+    copy answers within seconds even when Semantic Scholar does not know the
+    identifier, is throttling, answers with something that is not a record
+    or cannot be reached.
 
     Args:
         service: Domain service, for the paper cache and S2 client.
@@ -447,25 +509,24 @@ async def _library_answer(
     Returns:
         The Semantic Scholar record, or the library copy without one.
     """
-    fetch = partial(service.s2.get_paper, retry=False)
     try:
-        return await resolve_paper(service.cache, fetch, identifier)
-    except (RateLimitedError, httpx.HTTPError) as exc:
+        return await _bounded_record(service, identifier)
+    except (RateLimitedError, httpx.HTTPError, ValueError, TimeoutError) as exc:
         reason = _unresolved_reason(exc)
-        if reason == "not_found":
-            logger.info(
-                "pdf_from_library_without_record citekey=%s path=%s reason=%s",
-                copy.entry.citekey,
-                copy.path,
-                reason,
-            )
-        else:
+        # A 404 is an answer; anything else means S2 is degraded, which the
+        # operator sees at WARNING apart from the library answer itself.
+        if reason != "not_found":
             logger.warning(
-                "pdf_from_library_without_record citekey=%s path=%s reason=%s",
+                "library_record_lookup_failed citekey=%s reason=%s",
                 copy.entry.citekey,
-                copy.path,
                 reason,
             )
+        logger.info(
+            "pdf_from_library_without_record citekey=%s path=%s reason=%s",
+            copy.entry.citekey,
+            copy.path,
+            reason,
+        )
         return _PaperPdf(copy.path, "library", None, copy.entry)
 
 
@@ -476,11 +537,14 @@ def _unresolved_reason(exc: Exception) -> str:
         exc: What the one-shot lookup raised.
 
     Returns:
-        ``not_found`` for a 404, ``throttled`` for a 429, ``http_<status>``
-        for another error status, else the exception's class name.
+        ``not_found`` for a 404, ``throttled`` for a 429 or a running
+        cooldown, ``timeout`` past the bound, ``http_<status>`` for another
+        error status, else the exception's class name.
     """
     if isinstance(exc, RateLimitedError):
         return "throttled"
+    if isinstance(exc, TimeoutError):
+        return "timeout"
     if isinstance(exc, httpx.HTTPStatusError):
         status = exc.response.status_code
         return "not_found" if status == 404 else f"http_{status}"
@@ -569,8 +633,8 @@ async def fetch_paper_pdf(
     has no record of the paper, ``library_entry`` carries the entry's own
     title, authors and identifiers.
 
-    A PDF already in the cache or the library answers immediately; a
-    fresh download usually takes 10-30 seconds and may be returned as a
+    A PDF already in the cache or the library needs no download; a fresh
+    download usually takes 10-30 seconds and may be returned as a
     background job handle instead.
 
     Args:
@@ -814,9 +878,7 @@ async def fetch_and_convert(
     vlm_used = use_vlm and docling.vlm_available
     md_dir = service.config.cache_dir / "md"
     md_dir.mkdir(parents=True, exist_ok=True)
-    # A downloaded PDF is named for the paper id; a library copy keeps the
-    # operator's file name, and the Markdown takes the same stem.
-    md_path = md_dir / f"{located.path.stem}{'_vlm' if vlm_used else ''}.md"
+    md_path = md_dir / f"{located.markdown_stem()}{'_vlm' if vlm_used else ''}.md"
     markdown = await _paper_markdown(docling, located.path, md_path, use_vlm)
     if isinstance(markdown, dict):
         return {**described, **markdown}

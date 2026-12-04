@@ -183,15 +183,20 @@ Scholar" needs no resolution at all. `_locate_paper_pdf` composes the two:
    form the tools accept (`DOI:`/`doi:`, `https://doi.org/`, `ARXIV:`, an
    `arxiv.org` URL, a version suffix, a bare identifier), so no new
    identifier parser was written; S2's client passes identifiers through
-   unnormalised, so it had none to reuse. A Semantic Scholar ID, a
+   unnormalised, so it had none to reuse. A DataCite arXiv DOI
+   (`10.48550/arXiv.<id>`) is also looked up as the arXiv identifier it
+   names, through the loader's own mapping (`arxiv_id_from_doi`), so it
+   finds an entry known only by its `eprint`. A Semantic Scholar ID, a
    `CorpusId:` or `PMID:` matches nothing and costs two dictionary lookups.
-3. **On a usable pre-match**, Semantic Scholar is asked once
-   (`get_paper(..., retry=False)` through `resolve_paper`, so the 30-day
-   paper cache still answers first). A record continues to step 4; a 404, a
-   429 (`RateLimitedError`) or any `httpx.HTTPError`, transport errors
-   included, ends the call with the library copy and no record. Without a
-   pre-match, resolution is unchanged: retried under throttling, and a 404
-   or upstream error is returned as before.
+3. **On a usable pre-match**, the record lookup is bounded
+   (`_bounded_record`): `resolve_paper`, so the 30-day paper cache still
+   answers first, with Semantic Scholar asked at most once
+   (`get_paper(..., retry=False)`). A record continues to step 4. A 404, a
+   429 (`RateLimitedError`), any `httpx.HTTPError` (transport errors
+   included), a body that is not JSON (`ValueError`, such as a proxy's HTML
+   page) or the time bound ends the call with the library copy and no
+   record. Without a pre-match, resolution is unchanged: retried under
+   throttling, and a 404 or upstream error is returned as before.
 4. **With a record**, `_ensure_paper_pdf` checks the PDF cache, then looks
    the library up by the caller's identifier, the record's
    `externalIds.DOI` and `externalIds.ArXiv` (post-resolution lookup), then
@@ -201,28 +206,48 @@ So a cached PDF wins over the library copy whenever the paper resolves,
 from the paper cache or from Semantic Scholar; when it does not, the PDF
 cache cannot be keyed and the library copy answers.
 
-Not retrying a 429 is what lets a library copy answer when this call is
-throttled: under `register_s2_tool` a 429 on the retrying path never
-reaches the tool body, it defers the job and retries until the retry
-window closes. A throttle already in force is a different matter.
-`with_s2_try_once` still acquires the shared limiter, and
-`RateLimiter.acquire` re-reads the cooldown after every sleep with no job
-deadline of its own, so a call arriving during a cooldown waits until no
-caller's 429 renews it. Each cooldown is at most 60 s, but the wait has no
-bound while other callers keep being throttled. The limiter reports the wait
-as throttling, so a client that does not speak tasks gets a job handle and
-the library answer through `get_job_result`
-(`test_library_copy_waits_out_a_cooldown_already_running`). Time-boxing the
-one-shot lookup would bound it; that is not built. And a 404 is not cached,
-so every call for a library paper Semantic Scholar does not know spends one
-request of the shared budget.
+### Bounding the record lookup
+
+The decisions say a library hit answers even when Semantic Scholar cannot be
+reached, and throttling is the usual way it cannot. Asking once is not
+enough on its own: `with_s2_try_once` still acquires the shared limiter, and
+`RateLimiter.acquire` re-reads the cooldown after every sleep with no
+deadline, so a call arriving during a cooldown would wait until no caller's
+429 renewed it, without bound. Under `register_s2_tool` that wait would also
+be reported as throttling and turn the call into a background job. Three
+measures keep the library answer prompt:
+
+- **No request during a cooldown.** When `RateLimiter.cooling_down()` is
+  true, the lookup reads the paper cache only and treats a miss as
+  throttled; the call answers from the library without touching the
+  limiter.
+- **A time bound.** The lookup as a whole is cut off after
+  `_LIBRARY_RECORD_TIMEOUT_S` (5 s), and a timeout counts as "not reached".
+  This covers the limiter's spacing wait, a cooldown that starts mid-wait
+  and a slow response.
+- **No throttle signal.** The lookup runs in a task whose context has
+  `S2_RETRY_CONTEXT` cleared, so a limiter wait inside it never signals the
+  tool wrapper to defer; the bound alone limits it.
+
+A library answer without a record therefore arrives within the bound, inline
+for any client. A 404 is not cached, so every call for a library paper
+Semantic Scholar does not know spends one request of the shared budget,
+outside a cooldown.
+
+A failed lookup logs `library_record_lookup_failed` at WARNING (Semantic
+Scholar is degraded; it heals itself) with the reason (`throttled`,
+`timeout`, `http_<status>` or the exception class), and every answer without
+a record logs `pdf_from_library_without_record` at INFO, `not_found`
+included. Two events, each logged once, rather than one event at two levels.
 
 ### Re-checking the document
 
 A snapshot records `file_exists` and `is_pdf` as they were when the `.bib`
 was read. Before a copy is served, `LibraryCopies` checks the document again
-with the same test the loader uses (`has_pdf_marker`, `%PDF-` in the first
-KiB, factored out of `_file_state` so the two cannot drift); the PDF cache's
+with the loader's own probe: `read_document_head` (an explicit `stat`, so a
+permission error is "unreadable" rather than "missing" on Python 3.14 too)
+and `is_pdf_head` (`%PDF-` in the first KiB), both factored out of
+`_read_head` and `_file_state` so the two cannot drift; the PDF cache's
 byte-0 check would refuse PDFs the library accepts. A document that has gone,
 is no longer a PDF or cannot be read is logged once per call as
 `library_copy_unusable` at WARNING (the operator has to fix the library; the
@@ -251,14 +276,22 @@ record: BibTeX authors are strings, S2's are objects, and a caller reading
 result), so nothing about it is a `ToolError`; the `docling_not_configured`
 and `conversion_failed` payloads carry `citekey` and `library_entry` too.
 
-### Read in place
+### Read in place, Markdown keyed by citekey
 
 The returned path is the library file itself; nothing is copied into the
-PDF cache. `fetch_and_convert` names the Markdown after the file's stem
-(`md/<stem>.md`), accepted as is by the decisions. The consequence is
-known: a library file whose stem equals a Semantic Scholar `paperId`, or
-another library file's stem, shares that Markdown file, and a library PDF
-replaced by another under the same name keeps serving the old Markdown
-until that file is deleted. The Markdown is written only when the document is unchanged
-since it was read (`_cache_markdown`'s identity check), as for any other
-PDF.
+PDF cache. The decisions first accepted the file's stem as the Markdown
+cache key; a ruling of the task review replaced that with the citekey, after
+a real library turned out to hold two different documents under one file
+name, so a stem key would silently serve one paper's Markdown for the other.
+Citekeys are unique within the library. `markdown_stem(citekey)` gives
+`library_<citekey made safe>_<12 hex digits of its SHA-256>`: the safe form
+keeps path separators out of the name, the digest keeps citekeys that
+differ only in unsafe characters or letter case apart (on a case-insensitive
+file system too), and the prefix keeps the name apart from the paper ids
+cache and network PDFs are keyed by, which are unchanged.
+
+A library PDF replaced by another document under the same entry keeps
+serving the old Markdown until that file is deleted, as any cached
+conversion does. The Markdown is written only when the document is
+unchanged since it was read (`_cache_markdown`'s identity check), as for any
+other PDF.

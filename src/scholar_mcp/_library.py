@@ -611,7 +611,7 @@ def _file_state(citekey: str, path: Path | None) -> tuple[bool, bool]:
     head = _read_head(citekey, path)
     if head is None:
         return False, False
-    if _PDF_MARKER not in head:
+    if not is_pdf_head(head):
         logger.debug("library_file_not_pdf citekey=%s path=%s", citekey, path)
         return True, False
     return True, True
@@ -619,12 +619,6 @@ def _file_state(citekey: str, path: Path | None) -> tuple[bool, bool]:
 
 def _read_head(citekey: str, path: Path) -> bytes | None:
     """Return the first KiB of an entry's document, or log why there is none.
-
-    The document is stat'ed explicitly rather than through ``Path.is_file``:
-    that hides a permission error as "no file" on Python 3.14 and later
-    (``os.path.isfile``) and raises it on earlier versions, and the operator
-    needs "missing" told apart from "cannot reach" on every version. Only
-    the document's own entry is affected either way.
 
     Args:
         citekey: The entry's citekey, for the log line.
@@ -635,41 +629,60 @@ def _read_head(citekey: str, path: Path) -> bytes | None:
         file, or cannot be reached.
     """
     try:
-        mode = path.stat().st_mode
-    except (FileNotFoundError, NotADirectoryError):
+        return read_document_head(path)
+    except FileNotFoundError:
         logger.warning("library_file_missing citekey=%s path=%s", citekey, path)
         return None
     except (OSError, ValueError) as exc:
         _log_unreadable(citekey, path, exc)
         return None
-    if not S_ISREG(mode):
-        logger.warning("library_file_missing citekey=%s path=%s", citekey, path)
-        return None
+
+
+def read_document_head(path: Path) -> bytes:
+    """Return the first KiB of a library document, telling absent from unreachable.
+
+    The document is stat'ed explicitly rather than through ``Path.is_file``:
+    that hides a permission error as "no file" on Python 3.14 and later
+    (``os.path.isfile``) and raises it on earlier versions, and the operator
+    needs "missing" told apart from "cannot reach" on every version. The
+    loader uses it at load, and a tool again before it serves the document.
+
+    Args:
+        path: The resolved document path.
+
+    Returns:
+        Up to the first KiB of the document.
+
+    Raises:
+        FileNotFoundError: The document is absent, a path component is not a
+            folder, or it is not a regular file.
+        OSError: The document cannot be reached (``stat`` or ``open`` failed
+            otherwise).
+        ValueError: The path cannot be passed to the operating system.
+    """
     try:
-        with path.open("rb") as fh:
-            return fh.read(_PDF_HEADER_WINDOW)
-    except OSError as exc:
-        _log_unreadable(citekey, path, exc)
-        return None
+        mode = path.stat().st_mode
+    except NotADirectoryError as exc:
+        raise FileNotFoundError(str(path)) from exc
+    if not S_ISREG(mode):
+        raise FileNotFoundError(str(path))
+    with path.open("rb") as fh:
+        return fh.read(_PDF_HEADER_WINDOW)
 
 
-def has_pdf_marker(path: Path) -> bool:
-    """Return whether a document has the PDF marker ``%PDF-`` in its first KiB.
+def is_pdf_head(head: bytes) -> bool:
+    """Return whether a document's first KiB carries the PDF marker ``%PDF-``.
 
     The one test of "is a PDF" the library applies, at load and again when a
     tool serves the document.
 
     Args:
-        path: The document.
+        head: The first KiB, from :func:`read_document_head`.
 
     Returns:
         True when the marker is present.
-
-    Raises:
-        OSError: The document cannot be opened or read.
     """
-    with path.open("rb") as fh:
-        return _PDF_MARKER in fh.read(_PDF_HEADER_WINDOW)
+    return _PDF_MARKER in head
 
 
 def _log_unreadable(citekey: str, path: Path, exc: OSError | ValueError) -> None:
@@ -754,8 +767,24 @@ def _arxiv_id(fields: Mapping[str, str], doi: str | None) -> str | None:
         arxiv_id := normalize_arxiv_id(fields.get("eprint", ""))
     ):
         return arxiv_id
-    if doi and doi.startswith(_ARXIV_DOI_PREFIX):
-        return normalize_arxiv_id(doi[len(_ARXIV_DOI_PREFIX) :])
+    return arxiv_id_from_doi(doi) if doi else None
+
+
+def arxiv_id_from_doi(doi: str) -> str | None:
+    """Return the arXiv identifier a DataCite arXiv DOI names.
+
+    arXiv registers ``10.48550/arXiv.<id>`` for every paper, a fixed mapping
+    rather than a guess, so the DOI names the identifier exactly.
+
+    Args:
+        doi: A DOI, in any form :func:`normalize_doi` accepts.
+
+    Returns:
+        The normalised identifier, or ``None`` for any other DOI.
+    """
+    key = normalize_doi(doi)
+    if key and key.startswith(_ARXIV_DOI_PREFIX):
+        return normalize_arxiv_id(key[len(_ARXIV_DOI_PREFIX) :])
     return None
 
 
