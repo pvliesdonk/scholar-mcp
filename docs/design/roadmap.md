@@ -235,11 +235,13 @@ index holds the argument for the direction and order.
 ## Packages
 
 - **[stated] [062 personal-library](https://github.com/pvliesdonk/scholar-mcp/milestone/16)
-  (minor):** the first slice of the personal library, ahead of `065` at the
-  maintainer's request. **[derived]** Its contents come from refinement
-  [#781](https://github.com/pvliesdonk/scholar-mcp/issues/781): the cache tier
-  the fetch and convert tools read, before anything that searches inside the
-  documents.
+  (minor):** the personal library as refinement
+  [#781](https://github.com/pvliesdonk/scholar-mcp/issues/781) shaped it, ahead
+  of `065`, both at the maintainer's request. **[derived]** It stops short of
+  searching inside the documents, which is epic
+  [#779](https://github.com/pvliesdonk/scholar-mcp/issues/779). The order
+  inside the package is argued under Personal library; #785 is the one feature
+  whose readiness depends on a question the loader does not answer.
 - **[stated] [065 standards-followups](https://github.com/pvliesdonk/scholar-mcp/milestone/27)
   (minor):** the `040` follow-ups named under the standards direction,
   approved by the maintainer.
@@ -297,8 +299,7 @@ backlog; commit it to a package when it should ship in that cut.
   tools use the library copy), #784 (find an entry by citekey or fields) and
   #785 (standard records). The deployed server reaches the folder through a
   read-only mount, documented by #354; missing and non-PDF files are reported
-  by #354 and #784. The package holds the loader, the fetch tools and the
-  lookup; the other three are backlog until the maintainer commits them.
+  by #354 and #784. **[stated]** All six features are in `062`.
 
 - **2026-12-04 — [stated] direction and packaging; [evidenced] the rest:**
   v3.5.0 shipped `060 book-chapters`, so it left the package list. At the
