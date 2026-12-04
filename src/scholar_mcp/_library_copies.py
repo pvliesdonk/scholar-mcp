@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 from ._library import arxiv_id_from_doi, is_pdf_head, read_document_head
-from ._standards_client import resolve_identifier_local
+from ._standards_client import resolve_whole_identifier
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping
@@ -34,7 +34,6 @@ logger = logging.getLogger(__name__)
 RecordKind = Literal["paper", "book"]
 
 _UNSAFE_IN_NAME = re.compile(r"[^A-Za-z0-9_-]")
-_WHITESPACE = re.compile(r"\s+")
 
 # The keyword that marks an entry as holding a preview of its standard, not
 # the standard's text (#785).
@@ -304,13 +303,17 @@ class LibraryCopies:
         """Return the entry whose ``number`` names the standard *identifier*.
 
         Both the record's identifier and each entry's ``number`` go through
-        the standards client's identifier normalisation, and an entry whose
-        ``number`` it does not recognise as a standard (an issue number, a
-        report number) never matches. The normalisation drops what follows
-        an edition, such as an amendment, a corrigendum or a version, so a
-        side that loses such a tail matches only an identifier written the
-        same way, up to spaces and letter case: a base edition's copy never
-        stands in for its amendment, nor the other way round.
+        the standards client's identifier normalisation, and each must be
+        an identifier as a whole: the normalisation has to consume all of
+        it, leaving at most whitespace and punctuation around it. A
+        ``number`` it does not recognise (an issue number), or one with
+        anything else before or after the identifier (an amendment, a
+        corrigendum, a version, surrounding words), never matches, and a
+        record whose identifier carries such a suffix matches no entry, so a
+        base edition's copy never stands in for an amendment. Within the
+        identifier the normalisation's own rewrites apply: ``rfc9000``
+        matches ``RFC 9000``, ``IEEE 1588-2008`` matches ``IEEE Std
+        1588-2008``.
 
         Of several matching entries, the first non-preview entry in file
         order wins, then the first preview.
@@ -320,17 +323,17 @@ class LibraryCopies:
 
         Returns:
             The entry, or ``None`` when none matches, the identifier is not
-            one the normalisation recognises, or there is no library.
+            wholly one the normalisation recognises, or there is no library.
         """
         if self._index is None:
             return None
-        resolved = resolve_identifier_local(identifier)
+        resolved = resolve_whole_identifier(identifier)
         if resolved is None:
             return None
         matches = [
             entry
             for entry in self._index.find_by_number(identifier)
-            if entry.number and _names_standard(entry.number, identifier, resolved[0])
+            if entry.number and _names_standard(entry.number, resolved[0])
         ]
         # min keeps the first of equal keys, so file order breaks the tie.
         return min(matches, key=is_preview, default=None)
@@ -439,44 +442,19 @@ def _log_unusable(entry: LibraryEntry, problem: str) -> None:
     )
 
 
-def _compact(text: str) -> str:
-    """Return *text* without whitespace, case-folded, for comparison."""
-    return _WHITESPACE.sub("", text).casefold()
-
-
-def _drops_a_tail(raw: str, canonical: str) -> bool:
-    """Say whether normalising *raw* to *canonical* dropped text after it.
-
-    The normalisation finds the identifier anywhere in the text and keeps
-    nothing after its edition, so ``IEC 1:2006/AMD1:2015`` becomes
-    ``IEC 1:2006``. Text before it (a national prefix) and spellings the
-    normalisation rewrites (``IEEE Std``) are not a dropped tail.
-    """
-    whole, kept = _compact(raw), _compact(canonical)
-    at = whole.find(kept)
-    return at >= 0 and at + len(kept) < len(whole)
-
-
-def _names_standard(number: str, identifier: str, canonical: str) -> bool:
-    """Say whether an entry's ``number`` names the standard *identifier*.
+def _names_standard(number: str, canonical: str) -> bool:
+    """Say whether an entry's ``number`` names the standard *canonical*.
 
     Args:
-        number: The entry's ``number`` field, already found under the same
-            normalised key as *identifier*.
-        identifier: The standard record's identifier.
-        canonical: *identifier*'s normalised form.
+        number: The entry's ``number`` field.
+        canonical: The record identifier's normalised form.
 
     Returns:
-        Whether the entry attaches to the record.
+        Whether the whole ``number`` is an identifier that normalises to
+        *canonical*, case aside.
     """
-    resolved = resolve_identifier_local(number)
-    if resolved is None:
-        return False
-    if _compact(number) == _compact(identifier):
-        return True
-    return not (
-        _drops_a_tail(number, resolved[0]) or _drops_a_tail(identifier, canonical)
-    )
+    resolved = resolve_whole_identifier(number)
+    return resolved is not None and resolved[0].casefold() == canonical.casefold()
 
 
 async def mark_record(

@@ -110,14 +110,16 @@ than the record itself. Without it, and on a cache hit, the record comes
 back directly.
 
 A conversion that fails still returns the record, with the reason in
-``full_text_error``; ``full_text_url`` is there to fetch by hand. No
-``full_text`` and no ``full_text_error`` means none was on offer, or
-docling is not configured. Neither is worth retrying.
+``full_text_error``; a ``full_text_url``, when present, can be fetched
+by hand. No ``full_text`` and no ``full_text_error`` means none was on
+offer, or docling is not configured. Neither is worth retrying.
 
 A ``library`` object means the operator's personal library holds this
 standard: its ``citekey`` and whether the document is on the server
-(``file_exists``). ``preview: true`` marks a preview, which is not the
-standard's text and is never converted.
+(``file_exists``). When that copy can be converted,
+``full_text_available`` is true even if ``full_text_url`` is null, and
+``fetch_full_text=True`` converts it. ``preview: true`` marks a preview,
+which is not the standard's text and is never converted.
 
 ``not_found`` means the source answered and holds no such standard: stop
 asking about that identifier. A lookup that never got an answer says so
@@ -148,7 +150,8 @@ With ``fetch_full_text=True``, either ``full_text`` or
 holds carries ``library`` (``citekey``, ``file_exists``, and
 ``preview: true`` for a preview); for a copy that is not a preview
 and is a readable PDF, ``full_text_available`` is true and the full
-text is converted from that copy.
+text is converted from that copy, whether or not ``full_text_url``
+is set.
 
 <!-- DOMAIN-EXAMPLE-get_standard-START -->
 The converted text is cached, so a later request for it is not converted again, but a call without `fetch_full_text=true` returns the metadata record alone, whoever fetched the text before.

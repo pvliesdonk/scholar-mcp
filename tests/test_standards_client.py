@@ -25,6 +25,7 @@ from scholar_mcp._standards_client import (
     _spell_mods_sp_number,
     _W3CFetcher,
     resolve_identifier_local,
+    resolve_whole_identifier,
 )
 
 # --- Resolver: IETF ---
@@ -3246,3 +3247,30 @@ def test_mods_url_falls_back_and_date_may_be_absent() -> None:
     assert result["identifier"] == "NIST SP 800-53 Rev. 5"
     assert result["url"] == "https://doi.org/10.6028/x"
     assert result["published_date"] is None
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("IEC 62304:2006", ("IEC 62304:2006", "IEC")),
+        ("rfc9000", ("RFC 9000", "IETF")),
+        ("IEEE Std 1588-2008", ("IEEE 1588-2008", "IEEE")),
+        ("(RFC 9000).", ("RFC 9000", "IETF")),
+        ("IEC 62304:2006/AMD1:2015", None),
+        ("IEEE Std 1588-2008/Cor 1-2010", None),
+        ("ISO/IEC/IEEE 60559:2011/Amd 1:2020", None),
+        ("ETSI EN 303 645 V2.1.1", None),
+        ("see RFC 9000", None),
+        ("NEN-EN-IEC 62443-4-1:2018", None),
+        ("4", None),
+    ],
+)
+def test_resolve_whole_identifier_needs_the_whole_text(
+    raw: str, expected: tuple[str, str] | None
+) -> None:
+    """Only text that is all identifier resolves; a dropped suffix or prefix does not.
+
+    ``resolve_identifier_local`` resolves every one of the suffixed and
+    prefixed forms here to its base identifier.
+    """
+    assert resolve_whole_identifier(raw) == expected

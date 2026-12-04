@@ -617,38 +617,51 @@ international standard attaches to the international record.
 ### Matching
 
 `LibraryCopies.standard_entry(identifier)` matches a record's `identifier`
-against entries' `number` fields, both through `resolve_identifier_local`:
+against entries' `number` fields, both through `resolve_whole_identifier`,
+a stricter form of `resolve_identifier_local` added to the standards client:
 
-1. The record's identifier must resolve. One that does not matches nothing.
-2. `LibraryIndex.find_by_number(identifier)` gives the candidates: the loader
-   already keys `number` by the resolver's canonical form, so no new index
-   was built and `_library.py` is unchanged. That bucket can also hold an
-   entry whose `number` the resolver does not recognise but whose
-   case-folded raw text happens to equal the key; every candidate's own
-   `number` must therefore resolve too. A journal issue number (`4`) never
-   attaches.
-3. **Lost tails.** The resolver uses `re.search` and keeps nothing after the
-   edition: `IEC 62304:2006/AMD1:2015`, `IEC 62304:2006+AMD1:2015 CSV` and
-   `ISO/IEC 27001:2022/Amd 1:2024` all resolve to the base edition, and
-   `ETSI EN 303 645 V2.1.1` to `ETSI EN 303 645`. The synced catalogue holds
-   amendment, corrigendum and consolidated records under such identifiers
-   (the Relaton fixtures carry `IEC 60335-2-91:1997/COR1:2000` and
+1. **Whole identifiers only.** `resolve_identifier_local` runs each rule
+   with `re.search` and keeps nothing outside the match, so
+   `IEC 62304:2006/AMD1:2015`, `IEEE Std 1588-2008/Cor 1-2010`,
+   `ISO/IEC/IEEE 60559:2011/Amd 1:2020` and `ETSI EN 303 645 V2.1.1` all
+   resolve to the base identifier, and so do `see RFC 9000` and
+   `NEN-EN-IEC 62443-4-1:2018`. The synced catalogue holds amendment,
+   corrigendum and consolidated records under such identifiers (the Relaton
+   fixtures carry `IEC 60335-2-91:1997/COR1:2000` and
    `IEC 62841-4-4:2020+AMD1:2024`), so resolving alone would serve a base
-   edition's text as an amendment's. A side whose compacted text (no
-   whitespace, case-folded) carries anything after its compacted canonical
-   form has lost a tail, and then the two must be written alike, compared
-   the same compacted way. Text before the identifier (a national prefix)
-   and rewrites inside it (`IEEE Std 1588-2008` to `IEEE 1588-2008`) are not
-   a lost tail.
-4. **Editions.** ISO, IEC, IEEE and EN identifiers keep their year, so
+   edition's text as an amendment's. `resolve_whole_identifier` takes the
+   same first-matching rule (`_first_local_match`, which
+   `resolve_identifier_local` now uses too, so the two cannot disagree on
+   rule order) and accepts it only when no letter or digit lies outside the
+   match: whitespace and punctuation around it are allowed. Within the
+   match, the rule's own rewrites still apply (`rfc9000`, `IEEE Std`,
+   `NIST SP 800-53r5`). Both sides must pass: a record whose identifier has
+   a suffix gets no copy, and an entry whose `number` has one attaches to
+   nothing. A first version compared compacted text with a substring search
+   of the canonical form; a rewrite inside the identifier hid the suffix
+   from it (`IEEE Std 1588-2008/Cor 1-2010` passed), which the task review
+   found.
+2. `LibraryIndex.find_by_number(identifier)` gives the candidates: the loader
+   already keys `number` by `resolve_identifier_local`'s canonical form, so
+   no new index was built and `_library.py` is unchanged. Each candidate's
+   own `number` must resolve wholly to the record's canonical form, case
+   aside, so a raw text that happens to equal the key, or a suffixed number
+   in the same bucket, is dropped. A journal issue number (`4`) never
+   attaches.
+3. **Editions.** ISO, IEC, IEEE and EN identifiers keep their year, so
    `IEC 62304:2006` and `IEC 62304:2015` are different keys. An ISO or IEC
    number without a year does not resolve at all, so it never attaches.
-5. **Adoptions.** Following the decisions, an adoption attaches when its
-   `number` names the international standard. The resolver happens to map
-   `NEN-EN-IEC 62443-4-1:2018` to the IEC identifier (the hyphen keeps the
-   `EN IEC` rule from firing), while `EN IEC 62443-4-1:2018` is a CEN
-   identifier of its own; neither behaviour is documented to operators,
-   who are told to write the international identifier.
+4. **Adoptions.** Following the decisions, an adoption attaches when its
+   `number` names the international standard. A `number` written with the
+   national designation (`NEN-EN-IEC ...`) attaches to nothing.
+
+The whole-identifier rule narrows the maintainer's decision, which said
+only "matched through the existing normalisation". It is posted on #785 as
+a proposal the maintainer can reverse. Its cost: an entry written with a
+version or amendment suffix (`ETSI EN 303 645 V2.1.1` against the
+unversioned ETSI record), with a national prefix, or with surrounding words
+does not attach; the operator docs tell operators to write the base
+international identifier.
 
 Of several matching entries, the first non-preview entry in file order wins,
 then the first preview (`min(matches, key=is_preview)`, which keeps the

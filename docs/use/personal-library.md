@@ -98,13 +98,13 @@ A standard you bought, such as an IEC or ISO standard, shows up in `get_standard
 }
 ```
 
-Write the identifier the way `get_standard` reports the standard, edition year included: `IEC 99001-2:2019`, `ISO/IEC 27001:2022`, `RFC 9000`, `NIST SP 800-53 Rev. 5`. Letter case and spacing don't matter, and the usual variants of an identifier match: `rfc9000` matches `RFC 9000`, and `IEC/ISO 27001:2022` matches `ISO/IEC 27001:2022`. The title is never read, and an entry without `number` never attaches to a standard. A `number` that isn't a standard identifier, such as a journal's issue number, is ignored here.
+Write the identifier the way `get_standard` reports the standard, edition year included: `IEC 99001-2:2019`, `ISO/IEC 27001:2022`, `RFC 9000`, `NIST SP 800-53 Rev. 5`. Letter case and spacing don't matter, and the usual variants of an identifier match: `rfc9000` matches `RFC 9000`, and `IEC/ISO 27001:2022` matches `ISO/IEC 27001:2022`. The title is never read, and an entry without `number` never attaches to a standard. The `number` has to be the identifier and nothing else; brackets or a full stop around it don't matter. A `number` that isn't a standard identifier, such as a journal's issue number, is ignored here, and so is one with other words or designations before or after the identifier, such as `see RFC 9000` or `NEN-EN-IEC 99001-2:2019`.
 
 The edition counts:
 
 - An ISO or IEC number without its year, such as `ISO 9001`, attaches to nothing. Add the year of the edition you hold.
 - A copy of one edition never attaches to another: `IEC 99004:2006` and `IEC 99004:2015` are different records.
-- A number with an amendment, corrigendum or version after it, such as `IEC 99004:2006+AMD1:2015` or `ETSI EN 303 645 V2.1.1`, attaches only to a record with exactly that identifier. To attach a copy to the base record, write the base identifier, `IEC 99004:2006` or `ETSI EN 303 645`.
+- A number with an amendment, corrigendum or version after it, such as `IEC 99004:2006+AMD1:2015`, `IEEE Std 1588-2008/Cor 1-2010` or `ETSI EN 303 645 V2.1.1`, attaches to nothing, and a standard whose own identifier carries such a suffix gets no copy from the library. A base edition's copy is never offered as an amendment's text. To attach a copy to the base record, write the base identifier, `IEC 99004:2006` or `ETSI EN 303 645`.
 - A national adoption whose text is the international standard's attaches to the international record when `number` names the international standard. Keep the adoption's own designation in the entry's `note`:
 
 ```bibtex

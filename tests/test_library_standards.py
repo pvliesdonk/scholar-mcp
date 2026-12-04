@@ -131,6 +131,51 @@ BIB_TEXT = r"""
   number = {ETSI EN 399 010 V2.1.1},
   file = {docs/etsi.pdf}
 }
+
+@techreport{ieeeCorrigendum,
+  title = {Clock Sync, corrigendum},
+  number = {IEEE Std 99011-2008/Cor 1-2010}
+}
+
+@techreport{ieeeBase,
+  title = {Clock Sync, base},
+  number = {IEEE Std 99014-2008}
+}
+
+@techreport{jointAmendment,
+  title = {Floating Widgets, amendment},
+  number = {ISO/IEC/IEEE 99012:2011/Amd 1:2020}
+}
+
+@techreport{jointBase,
+  title = {Floating Widgets, base},
+  number = {ISO/IEC/IEEE 99015:2011}
+}
+
+@techreport{iecAmendment,
+  title = {Sprocket Hardware, amendment},
+  number = {IEC 99017:2006/AMD1:2015}
+}
+
+@techreport{seeAlso,
+  title = {A Number With Words Around It},
+  number = {see RFC 99013}
+}
+
+@techreport{nationalPrefix,
+  title = {Widget Safety, Part 3 (national adoption)},
+  number = {NEN-EN-IEC 99016:2018}
+}
+
+@techreport{nistRevision,
+  title = {Widget Controls},
+  number = {NIST SP 899-99r5}
+}
+
+@techreport{punctuated,
+  title = {Punctuation Around a Number},
+  number = {(RFC 99018).}
+}
 """
 
 _PDFS = (
@@ -244,25 +289,35 @@ def _copies(service: Service) -> LibraryCopies:
         ("IEC 99001-2:2019", "widgetFull"),
         ("iec 99001-2:2019", "widgetFull"),
         ("IEC 99004:2006", "baseEdition"),
-        ("IEC 99004:2006+AMD1:2015", "consolidated"),
         ("RFC 99008", "previewsWord"),
         ("RFC99008", "previewsWord"),
         ("IEEE Std 99009-2008", "ieeeStd"),
+        ("IEEE 99014-2008", "ieeeBase"),
+        ("ISO/IEC/IEEE 99015:2011", "jointBase"),
+        ("NIST SP 899-99 Rev. 5", "nistRevision"),
+        ("RFC 99018", "punctuated"),
     ],
     ids=[
         "canonical",
         "case",
         "base-edition",
-        "consolidated-verbatim",
         "rfc",
         "rfc-unspaced",
         "record-written-with-std",
+        "entry-written-with-std",
+        "joint-base",
+        "nist-revision-spellings",
+        "punctuation-around-number",
     ],
 )
 def test_an_entry_names_its_standard_by_number(
     library_service: Service, identifier: str, citekey: str
 ) -> None:
-    """``number`` matches through the identifier normalisation, both sides."""
+    """``number`` matches through the identifier normalisation, both sides.
+
+    The normalisation's own rewrites apply inside the identifier: spacing,
+    case, ``Std``, a NIST revision suffix, punctuation around it.
+    """
     entry = _copies(library_service).standard_entry(identifier)
     assert entry is not None
     assert entry.citekey == citekey
@@ -275,31 +330,51 @@ def test_an_entry_names_its_standard_by_number(
         "ISO 99003",
         "ISO 99003:2021",
         "IEC 99001-2:2020",
-        "IEC 99004:2006/AMD1:2015",
         "IEC 99004:2015",
+        "IEC 99004:2006/AMD1:2015",
+        "IEC 99004:2006+AMD1:2015",
+        "IEC 99017:2006",
+        "IEEE Std 99011-2008",
+        "IEEE Std 99014-2008/Cor 1-2010",
+        "ISO/IEC/IEEE 99012:2011",
+        "ISO/IEC/IEEE 99015:2011/Amd 1:2020",
         "ETSI EN 399 010",
+        "RFC 99013",
+        "IEC 99016:2018",
         "A Title Naming IEC 99001-2:2019 Somewhere",
+        "Draft RFC 99008",
     ],
     ids=[
         "issue-number",
         "undated-record",
         "undated-entry",
         "other-edition",
-        "amendment-only",
         "later-year",
+        "iec-amendment-record",
+        "iec-consolidated-record",
+        "iec-amendment-entry",
+        "ieee-corrigendum-entry",
+        "ieee-corrigendum-record",
+        "joint-amendment-entry",
+        "joint-amendment-record",
         "versioned-entry",
-        "tail-after-title-text",
+        "words-before-entry",
+        "national-prefix-entry",
+        "text-around-record",
+        "words-before-record",
     ],
 )
 def test_no_entry_attaches_where_the_standard_differs(
     library_service: Service, identifier: str
 ) -> None:
-    """Issue numbers, undated numbers, editions and amendments stay apart.
+    """Issue numbers, undated numbers, editions and suffixed numbers stay apart.
 
     An entry numbered ``4`` exists, as does one numbered ``ISO 99003``; the
-    normalisation recognises neither as a standard. A base edition's copy
-    never stands in for an amendment, and a versioned ETSI number names a
-    different document from the unversioned record.
+    normalisation recognises neither as a standard. An identifier on either
+    side with anything before or after it (an amendment, a corrigendum, a
+    version, a national prefix, words) never attaches, though the
+    normalisation alone would map it to the base identifier: a base
+    edition's copy never stands in for an amendment, nor the reverse.
     """
     assert _copies(library_service).standard_entry(identifier) is None
 
@@ -307,19 +382,29 @@ def test_no_entry_attaches_where_the_standard_differs(
 def test_a_record_naming_the_base_edition_does_not_take_the_consolidated_copy(
     library_service: Service,
 ) -> None:
-    """Only the base entry attaches to the base record, not the consolidated one.
+    """With only a consolidated copy held, the base record gets no copy.
 
-    Both entries normalise to ``IEC 99004:2006``; the consolidated entry's
-    ``number`` loses its amendment to the normalisation, so it matches only
-    a record written the same way.
+    The consolidated entry's ``number`` normalises to ``IEC 99004:2006``
+    but carries an amendment after it, so it is not the base edition.
     """
     assert library_service.library is not None
-    index = library_service.library.index()
-    base = next(e for e in index if e.citekey == "baseEdition")
-    copies = LibraryCopies(LibraryIndex.build((index.get("consolidated"), base)))  # type: ignore[arg-type]
-    entry = copies.standard_entry("IEC 99004:2006")
+    consolidated = library_service.library.index().get("consolidated")
+    assert consolidated is not None
+    copies = LibraryCopies(LibraryIndex.build((consolidated,)))
+    assert copies.standard_entry("IEC 99004:2006") is None
+
+
+def test_an_adoption_naming_the_international_standard_attaches(
+    library_service: Service,
+) -> None:
+    """An adoption whose ``number`` is the international identifier attaches."""
+    assert library_service.library is not None
+    adoption = library_service.library.index().get("widgetAdoption")
+    assert adoption is not None
+    copies = LibraryCopies(LibraryIndex.build((adoption,)))
+    entry = copies.standard_entry("IEC 99001-2:2019")
     assert entry is not None
-    assert entry.citekey == "baseEdition"
+    assert entry.citekey == "widgetAdoption"
 
 
 def test_a_number_that_names_no_standard_never_attaches() -> None:
@@ -327,10 +412,12 @@ def test_a_number_that_names_no_standard_never_attaches() -> None:
 
     The loader keys an unrecognised ``number`` by its case-folded text, so
     the bucket a record's key opens can hold one; its own ``number`` must
-    name a standard as well.
+    name the same standard as a whole.
     """
-    assert not _names_standard("4", "RFC 4", "RFC 4")
-    assert _names_standard("rfc 4", "RFC 4", "RFC 4")
+    assert not _names_standard("4", "RFC 4")
+    assert not _names_standard("RFC 4 errata", "RFC 4")
+    assert not _names_standard("RFC 5", "RFC 4")
+    assert _names_standard("rfc 4", "RFC 4")
 
 
 def test_a_non_preview_entry_wins_over_an_earlier_preview(
@@ -683,3 +770,15 @@ async def test_a_slow_conversion_of_the_copy_becomes_a_job(
     assert settled["status"] == "completed"
     assert settled["result"]["full_text"] == "# Slow"
     assert settled["result"]["library"]["citekey"] == "widgetFull"
+
+
+async def test_the_description_tells_the_caller_a_held_copy_makes_text_available(
+    service: Service, slow_jobs: Jobs
+) -> None:
+    """The ``full_text_available`` rule reaches the model, not only ``Returns:``."""
+    async with Client(_app(service, slow_jobs)) as client:
+        tools = {t.name: t for t in await client.list_tools()}
+    description = tools["get_standard"].description or ""
+    assert "``full_text_available`` is true even if ``full_text_url`` is null" in (
+        " ".join(description.split())
+    )

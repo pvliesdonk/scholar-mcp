@@ -255,11 +255,57 @@ def resolve_identifier_local(raw: str) -> tuple[str, str] | None:
     Returns:
         Tuple of (canonical_identifier, body) or None.
     """
+    found = _first_local_match(raw.strip())
+    if found is None:
+        return None
+    m, identifier, body = found
+    return identifier(m), body
+
+
+def resolve_whole_identifier(raw: str) -> tuple[str, str] | None:
+    """Resolve *raw* as :func:`resolve_identifier_local` does, if it is all identifier.
+
+    :func:`resolve_identifier_local` finds an identifier anywhere in the
+    text and keeps nothing around it, so ``IEC 62304:2006/AMD1:2015`` (an
+    amendment) and ``see RFC 9000`` resolve too. Here the match must span
+    the whole text: only whitespace and punctuation may lie before or after
+    it. Spellings the match itself rewrites (``rfc9000``, ``IEEE Std``)
+    still resolve.
+
+    Args:
+        raw: Text that should name exactly one standard.
+
+    Returns:
+        Tuple of (canonical_identifier, body), or None when no pattern
+        matches or the match leaves letters or digits outside it.
+    """
     s = raw.strip()
+    found = _first_local_match(s)
+    if found is None:
+        return None
+    m, identifier, body = found
+    outside = s[: m.start()] + s[m.end() :]
+    if any(char.isalnum() for char in outside):
+        return None
+    return identifier(m), body
+
+
+def _first_local_match(
+    s: str,
+) -> tuple[re.Match[str], Callable[[re.Match[str]], str], str] | None:
+    """Return the first :data:`_LOCAL_RULES` match in *s*, with its rule.
+
+    Args:
+        s: The stripped text.
+
+    Returns:
+        The match, the rule's identifier builder and its body; None when no
+        rule matches.
+    """
     for pattern, identifier, body in _LOCAL_RULES:
         m = pattern.search(s)
         if m:
-            return identifier(m), body
+            return m, identifier, body
     return None
 
 
