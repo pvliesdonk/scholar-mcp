@@ -96,6 +96,21 @@ class LibraryCopies:
             return cls(None)
         return cls(await asyncio.to_thread(library.index))
 
+    def entry_at(self, path: Path) -> LibraryEntry | None:
+        """Return the entry whose document is *path*.
+
+        Args:
+            path: A resolved, absolute path, compared with each entry's
+                resolved ``file_path``.
+
+        Returns:
+            The first entry in file order naming that document; ``None``
+            when no entry does or there is no library.
+        """
+        if self._index is None:
+            return None
+        return next((e for e in self._index if e.file_path == path), None)
+
     async def find(self, identifiers: Iterable[str]) -> LibraryCopy | None:
         """Return the first entry matching *identifiers* whose PDF is usable now.
 

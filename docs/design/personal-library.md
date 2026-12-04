@@ -390,3 +390,19 @@ it, so only the operator can act, and the message tells the model to tell
 the user rather than change strategy. The loader's own `library_unreadable`
 line stays at WARNING, once per change of the file; the tool's ERROR is the
 call that found the library unusable.
+
+### `convert_pdf_to_markdown` keys library documents by citekey (#789)
+
+`convert_pdf_to_markdown` cached Markdown under the PDF's file stem and
+served an existing `md/<stem>.md` without checking which file produced it,
+so two library documents with one file name, or a library file named like a
+cached paper id, shared a conversion: the path `search_library` hands out
+led straight to it. `_local_markdown_stem` now looks the given path up in
+the library (`LibraryCopies.entry_at`, resolved paths compared, one
+snapshot) and, for a library document, uses `markdown_stem(citekey)`, the
+key `fetch_and_convert` uses, so the two tools share one conversion. Any
+other path keeps its file stem, so existing cache files stay valid. A path
+that cannot be resolved is compared made absolute, as the loader keeps it.
+When two entries name one document, the first in file order gives the key,
+while `fetch_and_convert` uses the entry its identifier matched; the cost is
+at most one extra conversion of that document.
