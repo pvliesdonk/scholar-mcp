@@ -578,7 +578,7 @@ make one.
 | Case | Outcome |
 |---|---|
 | A PDF inside a root | `{url, expires_in_s, filename}` |
-| Outside both roots, by `..`, a symlink or an unusable path | `ToolError` at INFO naming the path, pointing at `pdf_path` / `file_path` |
+| Outside both roots, by `..`, a symlink or an unusable path | `ToolError` at INFO naming the path, pointing at `path` / `pdf_path` / `file_path` |
 | No file there (or a folder) | `ToolError` at INFO: call the returning tool again |
 | Not a PDF | `ToolError` at INFO: tell the user |
 | `ttl_s` not above 0 | `ToolError` at INFO naming `ttl_s` |

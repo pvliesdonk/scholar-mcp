@@ -319,7 +319,7 @@ personal library.
 
 | Name | Type | Default | Description |
 |---|---|---|---|
-| `path` | `string` | required | Path of the PDF on this server, exactly as a tool of this server returned it as `pdf_path` or `file_path`. |
+| `path` | `string` | required | Path of the PDF on this server, exactly as a tool of this server returned it under path, `pdf_path` or `file_path`. |
 | `ttl_s` | `number \| null` | `null` | Link lifetime in seconds. Omit it for the server default. Values above the server's maximum are capped. |
 
 **Returns**
@@ -328,7 +328,7 @@ personal library.
 served under.
 
 <!-- DOMAIN-EXAMPLE-create_download_link-START -->
-The tool exists only on an HTTP deployment with `SCHOLAR_MCP_BASE_URL` set. Given the `pdf_path` that `fetch_paper_pdf` returned, a response looks like:
+The tool exists only on an HTTP deployment with `SCHOLAR_MCP_BASE_URL` set. Given the `path` that `fetch_paper_pdf` returned, a response looks like:
 
 ```json
 {

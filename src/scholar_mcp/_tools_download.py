@@ -113,8 +113,9 @@ def _servable(path: str, roots: tuple[Path, ...]) -> Path:
     if target is None:
         raise ToolError(
             f"'{path}' is not in this server's PDF cache or personal library, "
-            f"and {DOWNLOAD_TOOL} serves only those. Pass a pdf_path or "
-            "file_path exactly as a tool of this server returned it.",
+            f"and {DOWNLOAD_TOOL} serves only those. Pass a PDF path exactly "
+            "as a tool of this server returned it under path, pdf_path or "
+            "file_path.",
             log_level=logging.INFO,
         )
     problem = document_problem(target)
@@ -134,7 +135,7 @@ def _servable(path: str, roots: tuple[Path, ...]) -> Path:
         logger.warning("pdf_download_refused reason=unreadable path=%s", target)
         raise ToolError(
             "This server cannot read that PDF. The request was fine; tell the "
-            "user the server's operator needs to fix the file's permissions."
+            "user, since only the server's operator can fix this."
         )
     return target
 
@@ -277,7 +278,7 @@ def register_download_tool(
 
         Args:
             path: Path of the PDF on this server, exactly as a tool of this
-                server returned it as pdf_path or file_path.
+                server returned it under path, pdf_path or file_path.
             ttl_s: Link lifetime in seconds. Omit it for the server default.
                 Values above the server's maximum are capped.
 
