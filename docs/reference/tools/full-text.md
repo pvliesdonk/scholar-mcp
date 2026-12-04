@@ -18,15 +18,21 @@ These tools write to the local cache, so they're hidden when `SCHOLAR_MCP_READ_O
 
 Download the PDF of a paper.
 
-Tries the Semantic Scholar open-access URL first. When that is
+Looks first in this server's cache and in the operator's personal
+library, then tries the Semantic Scholar open-access URL. When that is
 missing, fails or serves something other than a PDF, it tries
 alternative sources, one after another: ArXiv (from ``externalIds``), PubMed
 Central, and Unpaywall (by DOI, requires ``SCHOLAR_MCP_CONTACT_EMAIL``).
 A failure lists every source tried under ``attempts``.
 
-Skips download if the file already exists locally, which answers
-immediately; a fresh download usually takes 10-30 seconds and may
-be returned as a background job handle instead.
+A library copy is the operator's own file, returned in place with
+source ``library`` and the entry's ``citekey``; when Semantic Scholar
+has no record of the paper, ``library_entry`` carries the entry's own
+title, authors and identifiers.
+
+A PDF already in the cache or the library answers immediately; a
+fresh download usually takes 10-30 seconds and may be returned as a
+background job handle instead.
 
 **Parameters**
 
@@ -38,7 +44,11 @@ be returned as a background job handle instead.
 
 ``{"path": "...", "source": "..."}`` on success, or a
 structured error dict. The ``source`` field indicates where the
-PDF was obtained (``s2_oa``, ``arxiv``, ``pmc``, ``unpaywall``).
+PDF was obtained (``cache``, ``library``, ``s2_oa``, ``arxiv``,
+``pmc``, ``unpaywall``). A library copy adds ``citekey``, and
+``library_entry`` (the entry's citation key, entry type, title, authors,
+year and identifiers) when Semantic Scholar did not resolve the
+identifier or could not be reached.
 
 <!-- DOMAIN-EXAMPLE-fetch_paper_pdf-START -->
 A response looks like `{"path": "/data/scholar-mcp/pdfs/<id>.pdf", "source": "s2_oa"}`. The error forms are:
@@ -49,7 +59,18 @@ A response looks like `{"path": "/data/scholar-mcp/pdfs/<id>.pdf", "source": "s2
 
 Unless the operator turned [access links](../../use/pdf-conversion.md#access-links-for-licensed-papers) off, each of these three also carries `access_links`, a list of `{"label", "url"}` routes to the paper (by default its doi.org link), and a `note` for the model. A paper with nothing to fill a route, such as one without a DOI under the default, gets neither.
 
-Paper metadata is read from the same 30-day cache `get_paper` uses, and a freshly resolved record is written back to it. A repeat call for the same paper needs no Semantic Scholar request.
+Paper metadata is read from the same 30-day cache `get_paper` uses, and a freshly resolved record is written back to it. A repeat call for the same paper needs no Semantic Scholar request, except for a library copy of a paper Semantic Scholar has no record of: each call for it asks once.
+
+A paper from the operator's [personal library](../../use/personal-library.md) comes back as the library file itself. When Semantic Scholar did not resolve the identifier, the entry describes the paper:
+
+```json
+{
+  "path": "/data/library/docs/smith2020.pdf",
+  "source": "library",
+  "citekey": "Smith2020",
+  "library_entry": {"citekey": "Smith2020", "entry_type": "article", "title": "...", "authors": ["Smith, Jane"], "year": "2020", "doi": "10.1234/..."}
+}
+```
 <!-- DOMAIN-EXAMPLE-fetch_paper_pdf-END -->
 
 ## `convert_pdf_to_markdown`
@@ -107,11 +128,17 @@ Requires `SCHOLAR_MCP_DOCLING_URL` to be set. VLM enrichment also requires `SCHO
 
 Resolve a paper, download its PDF, and convert to Markdown.
 
-Tries the Semantic Scholar open-access URL first, then alternative
-sources (ArXiv, PubMed Central, Unpaywall) until one serves a PDF;
-a failure lists every source tried under ``attempts``. Each stage fails
-gracefully: metadata is always returned if the paper resolves,
+Looks first in this server's cache and in the operator's personal
+library, then tries the Semantic Scholar open-access URL, then
+alternative sources (ArXiv, PubMed Central, Unpaywall) until one serves
+a PDF; a failure lists every source tried under ``attempts``. Each stage
+fails gracefully: metadata is always returned if the paper resolves,
 even if PDF download or conversion fails.
+
+A library copy is reported as ``pdf_source`` ``library`` with the
+entry's ``citekey``; when Semantic Scholar has no record of the paper,
+``library_entry`` carries the entry's own title, authors and
+identifiers in place of ``metadata``.
 
 The full pipeline typically takes 1-5 minutes, so expect a
 background job handle rather than an inline result.
@@ -120,8 +147,8 @@ Tip: start with ``use_vlm=false`` (the default). Standard conversion
 handles most papers well. Only retry with ``use_vlm=true`` when the
 result has garbled formulas or missing figure descriptions.
 
-VLM and standard results are cached separately (``<id>.md`` vs
-``<id>_vlm.md``), so switching modes never overwrites a previous
+VLM and standard results are cached separately (``<name>.md`` vs
+``<name>_vlm.md``), so switching modes never overwrites a previous
 conversion. When VLM is requested but not configured, the response
 includes a ``vlm_skip_reason`` field explaining why.
 
@@ -143,7 +170,12 @@ document in one response.
 **Returns**
 
 ``metadata`` and ``markdown`` on full success, or ``metadata``
-plus an ``error`` key if a stage fails.
+plus an ``error`` key if a stage fails. ``pdf_source`` names where
+the PDF came from (``cache``, ``library``, ``s2_oa``, ``arxiv``,
+``pmc``, ``unpaywall``). A library copy adds ``citekey``; when
+Semantic Scholar did not resolve the identifier or could not be
+reached, ``library_entry`` (the entry's citation key, entry type, title,
+authors, year and identifiers) takes the place of ``metadata``.
 
 <!-- DOMAIN-EXAMPLE-fetch_and_convert-START -->
 On full success, a response looks like:
@@ -161,7 +193,9 @@ On full success, a response looks like:
 
 A successful HTTP response whose body does not begin with `%PDF-` returns `{"error": "not_pdf"}` before conversion. The `pdf_source` field indicates the download source.
 
-The `metadata` block is read from the same 30-day cache `get_paper` uses, and a freshly resolved record is written back to it. A call whose PDF and Markdown are both already on disk makes no Semantic Scholar request at all.
+A paper from the operator's [personal library](../../use/personal-library.md) is converted from the library file itself, and its Markdown is cached under that file's name (`md/smith2020.md` for `smith2020.pdf`). The response adds `citekey`; when Semantic Scholar did not resolve the identifier, `library_entry` takes the place of `metadata`.
+
+The `metadata` block is read from the same 30-day cache `get_paper` uses, and a freshly resolved record is written back to it. A call whose PDF and Markdown are both already on disk makes no Semantic Scholar request at all, except for a library copy of a paper Semantic Scholar has no record of: each call for it asks once.
 
 See [PDF Conversion guide](../../use/pdf-conversion.md) for setup instructions.
 <!-- DOMAIN-EXAMPLE-fetch_and_convert-END -->

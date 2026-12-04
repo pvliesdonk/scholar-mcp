@@ -653,6 +653,25 @@ def _read_head(citekey: str, path: Path) -> bytes | None:
         return None
 
 
+def has_pdf_marker(path: Path) -> bool:
+    """Return whether a document has the PDF marker ``%PDF-`` in its first KiB.
+
+    The one test of "is a PDF" the library applies, at load and again when a
+    tool serves the document.
+
+    Args:
+        path: The document.
+
+    Returns:
+        True when the marker is present.
+
+    Raises:
+        OSError: The document cannot be opened or read.
+    """
+    with path.open("rb") as fh:
+        return _PDF_MARKER in fh.read(_PDF_HEADER_WINDOW)
+
+
 def _log_unreadable(citekey: str, path: Path, exc: OSError | ValueError) -> None:
     """Log a document the server can name but not reach.
 

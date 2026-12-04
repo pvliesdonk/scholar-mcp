@@ -10,6 +10,8 @@ import re
 import socket
 import uuid
 from contextlib import aclosing
+from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
@@ -22,8 +24,10 @@ from fastmcp_pvl_core import register_long_running_tool
 
 from ._access_links import build_access_links, parse_access_link_templates
 from ._docling_client import DoclingClient
+from ._library_copies import LibraryCopies, LibraryCopy, entry_fields
 from ._paper_cache import resolve_paper
 from ._pdf_url_resolver import ResolvedPdf, iter_alternative_pdfs
+from ._rate_limiter import RateLimitedError
 from ._s2_client import s2_error_payload
 from ._s2_jobs import register_s2_tool
 from ._server_deps import get_service
@@ -36,6 +40,7 @@ if TYPE_CHECKING:
 
     from fastmcp_pvl_core import Jobs, JobsConfig
 
+    from ._library import LibraryEntry
     from ._record_types import PaperRecord
 
 logger = logging.getLogger(__name__)
@@ -271,36 +276,118 @@ def _paper_pdf_stem(paper: PaperRecord, identifier: str) -> str:
     return paper.get("paperId") or identifier.replace("/", "_")
 
 
-async def _ensure_paper_pdf(
-    service: Service, paper: PaperRecord, identifier: str
-) -> tuple[Path, str] | dict[str, Any]:
-    """Resolve a paper's PDF URL and make sure the file is on disk.
+@dataclass(frozen=True)
+class _PaperPdf:
+    """A paper's PDF on disk, where it came from and what describes it.
 
-    Shared by ``fetch_paper_pdf`` and ``fetch_and_convert``, which resolve and
-    download identically and differ only in what they do afterwards. Tries
-    the Semantic Scholar open-access URL, then each alternative source, and
-    stops at the first response that is a PDF.
+    Attributes:
+        path: The PDF: a cache file, or the library document itself.
+        source: ``cache``, ``library`` or the download source.
+        paper: The Semantic Scholar record, or ``None`` when the library
+            answered without one.
+        entry: The library entry when ``source`` is ``library``.
+    """
+
+    path: Path
+    source: str
+    paper: PaperRecord | None = None
+    entry: LibraryEntry | None = None
+
+    def library_fields(self) -> dict[str, Any]:
+        """Return the result keys that identify a library copy.
+
+        Returns:
+            Empty unless the PDF is a library copy; then its ``citekey``,
+            and the entry's own fields under ``library_entry`` when there is
+            no Semantic Scholar record to describe the paper.
+        """
+        if self.entry is None:
+            return {}
+        if self.paper is not None:
+            return {"citekey": self.entry.citekey}
+        return {
+            "citekey": self.entry.citekey,
+            "library_entry": entry_fields(self.entry),
+        }
+
+    def description(self) -> dict[str, Any]:
+        """Return the result keys that say which paper this is.
+
+        Returns:
+            ``metadata`` (the Semantic Scholar record) when there is one,
+            plus :meth:`library_fields`.
+        """
+        metadata = {} if self.paper is None else {"metadata": self.paper}
+        return {**metadata, **self.library_fields()}
+
+
+@dataclass(frozen=True)
+class _NoPdf:
+    """Why a paper's PDF could not be had.
+
+    Attributes:
+        paper: The Semantic Scholar record, or ``None`` when the paper did
+            not resolve.
+        payload: The error mapping for the caller.
+    """
+
+    paper: PaperRecord | None
+    payload: dict[str, Any]
+
+
+def _library_keys(paper: PaperRecord, identifier: str) -> list[str]:
+    """Return the identifiers a resolved paper is looked up by in the library.
+
+    Args:
+        paper: The resolved Semantic Scholar record.
+        identifier: The caller's identifier.
+
+    Returns:
+        The caller's identifier, then the record's DOI and arXiv identifier
+        where it has them.
+    """
+    external = paper.get("externalIds") or {}
+    keys = [identifier, external.get("DOI"), external.get("ArXiv")]
+    return [key for key in keys if key]
+
+
+async def _ensure_paper_pdf(
+    service: Service, paper: PaperRecord, identifier: str, library: LibraryCopies
+) -> _PaperPdf | dict[str, Any]:
+    """Find a resolved paper's PDF and make sure the file is on disk.
+
+    Looks in the cache, then the personal library, then downloads: the
+    Semantic Scholar open-access URL, then each alternative source, stopping
+    at the first response that is a PDF.
 
     Args:
         service: Domain service, for the cache directory and contact email.
         paper: The resolved Semantic Scholar paper record.
         identifier: The caller's identifier, used to name the file when the
-            record carries no ``paperId``.
+            record carries no ``paperId`` and to look the paper up in the
+            library.
+        library: This call's view of the personal library.
 
     Returns:
-        ``(path, source)`` once the PDF is on disk, or an error mapping when
-        no URL resolved or no candidate yielded a PDF. A PDF already in the
-        cache reports source ``"cache"``; it is checked before any source is
-        resolved, so a closed-access paper whose PDF was uploaded (#546) is
-        found too. A failure after one or more downloads reports the last
-        source tried in ``error`` and ``pdf_source``, and every source in
-        ``attempts``.
+        The PDF, or an error mapping when no URL resolved or no candidate
+        yielded a PDF. A PDF already in the cache reports source ``"cache"``;
+        it is checked before any source is resolved, so a closed-access paper
+        whose PDF was uploaded (#546) is found too. A library copy reports
+        source ``"library"`` and is the operator's file, read in place. A
+        failure after one or more downloads reports the last source tried in
+        ``error`` and ``pdf_source``, and every source in ``attempts``.
     """
     pdf_dir = service.config.cache_dir / "pdfs"
     path = pdf_dir / f"{_paper_pdf_stem(paper, identifier)}.pdf"
     if await asyncio.to_thread(_cached_pdf_is_valid, path):
         logger.info("pdf_already_exists path=%s", path)
-        return path, "cache"
+        return _PaperPdf(path, "cache", paper)
+    copy = await library.find(_library_keys(paper, identifier))
+    if copy is not None:
+        logger.info(
+            "pdf_from_library citekey=%s path=%s", copy.entry.citekey, copy.path
+        )
+        return _PaperPdf(copy.path, "library", paper, copy.entry)
     attempts: list[dict[str, Any]] = []
     async with (
         httpx.AsyncClient(timeout=120.0) as client,
@@ -322,9 +409,117 @@ async def _ensure_paper_pdf(
                     candidate.source,
                     len(attempts) + 1,
                 )
-                return path, candidate.source
+                return _PaperPdf(path, candidate.source, paper)
             attempts.append(outcome)
     return _with_access_links(service, paper, _no_pdf_payload(paper, attempts))
+
+
+def _s2_failure_payload(exc: httpx.HTTPStatusError, identifier: str) -> dict[str, Any]:
+    """Build the error mapping for a paper Semantic Scholar did not resolve.
+
+    Args:
+        exc: The error the Semantic Scholar client raised.
+        identifier: The caller's identifier.
+
+    Returns:
+        ``not_found`` for a 404, else the generic upstream error.
+    """
+    if exc.response.status_code == 404:
+        return {"error": "not_found", "identifier": identifier}
+    return s2_error_payload(exc)
+
+
+async def _library_answer(
+    service: Service, identifier: str, copy: LibraryCopy
+) -> PaperRecord | _PaperPdf:
+    """Resolve a paper the library holds, answering from the library on failure.
+
+    Semantic Scholar is asked once and a 429 is not retried, so the library
+    copy answers even when Semantic Scholar does not know the identifier,
+    throttles this request or cannot be reached. A cooldown already running
+    on the shared limiter is still waited out.
+
+    Args:
+        service: Domain service, for the paper cache and S2 client.
+        identifier: The caller's identifier.
+        copy: The library copy the identifier matched.
+
+    Returns:
+        The Semantic Scholar record, or the library copy without one.
+    """
+    fetch = partial(service.s2.get_paper, retry=False)
+    try:
+        return await resolve_paper(service.cache, fetch, identifier)
+    except (RateLimitedError, httpx.HTTPError) as exc:
+        reason = _unresolved_reason(exc)
+        if reason == "not_found":
+            logger.info(
+                "pdf_from_library_without_record citekey=%s path=%s reason=%s",
+                copy.entry.citekey,
+                copy.path,
+                reason,
+            )
+        else:
+            logger.warning(
+                "pdf_from_library_without_record citekey=%s path=%s reason=%s",
+                copy.entry.citekey,
+                copy.path,
+                reason,
+            )
+        return _PaperPdf(copy.path, "library", None, copy.entry)
+
+
+def _unresolved_reason(exc: Exception) -> str:
+    """Name why Semantic Scholar gave no record, for the log.
+
+    Args:
+        exc: What the one-shot lookup raised.
+
+    Returns:
+        ``not_found`` for a 404, ``throttled`` for a 429, ``http_<status>``
+        for another error status, else the exception's class name.
+    """
+    if isinstance(exc, RateLimitedError):
+        return "throttled"
+    if isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code
+        return "not_found" if status == 404 else f"http_{status}"
+    return type(exc).__name__
+
+
+async def _locate_paper_pdf(service: Service, identifier: str) -> _PaperPdf | _NoPdf:
+    """Resolve a paper and find its PDF; shared by both paper fetch tools.
+
+    The personal library is looked up by the caller's identifier before
+    Semantic Scholar is asked. A match is served from the library unless the
+    paper's PDF is already in the cache, and serves even when Semantic
+    Scholar cannot resolve the identifier. Without a match, the paper is
+    resolved as before and the library is looked up again by the record's
+    DOI and arXiv identifier.
+
+    Args:
+        service: Domain service.
+        identifier: The caller's identifier.
+
+    Returns:
+        The PDF, or why there is none.
+    """
+    library = await LibraryCopies.open(service.library)
+    held = await library.find([identifier])
+    if held is not None:
+        resolved = await _library_answer(service, identifier, held)
+        if isinstance(resolved, _PaperPdf):
+            return resolved
+        paper = resolved
+    else:
+        try:
+            paper = await resolve_paper(service.cache, service.s2.get_paper, identifier)
+        except httpx.HTTPStatusError as exc:
+            return _NoPdf(None, _s2_failure_payload(exc, identifier))
+    fetched = await _ensure_paper_pdf(service, paper, identifier, library)
+    if isinstance(fetched, _PaperPdf):
+        return fetched
+    return _NoPdf(paper, fetched)
 
 
 def _no_pdf_payload(
@@ -362,15 +557,21 @@ async def fetch_paper_pdf(
 ) -> dict[str, Any]:
     """Download the PDF of a paper.
 
-    Tries the Semantic Scholar open-access URL first. When that is
+    Looks first in this server's cache and in the operator's personal
+    library, then tries the Semantic Scholar open-access URL. When that is
     missing, fails or serves something other than a PDF, it tries
     alternative sources, one after another: ArXiv (from ``externalIds``), PubMed
     Central, and Unpaywall (by DOI, requires ``SCHOLAR_MCP_CONTACT_EMAIL``).
     A failure lists every source tried under ``attempts``.
 
-    Skips download if the file already exists locally, which answers
-    immediately; a fresh download usually takes 10-30 seconds and may
-    be returned as a background job handle instead.
+    A library copy is the operator's own file, returned in place with
+    source ``library`` and the entry's ``citekey``; when Semantic Scholar
+    has no record of the paper, ``library_entry`` carries the entry's own
+    title, authors and identifiers.
+
+    A PDF already in the cache or the library answers immediately; a
+    fresh download usually takes 10-30 seconds and may be returned as a
+    background job handle instead.
 
     Args:
         identifier: Paper identifier (DOI, S2 ID, ARXIV:, etc.).
@@ -378,20 +579,20 @@ async def fetch_paper_pdf(
     Returns:
         ``{"path": "...", "source": "..."}`` on success, or a
         structured error dict. The ``source`` field indicates where the
-        PDF was obtained (``s2_oa``, ``arxiv``, ``pmc``, ``unpaywall``).
+        PDF was obtained (``cache``, ``library``, ``s2_oa``, ``arxiv``,
+        ``pmc``, ``unpaywall``). A library copy adds ``citekey``, and
+        ``library_entry`` (the entry's citation key, entry type, title, authors,
+        year and identifiers) when Semantic Scholar did not resolve the
+        identifier or could not be reached.
     """
-    try:
-        paper = await resolve_paper(service.cache, service.s2.get_paper, identifier)
-    except httpx.HTTPStatusError as exc:
-        if exc.response.status_code == 404:
-            return {"error": "not_found", "identifier": identifier}
-        return s2_error_payload(exc)
-
-    fetched = await _ensure_paper_pdf(service, paper, identifier)
-    if isinstance(fetched, dict):
-        return fetched
-    path, source = fetched
-    return {"path": str(path), "source": source}
+    located = await _locate_paper_pdf(service, identifier)
+    if isinstance(located, _NoPdf):
+        return located.payload
+    return {
+        "path": str(located.path),
+        "source": located.source,
+        **located.library_fields(),
+    }
 
 
 async def convert_pdf_to_markdown(
@@ -509,6 +710,34 @@ async def _upload_hint(
     }
 
 
+async def _paper_markdown(
+    docling: DoclingClient, pdf_path: Path, md_path: Path, use_vlm: bool
+) -> str | dict[str, Any]:
+    """Return a paper PDF's Markdown, from the Markdown cache or by converting.
+
+    Args:
+        docling: The configured docling client.
+        pdf_path: The PDF to convert.
+        md_path: Where its Markdown is cached.
+        use_vlm: Whether the caller asked for VLM enrichment.
+
+    Returns:
+        The Markdown, or a ``conversion_failed`` error mapping.
+    """
+    if md_path.exists():
+        logger.debug("md_cache_hit path=%s", md_path)
+        return await asyncio.to_thread(md_path.read_text, encoding="utf-8")
+    try:
+        identity = await asyncio.to_thread(_pdf_identity, pdf_path)
+        pdf_bytes = await asyncio.to_thread(pdf_path.read_bytes)
+        markdown = await docling.convert(pdf_bytes, pdf_path.name, use_vlm=use_vlm)
+    except Exception as exc:
+        logger.exception("docling_convert_failed path=%s", pdf_path)
+        return {"error": "conversion_failed", "detail": str(exc)}
+    await _cache_markdown(md_path, markdown, pdf_path, identity)
+    return markdown
+
+
 async def fetch_and_convert(
     identifier: str,
     use_vlm: bool = False,
@@ -519,11 +748,17 @@ async def fetch_and_convert(
 ) -> dict[str, Any]:
     """Resolve a paper, download its PDF, and convert to Markdown.
 
-    Tries the Semantic Scholar open-access URL first, then alternative
-    sources (ArXiv, PubMed Central, Unpaywall) until one serves a PDF;
-    a failure lists every source tried under ``attempts``. Each stage fails
-    gracefully: metadata is always returned if the paper resolves,
+    Looks first in this server's cache and in the operator's personal
+    library, then tries the Semantic Scholar open-access URL, then
+    alternative sources (ArXiv, PubMed Central, Unpaywall) until one serves
+    a PDF; a failure lists every source tried under ``attempts``. Each stage
+    fails gracefully: metadata is always returned if the paper resolves,
     even if PDF download or conversion fails.
+
+    A library copy is reported as ``pdf_source`` ``library`` with the
+    entry's ``citekey``; when Semantic Scholar has no record of the paper,
+    ``library_entry`` carries the entry's own title, authors and
+    identifiers in place of ``metadata``.
 
     The full pipeline typically takes 1-5 minutes, so expect a
     background job handle rather than an inline result.
@@ -532,8 +767,8 @@ async def fetch_and_convert(
     handles most papers well. Only retry with ``use_vlm=true`` when the
     result has garbled formulas or missing figure descriptions.
 
-    VLM and standard results are cached separately (``<id>.md`` vs
-    ``<id>_vlm.md``), so switching modes never overwrites a previous
+    VLM and standard results are cached separately (``<name>.md`` vs
+    ``<name>_vlm.md``), so switching modes never overwrites a previous
     conversion. When VLM is requested but not configured, the response
     includes a ``vlm_skip_reason`` field explaining why.
 
@@ -554,65 +789,44 @@ async def fetch_and_convert(
 
     Returns:
         ``metadata`` and ``markdown`` on full success, or ``metadata``
-        plus an ``error`` key if a stage fails.
+        plus an ``error`` key if a stage fails. ``pdf_source`` names where
+        the PDF came from (``cache``, ``library``, ``s2_oa``, ``arxiv``,
+        ``pmc``, ``unpaywall``). A library copy adds ``citekey``; when
+        Semantic Scholar did not resolve the identifier or could not be
+        reached, ``library_entry`` (the entry's citation key, entry type, title,
+        authors, year and identifiers) takes the place of ``metadata``.
     """
-    try:
-        paper = await resolve_paper(service.cache, service.s2.get_paper, identifier)
-    except httpx.HTTPStatusError as exc:
-        if exc.response.status_code == 404:
-            return {"error": "not_found", "identifier": identifier}
-        return s2_error_payload(exc)
-
-    fetched = await _ensure_paper_pdf(service, paper, identifier)
-    if isinstance(fetched, dict):
+    located = await _locate_paper_pdf(service, identifier)
+    if isinstance(located, _NoPdf):
+        if located.paper is None:
+            return located.payload
         return {
-            "metadata": paper,
-            **fetched,
+            "metadata": located.paper,
+            **located.payload,
             **await _upload_hint(ctx, service, identifier),
         }
-    pdf_path, pdf_source = fetched
+    described = {**located.description(), "pdf_path": str(located.path)}
 
     docling = service.docling
     if docling is None:
-        return {
-            "metadata": paper,
-            "pdf_path": str(pdf_path),
-            "error": "docling_not_configured",
-        }
+        return {**described, "error": "docling_not_configured"}
 
     vlm_used = use_vlm and docling.vlm_available
     md_dir = service.config.cache_dir / "md"
     md_dir.mkdir(parents=True, exist_ok=True)
-    # The PDF is named for the paper id, so its stem is that id.
-    md_path = md_dir / f"{pdf_path.stem}{'_vlm' if vlm_used else ''}.md"
-
-    if md_path.exists():
-        markdown = await asyncio.to_thread(md_path.read_text, encoding="utf-8")
-        logger.debug("md_cache_hit path=%s", md_path)
-    else:
-        try:
-            identity = await asyncio.to_thread(_pdf_identity, pdf_path)
-            pdf_bytes_for_convert = await asyncio.to_thread(pdf_path.read_bytes)
-            markdown = await docling.convert(
-                pdf_bytes_for_convert, pdf_path.name, use_vlm=use_vlm
-            )
-        except Exception as exc:
-            logger.exception("docling_convert_failed path=%s", pdf_path)
-            return {
-                "metadata": paper,
-                "pdf_path": str(pdf_path),
-                "error": "conversion_failed",
-                "detail": str(exc),
-            }
-        await _cache_markdown(md_path, markdown, pdf_path, identity)
+    # A downloaded PDF is named for the paper id; a library copy keeps the
+    # operator's file name, and the Markdown takes the same stem.
+    md_path = md_dir / f"{located.path.stem}{'_vlm' if vlm_used else ''}.md"
+    markdown = await _paper_markdown(docling, located.path, md_path, use_vlm)
+    if isinstance(markdown, dict):
+        return {**described, **markdown}
 
     return page_text(
         {
-            "metadata": paper,
+            **described,
             "markdown": markdown,
-            "pdf_path": str(pdf_path),
             "md_path": str(md_path),
-            "pdf_source": pdf_source,
+            "pdf_source": located.source,
             "vlm_used": vlm_used,
             **_vlm_extras(docling, use_vlm),
         },

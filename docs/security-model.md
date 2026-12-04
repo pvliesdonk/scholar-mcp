@@ -77,6 +77,11 @@ keep what they fetch in a local cache.
   nothing outside it. When `SCHOLAR_MCP_LIBRARY_BIB` is set, the server also
   reads that BibTeX file and the first KiB of each document it names, to
   check the document exists and is a PDF; it writes nothing there.
+  `fetch_paper_pdf` and `fetch_and_convert` return a matching document's
+  path and entry to any caller, and `fetch_and_convert` sends the document
+  to docling-serve and caches its Markdown with the rest of the cache. An
+  entry's `file` may name a path outside `SCHOLAR_MCP_LIBRARY_ROOT`, so the
+  `.bib` decides which PDFs on the server these tools can return.
 - **Credentials.** Upstream calls use the server's own keys, never the
   caller's: `SCHOLAR_MCP_S2_API_KEY`, `SCHOLAR_MCP_EPO_CONSUMER_KEY` and
   `SCHOLAR_MCP_EPO_CONSUMER_SECRET`, `SCHOLAR_MCP_GOOGLE_BOOKS_API_KEY`,
