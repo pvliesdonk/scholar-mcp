@@ -546,7 +546,9 @@ async def test_fetch_and_convert_converts_the_library_copy(
 
     document = (library_base / "docs" / "smith2020.pdf").resolve()
     md_path = (
-        docling_service.config.cache_dir / "md" / f"{markdown_stem('Smith2020')}.md"
+        docling_service.config.cache_dir
+        / "md"
+        / f"{markdown_stem('Smith2020', document)}.md"
     )
     assert data["markdown"] == "# Secure Widgets"
     assert data["pdf_source"] == "library"
@@ -656,18 +658,107 @@ async def test_same_file_name_keeps_separate_markdown(
     assert second["citekey"] == "other2020"
 
 
+async def test_replaced_document_is_converted_again(
+    docling_service: Service, library_base: Path, slow_jobs: Jobs
+) -> None:
+    """A document replaced under the same citekey yields the new document's text.
+
+    An unchanged document is converted once and then served from the
+    Markdown cache; once the file is replaced, without any change to the
+    ``.bib``, the next call converts the new file instead of returning the
+    old conversion.
+    """
+
+    async def convert(pdf_bytes: bytes, name: str, **kwargs: Any) -> str:  # noqa: ARG001
+        return "# replaced" if b"%replaced" in pdf_bytes else "# original"
+
+    mock = AsyncMock(side_effect=convert)
+    docling_service.docling.convert = mock  # type: ignore[union-attr]
+    app = pdf_app(docling_service, slow_jobs)
+    with respx.mock() as router:
+        router.get(**_PAPER_ROUTE).mock(return_value=httpx.Response(404))
+        first = await _call(app, "fetch_and_convert", _SMITH_DOI)
+        again = await _call(app, "fetch_and_convert", _SMITH_DOI)
+        (library_base / "docs" / "smith2020.pdf").write_bytes(
+            PDF_BYTES + b"%replaced\n"
+        )
+        replaced = await _call(app, "fetch_and_convert", _SMITH_DOI)
+
+    assert first["markdown"] == again["markdown"] == "# original"
+    assert again["md_path"] == first["md_path"]
+    assert replaced["markdown"] == "# replaced"
+    assert replaced["md_path"] != first["md_path"]
+    assert mock.await_count == 2
+
+
+async def test_document_made_a_pdf_since_load_is_served(
+    library_service: Service,
+    library_base: Path,
+    slow_jobs: Jobs,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A document that was not a PDF at load and is one now is served.
+
+    The decision is the check made now, not the snapshot's ``is_pdf``, so
+    fixing a document needs no change to the ``.bib``.
+    """
+    assert library_service.library is not None
+    library_service.library.index()
+    (library_base / "docs" / "handbook.pdf").write_bytes(PDF_BYTES)
+    caplog.set_level(logging.INFO, logger="scholar_mcp._library_copies")
+
+    with respx.mock() as router:
+        router.get(**_PAPER_ROUTE).mock(return_value=httpx.Response(404))
+        data = await _call(
+            pdf_app(library_service, slow_jobs),
+            "fetch_paper_pdf",
+            "10.1234/synth.notpdf",
+        )
+
+    assert data["source"] == "library"
+    assert data["citekey"] == "notpdf2024"
+    assert not [r for r in caplog.records if r.name == "scholar_mcp._library_copies"]
+
+
 @pytest.mark.parametrize(
     ("first", "second"),
     [("Smith2020", "smith2020"), ("a:b", "a_b"), ("x/y", "x_y")],
     ids=["case", "colon", "slash"],
 )
-def test_markdown_stem_is_safe_and_distinct(first: str, second: str) -> None:
+def test_markdown_stem_is_safe_and_distinct(
+    first: str, second: str, tmp_path: Path
+) -> None:
     """Citekeys that differ only in case or unsafe characters stay apart."""
-    one, two = markdown_stem(first), markdown_stem(second)
+    document = tmp_path / "doc.pdf"
+    document.write_bytes(PDF_BYTES)
+    one, two = markdown_stem(first, document), markdown_stem(second, document)
     assert one.casefold() != two.casefold()
     for stem in (one, two):
         assert stem.startswith("library_")
         assert "/" not in stem and ":" not in stem
+
+
+def test_markdown_stem_follows_the_document(tmp_path: Path) -> None:
+    """The name holds while the document is unchanged and moves when it changes.
+
+    Replacing or editing the file under the same citekey, or pointing the
+    citekey at another file, gives a new name, so the old conversion is never
+    served for the new document. A document that has gone still gets a name.
+    """
+    document = tmp_path / "doc.pdf"
+    document.write_bytes(PDF_BYTES)
+    first = markdown_stem("key", document)
+    assert markdown_stem("key", document) == first
+
+    document.write_bytes(PDF_BYTES + b"%replaced\n")
+    replaced = markdown_stem("key", document)
+    elsewhere = tmp_path / "other.pdf"
+    elsewhere.write_bytes(PDF_BYTES)
+
+    assert replaced != first
+    assert markdown_stem("key", elsewhere) not in {first, replaced}
+    document.unlink()
+    assert markdown_stem("key", document).startswith("library_key_")
 
 
 async def test_record_lookup_never_reports_throttling(

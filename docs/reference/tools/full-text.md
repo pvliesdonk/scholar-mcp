@@ -193,7 +193,7 @@ On full success, a response looks like:
 
 A successful HTTP response whose body does not begin with `%PDF-` returns `{"error": "not_pdf"}` before conversion. The `pdf_source` field indicates the download source.
 
-A paper from the operator's [personal library](../../use/personal-library.md) is converted from the library file itself, and its Markdown is cached under a name made from the entry's citation key (`md/library_Smith2020_<digest>.md`), so two documents with one file name never share a conversion. The response adds `citekey`; when Semantic Scholar did not resolve the identifier, `library_entry` takes the place of `metadata`.
+A paper from the operator's [personal library](../../use/personal-library.md) is converted from the library file itself, and its Markdown is cached under a name made from the entry's citation key (`md/library_Smith2020_<digest>.md`), so two documents with one file name never share a conversion. The digest also covers the file's path, size and modification time, so a document replaced under the same citation key is converted again. The response adds `citekey`; when Semantic Scholar did not resolve the identifier, `library_entry` takes the place of `metadata`.
 
 The `metadata` block is read from the same 30-day cache `get_paper` uses, and a freshly resolved record is written back to it. A call whose PDF and Markdown are both already on disk makes no Semantic Scholar request at all, except for a library copy of a paper Semantic Scholar has no record of: each call for it asks once.
 

@@ -4,8 +4,8 @@ A tool call that may serve a document from the personal library takes one
 :class:`LibraryCopies`: one snapshot of the library, so every lookup in the
 call agrees, and each matched document checked on disk once. The snapshot
 records whether a document existed and was a PDF when the ``.bib`` was read;
-the document may have gone since, so it is checked again before it is
-served. The design record is ``docs/design/personal-library.md``.
+the document may have changed since, so whether it is served is decided by
+checking it again. The design record is ``docs/design/personal-library.md``.
 """
 
 from __future__ import annotations
@@ -129,8 +129,10 @@ class LibraryCopies:
     async def _is_usable(self, entry: LibraryEntry) -> bool:
         """Check *entry*'s document once per call, logging one that has gone.
 
-        An entry whose document was absent or not a PDF when the ``.bib`` was
-        read was reported then, so it is passed over quietly.
+        The document is judged as it is now, so one added, or replaced with a
+        PDF, since the ``.bib`` was read is served. An entry whose document
+        was absent or not a PDF when the ``.bib`` was read was reported then,
+        so if it is still unusable it is passed over quietly.
         """
         if entry.citekey not in self._usable:
             self._usable[entry.citekey] = await self._check(entry)
@@ -139,11 +141,14 @@ class LibraryCopies:
     @staticmethod
     async def _check(entry: LibraryEntry) -> bool:
         """Check *entry*'s document on disk now."""
-        if entry.file_path is None or not entry.is_pdf:
+        if entry.file_path is None:
             return False
         problem = await asyncio.to_thread(_document_problem, entry.file_path)
         if problem is None:
             return True
+        if not entry.is_pdf:
+            # The load reported this document already; it is still unusable.
+            return False
         logger.warning(
             "library_copy_unusable citekey=%s path=%s reason=%s",
             entry.citekey,
@@ -178,22 +183,38 @@ def entry_fields(entry: LibraryEntry) -> dict[str, Any]:
     return {key: value for key, value in fields.items() if value}
 
 
-def markdown_stem(citekey: str) -> str:
+def markdown_stem(citekey: str, path: Path) -> str:
     """Return the Markdown cache file stem for a library entry's document.
 
-    The cache is keyed by citekey, unique within the library, rather than by
-    the document's file name, which two entries can share for different
-    documents. The citekey is made safe for a file name, and a digest of it
-    as written keeps two citekeys that differ only in unsafe characters or
-    letter case apart, on case-insensitive file systems too. The ``library_``
-    prefix keeps the name apart from the paper ids downloads are named for.
+    The name carries the document's identity: the entry's citekey, unique
+    within the library, and a digest of the citekey as written, the
+    document's path and its size and modification time when the name is
+    made. So two entries that share a file name, or one document listed
+    under two citekeys, never share a conversion, and a document replaced or
+    edited under the same citekey gets a new name and is converted again,
+    while every tool that converts an unchanged document finds the same
+    name. The citekey is made safe for a file name; the digest keeps two
+    citekeys that differ only in unsafe characters or letter case apart, on
+    case-insensitive file systems too. The ``library_`` prefix keeps the
+    name apart from the paper ids downloads are named for.
+
+    The document is statted, so async callers run this through
+    :func:`asyncio.to_thread`. A document that cannot be statted gets a
+    name of its own; converting it then fails as it would have anyway.
 
     Args:
         citekey: The entry's citekey, as written.
+        path: The entry's document, its resolved ``file_path``.
 
     Returns:
         ``library_<safe citekey>_<digest>``.
     """
+    try:
+        stat = path.stat()
+        version = f"{stat.st_size}:{stat.st_mtime_ns}"
+    except OSError:
+        version = "unavailable"
+    identity = "\0".join((citekey, str(path), version))
     safe = _UNSAFE_IN_NAME.sub("_", citekey)[:64]
-    digest = hashlib.sha256(citekey.encode("utf-8")).hexdigest()[:12]
+    digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:12]
     return f"library_{safe}_{digest}"

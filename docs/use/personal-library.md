@@ -25,9 +25,9 @@ SCHOLAR_MCP_LIBRARY_BIB=/srv/papers/bib/library.bib
 SCHOLAR_MCP_LIBRARY_ROOT=/srv/papers
 ```
 
-The server does not read the file when it starts. It reads it when a tool first uses the library: `fetch_paper_pdf` or `fetch_and_convert` (see [Fetch a paper you hold](#fetch-a-paper-you-hold)). After that first read, each use checks the file's modification time and reads the file again when you have changed it, so an edit needs no restart. Whether each document exists is checked at that read too: a document you add or remove later shows up at the next read, after you next change the BibTeX file or restart the server.
+The server does not read the file when it starts. It reads it when a tool first uses the library: `fetch_paper_pdf` or `fetch_and_convert` (see [Fetch a paper you hold](#fetch-a-paper-you-hold)). After that first read, each use checks the file's modification time and reads the file again when you have changed it, so an edit needs no restart. Whether each document exists is checked at that read too, and the log says what was found (see [Check what was read](#check-what-was-read)).
 
-Before a fetch tool serves a document, it looks at the file once more, so a document you removed is never returned.
+Before a fetch tool serves a document, it looks at the file once more, so a document you removed is never returned, and one you added or turned into a PDF since that read is served without a change to the BibTeX file.
 
 ## Describe each document
 
@@ -52,7 +52,7 @@ The order is:
 
 Your copy is served in place. The result's `path` (or `pdf_path`) is the file the entry names; the server keeps no copy of it. The result says `"source": "library"` (`"pdf_source"` for `fetch_and_convert`) and gives the entry's `citekey`.
 
-`fetch_and_convert` caches the Markdown it makes under a name made from the entry's citation key, such as `md/library_smith2020_<digest>.md` in the cache folder. Two documents that share a file name never share a conversion.
+`fetch_and_convert` caches the Markdown it makes under a name made from the entry's citation key, such as `md/library_smith2020_<digest>.md` in the cache folder. Two documents that share a file name never share a conversion. The digest also covers the document's path, size and modification time, so a document you replace or edit under the same citation key is converted again instead of being served the old text. The old conversion stays in `md/` until you delete it.
 
 A match on the identifier the agent passed works even when Semantic Scholar doesn't know the paper, is throttling requests or can't be reached. The server gives Semantic Scholar one request and a few seconds to answer it. While Semantic Scholar has asked the server to slow down, it skips that request. If no record comes back, the result describes the paper with your entry's own fields under `library_entry`: citation key, entry type, title, authors, year and identifiers. Otherwise `fetch_and_convert` returns Semantic Scholar's record under `metadata`, as it does for any paper.
 

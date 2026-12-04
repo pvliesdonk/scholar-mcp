@@ -243,8 +243,8 @@ included. Two events, each logged once, rather than one event at two levels.
 ### Re-checking the document
 
 A snapshot records `file_exists` and `is_pdf` as they were when the `.bib`
-was read. Before a copy is served, `LibraryCopies` checks the document again
-with the loader's own probe: `read_document_head` (an explicit `stat`, so a
+was read. Whether a copy is served is decided by checking the document again,
+not by those flags: `LibraryCopies` checks it with the loader's own probe: `read_document_head` (an explicit `stat`, so a
 permission error is "unreadable" rather than "missing" on Python 3.14 too)
 and `is_pdf_head` (`%PDF-` in the first KiB), both factored out of
 `_read_head` and `_file_state` so the two cannot drift; the PDF cache's
@@ -252,9 +252,13 @@ byte-0 check would refuse PDFs the library accepts. A document that has gone,
 is no longer a PDF or cannot be read is logged once per call as
 `library_copy_unusable` at WARNING (the operator has to fix the library; the
 call carries on) and the lookup moves on to the next match, then to the
-network sources, as if the library had no copy. An entry that had no PDF
-when the `.bib` was read is passed over without a log line: the load
-reported it already. Each entry is checked at most once per call, so a
+network sources, as if the library had no copy. A document added, or
+replaced with a PDF, since the load is served at once, with no change to the
+`.bib`; requiring the snapshot's `is_pdf` as well was dropped in the
+whole-stack review, because it made the fetch tools disagree with the
+call-time probe every other library tool reports. An entry that had no PDF
+when the `.bib` was read and still has none is passed over without a log
+line: the load reported it already. Each entry is checked at most once per call, so a
 caller DOI and a record DOI naming the same entry yield one check and one
 log line.
 
@@ -276,22 +280,34 @@ record: BibTeX authors are strings, S2's are objects, and a caller reading
 result), so nothing about it is a `ToolError`; the `docling_not_configured`
 and `conversion_failed` payloads carry `citekey` and `library_entry` too.
 
-### Read in place, Markdown keyed by citekey
+### Read in place, Markdown keyed by citekey and document
 
 The returned path is the library file itself; nothing is copied into the
 PDF cache. The decisions first accepted the file's stem as the Markdown
 cache key; a ruling of the task review replaced that with the citekey, after
 a real library turned out to hold two different documents under one file
 name, so a stem key would silently serve one paper's Markdown for the other.
-Citekeys are unique within the library. `markdown_stem(citekey)` gives
-`library_<citekey made safe>_<12 hex digits of its SHA-256>`: the safe form
-keeps path separators out of the name, the digest keeps citekeys that
-differ only in unsafe characters or letter case apart (on a case-insensitive
-file system too), and the prefix keeps the name apart from the paper ids
-cache and network PDFs are keyed by, which are unchanged.
+Citekeys are unique within the library. `markdown_stem(citekey, path)` gives
+`library_<citekey made safe>_<12 hex digits of a SHA-256>`: the safe form
+keeps path separators out of the name, and the prefix keeps the name apart
+from the paper ids cache and network PDFs are keyed by, which are unchanged.
 
-A library PDF replaced by another document under the same entry keeps
-serving the old Markdown until that file is deleted, as any cached
-conversion does. The Markdown is written only when the document is
+The digest covers the citekey as written, the document's resolved path, and
+its size and `st_mtime_ns`, taken when the name is made. The citekey keeps
+citekeys that differ only in unsafe characters or letter case apart (on a
+case-insensitive file system too). The rest is the whole-stack review's
+fix: keyed by citekey alone, a cached conversion was served for whatever
+the entry named later, so a document replaced under the same citekey (a
+corrected scan, the full text in place of an excerpt), or a `file` field
+pointed elsewhere, kept returning the old text. Now a changed document gets a new name and is
+converted again, and every tool that converts the same unchanged file
+derives the same name from the entry's `file_path`, so they share one
+conversion. Size and modification time are a cheap stand-in for the bytes;
+hashing the file would read the whole document on every call. A copy that
+keeps both (`cp -p` of an equal-sized file) would be missed, which is
+accepted. The superseded conversion stays in `md/`, unused, until the
+operator deletes it. A document that cannot be statted gets a name of its
+own, and its conversion then fails as it would have anyway, as
+`conversion_failed`. The Markdown is written only when the document is
 unchanged since it was read (`_cache_markdown`'s identity check), as for any
 other PDF.

@@ -314,13 +314,17 @@ class _PaperPdf:
     def markdown_stem(self) -> str:
         """Return the file stem this PDF's Markdown is cached under.
 
+        A library copy is statted (:func:`markdown_stem`), so async callers
+        run this through :func:`asyncio.to_thread`.
+
         Returns:
             The PDF's own stem (the paper id) for a cache or downloaded
-            PDF; for a library copy, a name derived from its citekey.
+            PDF; for a library copy, a name derived from its citekey and
+            the document as it is now.
         """
         if self.entry is None:
             return self.path.stem
-        return markdown_stem(self.entry.citekey)
+        return markdown_stem(self.entry.citekey, self.path)
 
     def description(self) -> dict[str, Any]:
         """Return the result keys that say which paper this is.
@@ -878,7 +882,8 @@ async def fetch_and_convert(
     vlm_used = use_vlm and docling.vlm_available
     md_dir = service.config.cache_dir / "md"
     md_dir.mkdir(parents=True, exist_ok=True)
-    md_path = md_dir / f"{located.markdown_stem()}{'_vlm' if vlm_used else ''}.md"
+    stem = await asyncio.to_thread(located.markdown_stem)
+    md_path = md_dir / f"{stem}{'_vlm' if vlm_used else ''}.md"
     markdown = await _paper_markdown(docling, located.path, md_path, use_vlm)
     if isinstance(markdown, dict):
         return {**described, **markdown}
