@@ -78,12 +78,16 @@ index holds the argument for the direction and order.
 - **[derived]** BibTeX comes first because it is the format in use and already
   binds each entry to its file. Matching by identifier covers most private
   copies, standards need their identifier read from the title, and an entry
-  that matches no known record still has to be reachable on its own. #354,
-  #355 and #356 were written for a URL-first manifest and are rewritten or
-  replaced by refinement
-  [#781](https://github.com/pvliesdonk/scholar-mcp/issues/781). Uploaded PDFs
-  ([#546](https://github.com/pvliesdonk/scholar-mcp/issues/546)) are the
+  that matches no known record still has to be reachable on its own. Uploaded
+  PDFs ([#546](https://github.com/pvliesdonk/scholar-mcp/issues/546)) are the
   nearest existing route into the same cache.
+- **[derived]** Order inside the epic: the loader first, because every other
+  feature reads what it loads and its open questions (the parser, the reload
+  policy, `file` conventions) are the cheapest to settle. Then the paper fetch
+  tools and the citekey lookup, which together are the user's first step:
+  getting the PDF. Records that report a held copy, standard records, and
+  download links follow; standards wait on how an entry names its standard
+  without the title heuristic the epic rules out.
 
 ### Searching the personal library
 
@@ -262,12 +266,13 @@ backlog; commit it to a package when it should ship in that cut.
   refinement [#419](https://github.com/pvliesdonk/scholar-mcp/issues/419) stays
   open on this question. Not knowing does not change the `060` order.
 - **[derived] Do Zotero's BibTeX and CSL-JSON exports carry file paths the
-  library can bind to?** Not checked. Resolved by refinement
-  [#781](https://github.com/pvliesdonk/scholar-mcp/issues/781); not knowing
+  library can bind to?** Not checked. An open question of the loader,
+  [#354](https://github.com/pvliesdonk/scholar-mcp/issues/354); not knowing
   does not change the first slice, which reads the BibTeX already in use.
-- **[derived] How does the deployed server reach the library's folder, and
-  what happens to entries whose file is missing or not a PDF?** Resolved by
-  refinement [#781](https://github.com/pvliesdonk/scholar-mcp/issues/781).
+- **[derived] How does a library entry name its standard, and say whether its
+  file is the standard, a national adoption or a catalogue printout?** Resolved
+  by [#785](https://github.com/pvliesdonk/scholar-mcp/issues/785) before it is
+  ready; it decides how many standards the library can attach at all.
 - **[evidenced: [markdown-vault-mcp#1436](https://github.com/pvliesdonk/markdown-vault-mcp/issues/1436)]
   When can Scholar MCP consume the markdown-vault library?** That repository's
   library refinement resolves it; library search
@@ -280,6 +285,15 @@ backlog; commit it to a package when it should ship in that cut.
   independently of the package sequence.
 
 ## Revisions
+
+- **2026-12-04 — [derived] refinement of #353 (#781):** #354 became the BibTeX
+  loader, #355 paper and book records that report a held copy, and #356
+  download links for any PDF the server holds. New: #783 (the paper fetch
+  tools use the library copy), #784 (find an entry by citekey or fields) and
+  #785 (standard records). The deployed server reaches the folder through a
+  read-only mount, documented by #354; missing and non-PDF files are reported
+  by #354 and #784. The package holds the loader, the fetch tools and the
+  lookup; the other three are backlog until the maintainer commits them.
 
 - **2026-12-04 — [stated] direction and packaging; [evidenced] the rest:**
   v3.5.0 shipped `060 book-chapters`, so it left the package list. At the
