@@ -3,7 +3,7 @@
     "command": "uvx",
     "args": [
       "--from",
-      "pvliesdonk-scholar-mcp[mcp]==3.4.0",
+      "pvliesdonk-scholar-mcp[mcp]==3.5.0",
       "scholar-mcp",
       "serve"
     ],
