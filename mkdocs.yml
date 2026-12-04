@@ -158,6 +158,7 @@ nav:
       - Automatic enrichment: use/enrichment.md
       - Citation graphs: use/citation-graphs.md
       - PDF conversion: use/pdf-conversion.md
+      - Personal library: use/personal-library.md
       - Standards sync: use/standards.md
       # PROJECT-NAV-USE-END
   # Reference is generated from the code by scripts/gen_reference.py; a fact

@@ -278,4 +278,20 @@ services:
 ```
 
 Values in `environment:` override `.env`, so set the URL in one place, not both. Conversion also writes to the cache, which the read-only default forbids: set `SCHOLAR_MCP_READ_ONLY=false` in `.env` to expose the write-tagged tools that populate it.
+
+## A personal library
+
+A [personal library](../use/personal-library.md) is a BibTeX file and the documents it names, kept on the host. Bind-mount its folder read-only in `compose.override.yml`, and set the two variables to the paths inside the container:
+
+```yaml
+services:
+  scholar-mcp:
+    volumes:
+      - /srv/papers:/data/library:ro
+    environment:
+      SCHOLAR_MCP_LIBRARY_BIB: "/data/library/bib/library.bib"
+      SCHOLAR_MCP_LIBRARY_ROOT: "/data/library"
+```
+
+The `:ro` suffix keeps the container from changing your documents; the server only reads them. The config wizard does not write this mount, so add it by hand, and give the wizard the paths inside the container.
 <!-- DOMAIN-DOCKER-EXTRA-END -->

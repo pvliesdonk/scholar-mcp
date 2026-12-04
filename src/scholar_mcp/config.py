@@ -269,6 +269,30 @@ class ProjectConfig:
             "wizard": {"group": "PDF conversion"},
         },
     )
+    library_bib: Path | None = field(
+        default=None,
+        metadata={
+            "help": (
+                "Path of a BibTeX file describing documents you hold "
+                "yourself, each named in its entry's file field. Read on "
+                "first use and again whenever it changes. Unset turns the "
+                "personal library off."
+            ),
+            "tags": ("library",),
+            "wizard": {"group": "Personal library"},
+        },
+    )
+    library_root: Path | None = field(
+        default=None,
+        metadata={
+            "help": (
+                "Folder that relative paths in the BibTeX file field resolve "
+                "against. Unset means the folder holding the BibTeX file."
+            ),
+            "tags": ("library",),
+            "wizard": {"group": "Personal library"},
+        },
+    )
     # Populated from SCHOLAR_GITHUB_TOKEN (not SCHOLAR_MCP_GITHUB_TOKEN) — the
     # conventional GitHub-tooling env name users expect. The non-prefixed read
     # is invisible to the domain env-var scan, so the var is declared in
@@ -358,6 +382,10 @@ class ProjectConfig:
             access_links=env(_ENV_PREFIX, "ACCESS_LINKS"),
             pdf_fetch_allow_private=parse_bool(
                 env(_ENV_PREFIX, "PDF_FETCH_ALLOW_PRIVATE", "false")
+            ),
+            library_bib=Path(bib) if (bib := env(_ENV_PREFIX, "LIBRARY_BIB")) else None,
+            library_root=(
+                Path(root) if (root := env(_ENV_PREFIX, "LIBRARY_ROOT")) else None
             ),
             # SCHOLAR_GITHUB_TOKEN — see the github_token field comment above.
             github_token=os.environ.get("SCHOLAR_GITHUB_TOKEN") or None,
