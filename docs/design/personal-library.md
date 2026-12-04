@@ -255,8 +255,8 @@ call carries on) and the lookup moves on to the next match, then to the
 network sources, as if the library had no copy. A document added, or
 replaced with a PDF, since the load is served at once, with no change to the
 `.bib`; requiring the snapshot's `is_pdf` as well was dropped in the
-whole-stack review, because it made the fetch tools disagree with the
-call-time probe every other library tool reports. An entry that had no PDF
+whole-stack review, because it made the fetch tools refuse a document the
+call-time probe finds usable. An entry that had no PDF
 when the `.bib` was read and still has none is passed over without a log
 line: the load reported it already. Each entry is checked at most once per call, so a
 caller DOI and a record DOI naming the same entry yield one check and one
