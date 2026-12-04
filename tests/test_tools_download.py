@@ -254,6 +254,33 @@ async def test_path_outside_both_roots_refused(
     assert "personal library" in message
 
 
+async def test_markdown_path_refusal_names_the_tools_that_return_pdf_paths(
+    http_server: FastMCP, tmp_path: Path
+) -> None:
+    """A Markdown path, such as convert_pdf_to_markdown's, is refused.
+
+    The message names, by tool, each key that does carry a PDF path, and
+    every tool it names is one this server offers next to the download tool.
+    """
+    markdown = tmp_path / "cache" / "md" / "p1.md"
+    markdown.parent.mkdir(parents=True)
+    markdown.write_text("# text", encoding="utf-8")
+    message = await _call_error(http_server, {"path": str(markdown)})
+
+    named = {
+        "fetch_paper_pdf",
+        "fetch_and_convert",
+        "fetch_pdf_by_url",
+        "create_upload_link",
+        "search_library",
+    }
+    for tool in named:
+        assert tool in message
+        assert await http_server.get_tool(tool) is not None, tool
+    assert "path from fetch_paper_pdf" in message
+    assert "file_path from search_library" in message
+
+
 async def test_traversal_out_of_the_cache_refused(
     http_server: FastMCP, pdf_dir: Path, outside_pdf: Path
 ) -> None:

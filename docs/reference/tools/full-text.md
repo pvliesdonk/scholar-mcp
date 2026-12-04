@@ -319,7 +319,7 @@ personal library.
 
 | Name | Type | Default | Description |
 |---|---|---|---|
-| `path` | `string` | required | Path of the PDF on this server, exactly as a tool of this server returned it under path, `pdf_path` or `file_path`. |
+| `path` | `string` | required | Path of a PDF on this server, exactly as returned: path from `fetch_paper_pdf`; `pdf_path` from `fetch_and_convert`, `fetch_pdf_by_url` or `create_upload_link`; `file_path` from `search_library`. |
 | `ttl_s` | `number \| null` | `null` | Link lifetime in seconds. Omit it for the server default. Values above the server's maximum are capped. |
 
 **Returns**

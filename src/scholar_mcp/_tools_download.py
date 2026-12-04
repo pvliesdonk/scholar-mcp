@@ -114,8 +114,9 @@ def _servable(path: str, roots: tuple[Path, ...]) -> Path:
         raise ToolError(
             f"'{path}' is not in this server's PDF cache or personal library, "
             f"and {DOWNLOAD_TOOL} serves only those. Pass a PDF path exactly "
-            "as a tool of this server returned it under path, pdf_path or "
-            "file_path.",
+            "as one of these returned it: path from fetch_paper_pdf; pdf_path "
+            "from fetch_and_convert, fetch_pdf_by_url or create_upload_link; "
+            "file_path from search_library.",
             log_level=logging.INFO,
         )
     problem = document_problem(target)
@@ -277,8 +278,10 @@ def register_download_tool(
         personal library.
 
         Args:
-            path: Path of the PDF on this server, exactly as a tool of this
-                server returned it under path, pdf_path or file_path.
+            path: Path of a PDF on this server, exactly as returned: path
+                from fetch_paper_pdf; pdf_path from fetch_and_convert,
+                fetch_pdf_by_url or create_upload_link; file_path from
+                search_library.
             ttl_s: Link lifetime in seconds. Omit it for the server default.
                 Values above the server's maximum are capped.
 
