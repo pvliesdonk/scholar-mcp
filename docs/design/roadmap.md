@@ -52,18 +52,54 @@ index holds the argument for the direction and order.
   `fetch_pdf_by_url`, shipped as `v3.1.2 hardening`; later defects on shipped
   tools default to the lowest open package.
 
-### Operator-provided corpus
+### Personal library
 
-- **[evidenced: [epic #353](https://github.com/pvliesdonk/scholar-mcp/issues/353)]**
-  Operators should be able to identify
-  their own documents through a manifest, attach known documents to scholarly
-  records, and retrieve them through pointers while retaining ownership of the
-  files. The frozen outcome stays broader than the first package so optional
-  semantic context can be decided separately.
-- **[derived]** The design notes the epic and its children cite,
-  `docs/design/operator-corpus.md`, were never committed and are lost. The
-  issue bodies are the only surviving record; the direction has to be
-  re-grounded before any corpus feature is marked ready.
+- **[stated]** An operator keeps documents obtained by hand (licensed
+  standards, paywalled papers, vendor reports) in a folder described by a
+  bibliography file (BibTeX, CSL-JSON or a Zotero export), and Scholar MCP
+  treats those copies as one more cache tier: downloaded once by hand,
+  available to the fetch and convert tools from then on. Some copies carry a
+  personal licence; keeping them on a server that serves one person is the
+  operator's responsibility, and no access-control machinery is planned.
+- **[evidenced: [epic
+  #353](https://github.com/pvliesdonk/scholar-mcp/issues/353)]** The epic's
+  frozen "Done when" (ingest a described collection, show identified documents
+  on their records, retrieve them without Scholar MCP becoming the system of
+  record) fits this framing unchanged; only its user-facing summary was
+  rewritten. The design notes its first children cited,
+  `docs/design/operator-corpus.md`, were never committed.
+- **[evidenced: [#781 survey
+  comment](https://github.com/pvliesdonk/scholar-mcp/issues/781#issuecomment-7414422673)]**
+  The first library in use is BibTeX, not CSL-JSON: every one of its 1,373
+  entries names its file in a `file` field, so the binding the first children
+  left undecided already exists. Of the 147 privately held entries, 106 carry
+  a DOI, arXiv identifier or ISBN; most of the other 41 are standards and
+  regulations named only in the title.
+- **[derived]** BibTeX comes first because it is the format in use and already
+  binds each entry to its file. Matching by identifier covers most private
+  copies, standards need their identifier read from the title, and an entry
+  that matches no known record still has to be reachable on its own. #354,
+  #355 and #356 were written for a URL-first manifest and are rewritten or
+  replaced by refinement
+  [#781](https://github.com/pvliesdonk/scholar-mcp/issues/781). Uploaded PDFs
+  ([#546](https://github.com/pvliesdonk/scholar-mcp/issues/546)) are the
+  nearest existing route into the same cache.
+
+### Searching the personal library
+
+- **[stated]** Index the library's documents for full-text and semantic
+  search, through a markdown-vault library that does not exist in that form
+  yet. This reverses the exclusion of full-text search that epic #353
+  carried; it is a separate epic,
+  [#779](https://github.com/pvliesdonk/scholar-mcp/issues/779), and not part
+  of the first library package.
+- **[derived]** It comes after the library because search needs entries to
+  search over, and because its machinery is external: refinement
+  [#780](https://github.com/pvliesdonk/scholar-mcp/issues/780) waits on the
+  markdown-vault library work
+  ([markdown-vault-mcp#1436](https://github.com/pvliesdonk/markdown-vault-mcp/issues/1436),
+  [#2251](https://github.com/pvliesdonk/markdown-vault-mcp/issues/2251)).
+  #357, passages from one identified document, moved under it.
 
 ### Standards discovery and use
 
@@ -190,25 +226,16 @@ index holds the argument for the direction and order.
 
 ## Packages
 
-- **[stated] [060 book-chapters](https://github.com/pvliesdonk/scholar-mcp/milestone/26)
-  (minor):** the chapter-citation slice, approved by the maintainer.
-  **[stated]** It also carries two bugs found during the 3.4 cycle, the
-  chapter parser's false ISBNs (#737) and the patent-number false positive
-  (#699), because bugs ship in the current package. **[stated]** The pieces
-  split out of #64 and #67 during refinement (German chapter patterns, the
-  table-of-contents match, the CrossRef title fallback) stay in `060`.
-  **[derived]** Order: the CrossRef line first, because its research spike is
-  the package's one open question and the `@incollection` output waits on it.
+- **[stated] [062 personal-library](https://github.com/pvliesdonk/scholar-mcp/milestone/16)
+  (minor):** the first slice of the personal library, ahead of `065` at the
+  maintainer's request. **[derived]** Its contents come from refinement
+  [#781](https://github.com/pvliesdonk/scholar-mcp/issues/781): the cache tier
+  the fetch and convert tools read, before anything that searches inside the
+  documents.
 - **[stated] [065 standards-followups](https://github.com/pvliesdonk/scholar-mcp/milestone/27)
   (minor):** the `040` follow-ups named under the standards direction,
   approved by the maintainer.
-- **[derived]** `060` and `065` are independent; reorder by renaming. `070`
-  is held, not scheduled.
-- **[stated] [070 corpus foundations](https://github.com/pvliesdonk/scholar-mcp/milestone/16)
-  (minor):** postponed by the maintainer because the design notes were lost.
-  **[evidenced: [epic #353](https://github.com/pvliesdonk/scholar-mcp/issues/353)]**
-  The manifest, record attachment, and pointer path, because those three form
-  a useful operator workflow without the optional semantic subsystem.
+- **[derived]** `062` and `065` are independent; reorder by renaming.
 
 Do not copy item lists or progress here. An issue with no milestone is
 backlog; commit it to a package when it should ship in that cut.
@@ -234,10 +261,18 @@ backlog; commit it to a package when it should ship in that cut.
   "Done when" require?** No feature covers it and no test defines it; the books
   refinement [#419](https://github.com/pvliesdonk/scholar-mcp/issues/419) stays
   open on this question. Not knowing does not change the `060` order.
-- **[evidenced: [#357](https://github.com/pvliesdonk/scholar-mcp/issues/357)]
-  When is semantic context over an identified corpus document viable?** The
-  issue carries the external dependency that resolves it. The answer does not
-  block the three-feature corpus foundation.
+- **[derived] Do Zotero's BibTeX and CSL-JSON exports carry file paths the
+  library can bind to?** Not checked. Resolved by refinement
+  [#781](https://github.com/pvliesdonk/scholar-mcp/issues/781); not knowing
+  does not change the first slice, which reads the BibTeX already in use.
+- **[derived] How does the deployed server reach the library's folder, and
+  what happens to entries whose file is missing or not a PDF?** Resolved by
+  refinement [#781](https://github.com/pvliesdonk/scholar-mcp/issues/781).
+- **[evidenced: [markdown-vault-mcp#1436](https://github.com/pvliesdonk/markdown-vault-mcp/issues/1436)]
+  When can Scholar MCP consume the markdown-vault library?** That repository's
+  library refinement resolves it; library search
+  ([#779](https://github.com/pvliesdonk/scholar-mcp/issues/779)) waits on the
+  answer, the first library package does not.
 - **[evidenced: [#234](https://github.com/pvliesdonk/scholar-mcp/issues/234)]
   Do the recorded structural children still cover removal of the exemption?**
   Resolved by refinement
@@ -245,6 +280,16 @@ backlog; commit it to a package when it should ship in that cut.
   independently of the package sequence.
 
 ## Revisions
+
+- **2026-12-04 — [stated] direction and packaging; [evidenced] the rest:**
+  v3.5.0 shipped `060 book-chapters`, so it left the package list. At the
+  maintainer's request the corpus direction became the personal library: a
+  bibliography-described folder of hand-obtained documents read as a cache tier,
+  with licence questions left to the operator. `070 corpus foundations`
+  became `062 personal-library`, ahead of `065`. Full-text and semantic search
+  over the library, which epic #353 had ruled out, became epic #779; #357
+  moved under it. New refinement issues #781 and #780 re-refine #353 and
+  refine #779.
 
 - **2026-11-23 — [stated] scope and "Done when"; [derived] order:** the `060`
   refinement narrowed #64 to filling `parent_book` and #67 to the DOI-based
