@@ -178,6 +178,11 @@ BIB_TEXT = r"""
   title = {Punctuation Around a Number},
   number = {(RFC 99018).}
 }
+
+@techreport{fipsPrefixed,
+  title = {Crypto Modules, with the agency's name before the number},
+  number = {NIST FIPS 199-9}
+}
 """
 
 _PDFS = (
@@ -575,8 +580,12 @@ async def test_a_record_nothing_holds_is_sent_exactly_as_without_a_library(
 
 @pytest.mark.parametrize(
     ("identifier", "citekey"),
-    [("IEC 99004:2006", "consolidated"), ("RFC 99013", "seeAlso")],
-    ids=["amendment-after", "words-before"],
+    [
+        ("IEC 99004:2006", "consolidated"),
+        ("RFC 99013", "seeAlso"),
+        ("FIPS 199-9", "fipsPrefixed"),
+    ],
+    ids=["amendment-after", "words-before", "agency-before"],
 )
 def test_a_number_holding_more_than_the_identifier_is_logged(
     library_service: Service,
