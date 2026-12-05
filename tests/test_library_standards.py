@@ -15,7 +15,7 @@ import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Unpack
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -31,6 +31,7 @@ from scholar_mcp._library_copies import (
     is_preview,
     markdown_stem,
 )
+from scholar_mcp._record_types import StandardRecord
 from scholar_mcp._tools_pdf import _local_markdown_stem, convert_pdf_to_markdown
 from scholar_mcp._tools_standards import register_standards_tools
 from tests.conftest import PlainClient, tasks_server
@@ -200,7 +201,7 @@ _PDFS = (
     "etsi.pdf",
 )
 
-_WIDGET = {
+_WIDGET: StandardRecord = {
     "identifier": "IEC 99001-2:2019",
     "title": "Widget Safety - Part 2",
     "body": "IEC",
@@ -211,7 +212,7 @@ _WIDGET = {
 }
 
 
-def _record(identifier: str, **fields: Any) -> dict[str, Any]:
+def _record(identifier: str, /, **fields: Unpack[StandardRecord]) -> StandardRecord:
     """A paywalled standard record under *identifier*."""
     return {**_WIDGET, "identifier": identifier, **fields}
 
@@ -247,7 +248,7 @@ def docling(library_service: Service) -> MagicMock:
     """A docling client whose conversion returns fixed Markdown."""
     client = MagicMock(spec=DoclingClient)
     client.convert = AsyncMock(return_value="# Widget Safety\n\nShall be safe.\n")
-    library_service.docling = client  # type: ignore[assignment]
+    library_service.docling = client
     return client
 
 
@@ -500,7 +501,7 @@ async def test_get_standard_marks_a_cached_record_without_caching_the_mark(
     library_service: Service, slow_jobs: Jobs
 ) -> None:
     """A cache hit is marked in the answer, and the cached row stays as it was."""
-    await library_service.cache.set_standard("IEC 99001-2:2019", _WIDGET)  # type: ignore[arg-type]
+    await library_service.cache.set_standard("IEC 99001-2:2019", _WIDGET)
     data = await _get(library_service, slow_jobs, identifier="IEC 99001-2:2019")
     assert data["library"] == {"citekey": "widgetFull", "file_exists": True}
     assert data["full_text_available"] is True
@@ -511,11 +512,13 @@ async def test_get_standard_marks_a_cached_record_without_caching_the_mark(
 
 
 async def test_get_standard_marks_a_freshly_fetched_record(
-    library_service: Service, slow_jobs: Jobs
+    library_service: Service, slow_jobs: Jobs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A record fetched from its source is marked; the stored copy is not."""
-    library_service.standards.get_with_failures = AsyncMock(  # type: ignore[method-assign]
-        return_value=(dict(_WIDGET), [])
+    monkeypatch.setattr(
+        library_service.standards,
+        "get_with_failures",
+        AsyncMock(return_value=(dict(_WIDGET), [])),
     )
     data = await _get(library_service, slow_jobs, identifier="iec 99001-2:2019")
     assert data["library"]["citekey"] == "widgetFull"
@@ -529,7 +532,7 @@ async def test_get_standard_marks_a_record_found_as_given(
 ) -> None:
     """A synced row read under the text as given is marked too."""
     record = _record("IEEE Std 99009-2008", body="IEEE")
-    await library_service.cache.set_standard("IEEE Std 99009-2008", record)  # type: ignore[arg-type]
+    await library_service.cache.set_standard("IEEE Std 99009-2008", record)
     data = await _get(library_service, slow_jobs, identifier="IEEE Std 99009-2008")
     assert data["library"] == {"citekey": "ieeeStd", "file_exists": True}
     cached = await library_service.cache.get_standard("IEEE Std 99009-2008")
@@ -543,7 +546,7 @@ async def test_a_preview_is_reported_and_never_made_available(
     """A preview carries ``preview: true`` and leaves the record's text flag."""
     await library_service.cache.set_standard(
         "IEC 99002:2020",
-        _record("IEC 99002:2020"),  # type: ignore[arg-type]
+        _record("IEC 99002:2020"),
     )
     data = await _get(library_service, slow_jobs, identifier="IEC 99002:2020")
     assert data["library"] == {
@@ -558,7 +561,7 @@ async def test_a_held_document_that_is_gone_is_reported_absent(
     library_service: Service, slow_jobs: Jobs
 ) -> None:
     """The marker is live: a deleted document shows ``file_exists: false``."""
-    await library_service.cache.set_standard("RFC 99005", _record("RFC 99005"))  # type: ignore[arg-type]
+    await library_service.cache.set_standard("RFC 99005", _record("RFC 99005"))
     data = await _get(library_service, slow_jobs, identifier="RFC 99005")
     assert data["library"] == {"citekey": "gone", "file_exists": False}
     assert data["full_text_available"] is False
@@ -569,7 +572,7 @@ async def test_a_record_nothing_holds_is_sent_exactly_as_without_a_library(
 ) -> None:
     """No match: byte-for-byte the answer a server without a library sends."""
     record = _record("IEC 99001-2:2020")
-    await library_service.cache.set_standard("IEC 99001-2:2020", record)  # type: ignore[arg-type]
+    await library_service.cache.set_standard("IEC 99001-2:2020", record)
     arguments = {"identifier": "IEC 99001-2:2020"}
     with_library = await _text(library_service, slow_jobs, arguments)
     library_service.library = None
@@ -619,7 +622,11 @@ def test_a_whole_number_is_not_logged(
 
 
 async def test_full_text_comes_from_the_library_copy(
-    library_service: Service, slow_jobs: Jobs, docling: MagicMock, library_base: Path
+    library_service: Service,
+    slow_jobs: Jobs,
+    docling: MagicMock,
+    library_base: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The library copy is converted; nothing is downloaded.
 
@@ -627,13 +634,11 @@ async def test_full_text_comes_from_the_library_copy(
     copy comes first. The Markdown lands under the citekey's name, the one
     ``convert_pdf_to_markdown`` uses for the same document.
     """
-    record = _record(
-        "IEC 99001-2:2019",
-        full_text_available=True,
-        full_text_url="https://example.org/iec/99001-2.pdf",
-    )
-    await library_service.cache.set_standard("IEC 99001-2:2019", record)  # type: ignore[arg-type]
-    library_service.standards.download = AsyncMock()  # type: ignore[method-assign]
+    url = "https://example.org/iec/99001-2.pdf"
+    record = _record("IEC 99001-2:2019", full_text_available=True, full_text_url=url)
+    await library_service.cache.set_standard("IEC 99001-2:2019", record)
+    download = AsyncMock()
+    monkeypatch.setattr(library_service.standards, "download", download)
 
     data = await _get(
         library_service, slow_jobs, identifier="IEC 99001-2:2019", fetch_full_text=True
@@ -641,7 +646,7 @@ async def test_full_text_comes_from_the_library_copy(
 
     assert data["full_text"].startswith("# Widget Safety")
     assert data["library"] == {"citekey": "widgetFull", "file_exists": True}
-    library_service.standards.download.assert_not_called()
+    download.assert_not_called()
     pdf = library_base / "docs" / "widget-full.pdf"
     docling.convert.assert_awaited_once()
     assert docling.convert.await_args.args[0] == PDF_BYTES
@@ -649,10 +654,7 @@ async def test_full_text_comes_from_the_library_copy(
     assert stem == await _local_markdown_stem(library_service, pdf)
     md_path = library_service.config.cache_dir / "md" / f"{stem}.md"
     assert md_path.read_text(encoding="utf-8").startswith("# Widget Safety")
-    assert (
-        await library_service.cache.get_standard_full_text(record["full_text_url"])
-        is None
-    )
+    assert await library_service.cache.get_standard_full_text(url) is None
 
 
 async def test_a_second_call_reads_the_shared_markdown(
@@ -665,7 +667,7 @@ async def test_a_second_call_reads_the_shared_markdown(
     (md_dir / f"{markdown_stem('widgetFull', pdf)}.md").write_text(
         "# Converted earlier\n", encoding="utf-8"
     )
-    await library_service.cache.set_standard("IEC 99001-2:2019", _WIDGET)  # type: ignore[arg-type]
+    await library_service.cache.set_standard("IEC 99001-2:2019", _WIDGET)
     data = await _get(
         library_service, slow_jobs, identifier="IEC 99001-2:2019", fetch_full_text=True
     )
@@ -679,7 +681,7 @@ async def test_convert_pdf_to_markdown_and_get_standard_share_one_conversion(
     """An unchanged document converted by one tool is read, not converted, by the other."""
     pdf = library_base / "docs" / "widget-full.pdf"
     converted = await convert_pdf_to_markdown(str(pdf), service=library_service)
-    await library_service.cache.set_standard("IEC 99001-2:2019", _WIDGET)  # type: ignore[arg-type]
+    await library_service.cache.set_standard("IEC 99001-2:2019", _WIDGET)
     data = await _get(
         library_service, slow_jobs, identifier="IEC 99001-2:2019", fetch_full_text=True
     )
@@ -712,7 +714,7 @@ async def test_a_bought_copy_replacing_a_preview_is_converted_afresh(
     os.utime(bib, ns=(later, later))
     await library_service.cache.set_standard(
         "IEC 99002:2020",
-        _record("IEC 99002:2020"),  # type: ignore[arg-type]
+        _record("IEC 99002:2020"),
     )
 
     data = await _get(
@@ -734,7 +736,7 @@ async def test_a_document_made_a_pdf_since_load_is_converted(
     ``.bib``.
     """
     (library_base / "docs" / "not-pdf.pdf").write_bytes(PDF_BYTES)
-    await library_service.cache.set_standard("RFC 99006", _record("RFC 99006"))  # type: ignore[arg-type]
+    await library_service.cache.set_standard("RFC 99006", _record("RFC 99006"))
     listed = await _get(library_service, slow_jobs, identifier="RFC 99006")
     converted = await _get(
         library_service, slow_jobs, identifier="RFC 99006", fetch_full_text=True
@@ -749,7 +751,7 @@ async def test_the_library_text_is_paged(
 ) -> None:
     """The library text keeps get_standard's paging contract."""
     docling.convert = AsyncMock(return_value="x" * 50)
-    await library_service.cache.set_standard("IEC 99001-2:2019", _WIDGET)  # type: ignore[arg-type]
+    await library_service.cache.set_standard("IEC 99001-2:2019", _WIDGET)
     data = await _get(
         library_service,
         slow_jobs,
@@ -762,14 +764,18 @@ async def test_the_library_text_is_paged(
 
 
 async def test_a_preview_is_never_converted(
-    library_service: Service, slow_jobs: Jobs, docling: MagicMock
+    library_service: Service,
+    slow_jobs: Jobs,
+    docling: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """``fetch_full_text`` on a preview converts nothing and downloads nothing."""
     await library_service.cache.set_standard(
         "IEC 99002:2020",
-        _record("IEC 99002:2020"),  # type: ignore[arg-type]
+        _record("IEC 99002:2020"),
     )
-    library_service.standards.download = AsyncMock()  # type: ignore[method-assign]
+    download = AsyncMock()
+    monkeypatch.setattr(library_service.standards, "download", download)
     data = await _get(
         library_service, slow_jobs, identifier="IEC 99002:2020", fetch_full_text=True
     )
@@ -777,7 +783,7 @@ async def test_a_preview_is_never_converted(
     assert "full_text_error" not in data
     assert data["library"]["preview"] is True
     docling.convert.assert_not_called()
-    library_service.standards.download.assert_not_called()
+    download.assert_not_called()
 
 
 async def test_an_unusable_copy_falls_back_to_the_download(
@@ -785,23 +791,26 @@ async def test_an_unusable_copy_falls_back_to_the_download(
     slow_jobs: Jobs,
     docling: MagicMock,
     caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A copy whose file has gone is logged and the download is used instead."""
     url = "https://example.org/rfc/rfc99005.pdf"
     record = _record("RFC 99005", full_text_available=True, full_text_url=url)
-    await library_service.cache.set_standard("RFC 99005", record)  # type: ignore[arg-type]
-    library_service.standards.download = AsyncMock(return_value=b"%PDF-1.7 net")  # type: ignore[method-assign]
+    await library_service.cache.set_standard("RFC 99005", record)
+    download = AsyncMock(return_value=b"%PDF-1.7 net")
+    monkeypatch.setattr(library_service.standards, "download", download)
     with caplog.at_level("WARNING"):
         data = await _get(
             library_service, slow_jobs, identifier="RFC 99005", fetch_full_text=True
         )
-    library_service.standards.download.assert_awaited_once_with(url)
+    download.assert_awaited_once_with(url)
     assert docling.convert.await_args.args[0] == b"%PDF-1.7 net"
     assert data["full_text"].startswith("# Widget Safety")
     assert data["library"] == {"citekey": "gone", "file_exists": False}
     unusable = [r for r in caplog.records if r.msg.startswith("library_copy_unusable")]
     assert len(unusable) == 1
-    assert unusable[0].args[-1] == "missing"  # type: ignore[index]
+    assert isinstance(unusable[0].args, tuple)
+    assert unusable[0].args[-1] == "missing"
 
 
 async def test_a_copy_that_was_never_a_pdf_is_passed_over_quietly(
@@ -811,7 +820,7 @@ async def test_a_copy_that_was_never_a_pdf_is_passed_over_quietly(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """The load already reported a non-PDF document; the call does not again."""
-    await library_service.cache.set_standard("RFC 99006", _record("RFC 99006"))  # type: ignore[arg-type]
+    await library_service.cache.set_standard("RFC 99006", _record("RFC 99006"))
     with caplog.at_level("WARNING"):
         data = await _get(
             library_service, slow_jobs, identifier="RFC 99006", fetch_full_text=True
@@ -828,7 +837,7 @@ async def test_a_failed_conversion_of_the_copy_is_reported(
 ) -> None:
     """The record comes back with the reason in ``full_text_error``."""
     docling.convert = AsyncMock(side_effect=RuntimeError("docling down"))
-    await library_service.cache.set_standard("IEC 99001-2:2019", _WIDGET)  # type: ignore[arg-type]
+    await library_service.cache.set_standard("IEC 99001-2:2019", _WIDGET)
     data = await _get(
         library_service, slow_jobs, identifier="IEC 99001-2:2019", fetch_full_text=True
     )
@@ -841,7 +850,7 @@ async def test_without_docling_the_copy_is_reported_not_converted(
     library_service: Service, slow_jobs: Jobs
 ) -> None:
     """No docling: the record says the text is held and carries no full text."""
-    await library_service.cache.set_standard("IEC 99001-2:2019", _WIDGET)  # type: ignore[arg-type]
+    await library_service.cache.set_standard("IEC 99001-2:2019", _WIDGET)
     data = await _get(
         library_service, slow_jobs, identifier="IEC 99001-2:2019", fetch_full_text=True
     )
@@ -861,8 +870,8 @@ async def test_a_slow_conversion_of_the_copy_becomes_a_job(
 
     client = MagicMock(spec=DoclingClient)
     client.convert = slow_convert
-    library_service.docling = client  # type: ignore[assignment]
-    await library_service.cache.set_standard("IEC 99001-2:2019", _WIDGET)  # type: ignore[arg-type]
+    library_service.docling = client
+    await library_service.cache.set_standard("IEC 99001-2:2019", _WIDGET)
 
     async with PlainClient(_app(library_service, jobs)) as mcp_client:
         result = await mcp_client.call_tool(
