@@ -570,6 +570,70 @@ def test_braces_in_number_are_grouping_only(tmp_path: Path, number: str) -> None
     assert index.find_by_number("iso 99020:2015") == (entry,)
 
 
+@pytest.mark.parametrize(
+    "eprint",
+    ["2101.00002 [cs.CR]", "2101.00002v2 [cs.CR]", "2101.00002", "2101.00002v2"],
+)
+def test_eprint_class_suffix_is_dropped(tmp_path: Path, eprint: str) -> None:
+    """Zotero's BibLaTeX export can write the class after the identifier."""
+    index = _index_of(
+        tmp_path, "@online{pre, eprinttype = {arxiv}, eprint = {" + eprint + "}}"
+    )
+    assert _indexed(index, "pre").arxiv_id == "2101.00002"
+    assert index.find_by_arxiv("arXiv:2101.00002") is _indexed(index, "pre")
+
+
+@pytest.mark.parametrize(
+    ("url", "arxiv_id"),
+    [
+        ("http://arxiv.org/abs/2101.00003", "2101.00003"),
+        ("https://www.arxiv.org/abs/2101.00003v2", "2101.00003"),
+        ("https://arxiv.org/abs/2101.00003v2/", "2101.00003"),
+        ("http://arxiv.org/abs/hep-th/9901001v1", "hep-th/9901001"),
+        ("https://arxiv.org/abs/math.GT/0309136", "math.gt/0309136"),
+    ],
+)
+def test_arxiv_id_is_read_from_an_arxiv_url(
+    tmp_path: Path, url: str, arxiv_id: str
+) -> None:
+    """Zotero's BibTeX export of a published preprint names arXiv only in ``url``."""
+    index = _index_of(
+        tmp_path,
+        "@article{pub, doi = {10.1234/synth.2021.003}, url = {" + url + "}}",
+    )
+    entry = _indexed(index, "pub")
+    assert entry.arxiv_id == arxiv_id
+    assert index.find_by_arxiv(arxiv_id) is entry
+    assert index.find_by_doi("10.1234/synth.2021.003") is entry
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.org/abs/2101.00003",
+        "https://arxiv.org/list/cs.CR/recent",
+        "https://arxiv.org/abs/",
+        "https://arxiv.org/abs/2101.00003/extra",
+    ],
+)
+def test_other_urls_name_no_arxiv_id(tmp_path: Path, url: str) -> None:
+    index = _index_of(tmp_path, "@misc{web, url = {" + url + "}}")
+    assert _indexed(index, "web").arxiv_id is None
+
+
+def test_eprint_and_datacite_doi_win_over_an_arxiv_url(tmp_path: Path) -> None:
+    """The URL is read only when neither ``eprint`` nor the DOI names an id."""
+    index = _index_of(
+        tmp_path,
+        "@misc{ep, archivePrefix = {arXiv}, eprint = {2101.00001},"
+        " url = {https://arxiv.org/abs/2101.00009}}\n"
+        "@misc{dc, doi = {10.48550/arXiv.2101.00002},"
+        " url = {https://arxiv.org/abs/2101.00009}}\n",
+    )
+    assert _indexed(index, "ep").arxiv_id == "2101.00001"
+    assert _indexed(index, "dc").arxiv_id == "2101.00002"
+
+
 # -- loading, logging and reload -------------------------------------------
 
 

@@ -94,7 +94,16 @@ whether it is a PDF.
   `eprinttype`) is `arXiv`. Without one, a DataCite arXiv DOI
   (`10.48550/arXiv.<id>`, any case) names the identifier: that is arXiv's
   own registration, a fixed mapping rather than a guess, so the entry is
-  indexed under both the DOI and the identifier.
+  indexed under both the DOI and the identifier. Without either, an
+  `arxiv.org/abs/<id>` URL in `url` (`http` or `https`, `www.` or not, a
+  version, both identifier schemes) names it (#797): Zotero's built-in
+  BibTeX export writes no `eprint`, so a preprint since published, carrying
+  its journal's DOI, has the identifier only there. The URL comes last
+  because it is a link the operator may point anywhere, while `eprint` and
+  the DataCite DOI name the identifier by definition; a journal DOI does
+  not stop it. Only the abstract page counts: `/pdf/` and listing URLs do
+  not. A class suffix after the identifier, as Zotero's BibLaTeX export
+  writes it (`eprint = {2101.00001 [cs.CR]}`), is dropped.
 - **Normalised identifiers.** A DOI is lower-cased without a `doi:` or
   `https://doi.org/` prefix; an arXiv identifier without prefix, URL or
   version suffix (both identifier schemes); an ISBN as its ISBN-13 when the

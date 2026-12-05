@@ -70,6 +70,16 @@ _ARXIV_PREFIX = re.compile(
     r"^(?:arxiv:\s*|https?://arxiv\.org/(?:abs|pdf)/)", re.IGNORECASE
 )
 _ARXIV_VERSION = re.compile(r"v\d+$", re.IGNORECASE)
+# Zotero's BibLaTeX export copies Extra's ``arXiv:<id> [cs.CR]`` into eprint.
+_ARXIV_CLASS_SUFFIX = re.compile(r"\s*\[[^\]]*\]$")
+# An arXiv abstract page, new (2101.00001) or old (hep-th/9901001,
+# math.GT/0309136) scheme, with an optional version, slash, query or fragment.
+_ARXIV_ABS_URL = re.compile(
+    r"https?://(?:www\.)?arxiv\.org/abs/"
+    r"(?P<id>\d{4}\.\d{4,5}|[a-z][a-z-]*(?:\.[a-z]{2})?/\d{7})"
+    r"(?:v\d+)?/?(?:[?#].*)?",
+    re.IGNORECASE,
+)
 # normalize_doi lower-cases, so the prefix is compared in lower case.
 _ARXIV_DOI_PREFIX = "10.48550/arxiv."
 _ISBN_SEPARATORS = re.compile(r"[-\s]")
@@ -96,7 +106,8 @@ class LibraryEntry:
         doi: The normalised DOI, or ``None``.
         arxiv_id: The normalised arXiv identifier from ``eprint`` when
             ``archivePrefix`` (or biblatex ``eprinttype``) is ``arXiv``,
-            else from a DataCite arXiv DOI (``10.48550/arXiv.<id>``).
+            else from a DataCite arXiv DOI (``10.48550/arXiv.<id>``), else
+            from an ``arxiv.org/abs/<id>`` URL in ``url``.
         isbn: The normalised ISBN, or ``None``.
         number: The ``number`` field as written, less its grouping braces
             (Zotero's BibLaTeX export writes ``{ISO} 9001:2015``): a report
@@ -768,9 +779,18 @@ def _year(fields: Mapping[str, str]) -> str | None:
 def _arxiv_id(fields: Mapping[str, str], doi: str | None) -> str | None:
     """Return the entry's arXiv identifier.
 
-    ``eprint`` counts when ``archivePrefix`` (or biblatex ``eprinttype``) is
-    ``arXiv``. Without one, a DataCite arXiv DOI (``10.48550/arXiv.<id>``)
-    names the identifier just as exactly.
+    The sources are tried in order, most explicit first:
+
+    1. ``eprint``, when ``archivePrefix`` (or biblatex ``eprinttype``) is
+       ``arXiv``; a class suffix such as `` [cs.CR]`` is dropped.
+    2. A DataCite arXiv DOI (``10.48550/arXiv.<id>``), which names the
+       identifier just as exactly.
+    3. An ``arxiv.org/abs/<id>`` URL in ``url``. Zotero's built-in BibTeX
+       export writes no ``eprint``, so for a preprint that has since been
+       published (and carries its journal's DOI) the URL is the only place
+       the identifier is. It comes last because ``url`` is a link the
+       operator may point anywhere, where the other two name the identifier
+       by definition; a journal DOI does not stop it.
 
     Args:
         fields: The entry's fields.
@@ -784,7 +804,21 @@ def _arxiv_id(fields: Mapping[str, str], doi: str | None) -> str | None:
         arxiv_id := normalize_arxiv_id(fields.get("eprint", ""))
     ):
         return arxiv_id
-    return arxiv_id_from_doi(doi) if doi else None
+    from_doi = arxiv_id_from_doi(doi) if doi else None
+    return from_doi or _arxiv_id_from_url(fields.get("url"))
+
+
+def _arxiv_id_from_url(url: str | None) -> str | None:
+    """Return the arXiv identifier an ``arxiv.org/abs/`` URL names.
+
+    Args:
+        url: The entry's ``url`` field.
+
+    Returns:
+        The normalised identifier, or ``None`` for any other URL.
+    """
+    match = _ARXIV_ABS_URL.fullmatch(url.strip()) if url else None
+    return normalize_arxiv_id(match["id"]) if match else None
 
 
 def arxiv_id_from_doi(doi: str) -> str | None:
@@ -975,13 +1009,15 @@ def normalize_arxiv_id(arxiv_id: str) -> str | None:
 
     Args:
         arxiv_id: An identifier, with or without an ``arXiv:`` prefix, an
-            ``arxiv.org`` URL, or a version suffix.
+            ``arxiv.org`` URL, a version suffix, or a class suffix such as
+            `` [cs.CR]``.
 
     Returns:
-        The identifier lower-cased without prefix or version, or ``None``
-        when empty.
+        The identifier lower-cased without prefix, class or version, or
+        ``None`` when empty.
     """
     stripped = _ARXIV_PREFIX.sub("", arxiv_id.strip()).strip()
+    stripped = _ARXIV_CLASS_SUFFIX.sub("", stripped)
     return _ARXIV_VERSION.sub("", stripped).lower() or None
 
 
