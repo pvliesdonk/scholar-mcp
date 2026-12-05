@@ -184,6 +184,41 @@ BIB_TEXT = r"""
   title = {Crypto Modules, with the agency's name before the number},
   number = {NIST FIPS 199-9}
 }
+
+@techreport{jointReport,
+  title = {Widget Economics, a technical report},
+  number = {ISO/IEC TR 99020:2014}
+}
+
+@techreport{iecReportSlashed,
+  title = {Widget Patching, a technical report in the older spelling},
+  number = {IEC/TR 99021:2015}
+}
+
+@techreport{isoSpecification,
+  title = {Widget Maintenance, a technical specification},
+  number = {ISO/TS 99022-1:2019}
+}
+
+@techreport{saeJoint,
+  title = {Road Widgets, a joint standard},
+  number = {ISO/SAE 99023:2021}
+}
+
+@techreport{isoGuide,
+  title = {Widget Vocabulary, a guide},
+  number = {ISO Guide 99024:2009}
+}
+
+@techreport{iecPas,
+  title = {Widget Interfaces, a publicly available specification},
+  number = {IEC PAS 99025:2004}
+}
+
+@techreport{reportAmendment,
+  title = {Widget Testing, a technical report's amendment},
+  number = {ISO/IEC TR 99026:2014/Amd 1:2020}
+}
 """
 
 _PDFS = (
@@ -304,6 +339,13 @@ def _copies(service: Service) -> LibraryCopies:
         ("ISO/IEC/IEEE 99015:2011", "jointBase"),
         ("NIST SP 899-99 Rev. 5", "nistRevision"),
         ("RFC 99018", "punctuated"),
+        ("ISO/IEC TR 99020:2014", "jointReport"),
+        ("IEC TR 99021:2015", "iecReportSlashed"),
+        ("ISO/TS 99022-1:2019", "isoSpecification"),
+        ("ISO TS 99022-1:2019", "isoSpecification"),
+        ("ISO/SAE 99023:2021", "saeJoint"),
+        ("ISO Guide 99024:2009", "isoGuide"),
+        ("IEC PAS 99025:2004", "iecPas"),
     ],
     ids=[
         "canonical",
@@ -316,6 +358,13 @@ def _copies(service: Service) -> LibraryCopies:
         "joint-base",
         "nist-revision-spellings",
         "punctuation-around-number",
+        "joint-technical-report",
+        "technical-report-spellings",
+        "technical-specification",
+        "technical-specification-spellings",
+        "joint-with-another-body",
+        "guide",
+        "publicly-available-specification",
     ],
 )
 def test_an_entry_names_its_standard_by_number(
@@ -324,7 +373,9 @@ def test_an_entry_names_its_standard_by_number(
     """``number`` matches through the identifier normalisation, both sides.
 
     The normalisation's own rewrites apply inside the identifier: spacing,
-    case, ``Std``, a NIST revision suffix, punctuation around it.
+    case, ``Std``, a NIST revision suffix, punctuation around it, and the
+    catalogue's two spellings of a deliverable type (``IEC/TR`` and ``IEC
+    TR``, ``ISO/TS`` and ``ISO TS``) (#812).
     """
     entry = _copies(library_service).standard_entry(identifier)
     assert entry is not None
@@ -351,6 +402,13 @@ def test_an_entry_names_its_standard_by_number(
         "IEC 99016:2018",
         "A Title Naming IEC 99001-2:2019 Somewhere",
         "Draft RFC 99008",
+        "ISO/IEC 99020:2014",
+        "ISO/IEC TS 99020:2014",
+        "ISO/IEC TR 99020:2015",
+        "ISO/IEC TR 99020",
+        "ISO 99023:2021",
+        "ISO/IEC TR 99026:2014",
+        "ISO/IEC TR 99026:2014/Amd 1:2020",
     ],
     ids=[
         "issue-number",
@@ -370,6 +428,13 @@ def test_an_entry_names_its_standard_by_number(
         "national-prefix-entry",
         "text-around-record",
         "words-before-record",
+        "report-record-without-type",
+        "report-record-of-another-type",
+        "report-record-of-another-edition",
+        "undated-report-record",
+        "joint-record-without-second-body",
+        "report-amendment-entry",
+        "report-amendment-record",
     ],
 )
 def test_no_entry_attaches_where_the_standard_differs(
@@ -599,8 +664,9 @@ async def test_a_record_nothing_holds_is_sent_exactly_as_without_a_library(
         ("IEC 99004:2006", "consolidated"),
         ("RFC 99013", "seeAlso"),
         ("FIPS 199-9", "fipsPrefixed"),
+        ("ISO/IEC TR 99026:2014", "reportAmendment"),
     ],
-    ids=["amendment-after", "words-before", "agency-before"],
+    ids=["amendment-after", "words-before", "agency-before", "report-amendment"],
 )
 def test_a_number_holding_more_than_the_identifier_is_logged(
     library_service: Service,

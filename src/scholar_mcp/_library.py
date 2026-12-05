@@ -45,7 +45,7 @@ from bibtexparser.model import Block, DuplicateBlockKeyBlock, DuplicateFieldKeyB
 from bibtexparser.model import Entry as BibEntry
 
 from ._cache import checked_isbn13
-from ._standards_client import resolve_identifier_local
+from ._standards_client import resolve_identifier_in_text
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -1107,9 +1107,10 @@ def normalize_number(number: str) -> str | None:
     """Normalise a ``number`` field for lookup.
 
     A standard identifier goes through the standards client's identifier
-    resolution, so ``iec 62443-4-1:2018`` and ``IEC 62443-4-1:2018`` match;
-    any other value is matched with its whitespace collapsed and its case
-    folded.
+    resolution, so ``iec 62443-4-1:2018`` and ``IEC 62443-4-1:2018`` match,
+    as do the catalogue's two spellings of a deliverable type (``IEC/TR`` and
+    ``IEC TR``); any other value is matched with its whitespace collapsed and
+    its case folded.
 
     Args:
         number: A standard, report or issue number.
@@ -1120,5 +1121,5 @@ def normalize_number(number: str) -> str | None:
     collapsed = " ".join(number.split())
     if not collapsed:
         return None
-    resolved = resolve_identifier_local(collapsed)
+    resolved = resolve_identifier_in_text(collapsed)
     return (resolved[0] if resolved else collapsed).casefold()

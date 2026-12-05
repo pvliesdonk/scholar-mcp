@@ -739,8 +739,10 @@ a stricter form of `resolve_identifier_local` added to the standards client:
    from it (`IEEE Std 1588-2008/Cor 1-2010` passed), which the task review
    found.
 2. `LibraryIndex.find_by_number(identifier)` gives the candidates: the loader
-   already keys `number` by `resolve_identifier_local`'s canonical form, so
-   no new index was built and `_library.py` is unchanged. Each candidate's
+   keys `number` by `resolve_identifier_in_text`'s canonical form, which is
+   `resolve_identifier_local`'s plus the deliverable forms of point 5, so a
+   number with an amendment after it shares its base identifier's bucket.
+   Each candidate's
    own `number` must resolve wholly to the record's canonical form, case
    aside, so a raw text that happens to equal the key, or a suffixed number
    in the same bucket, is dropped. A journal issue number (`4`) never
@@ -756,6 +758,26 @@ a stricter form of `resolve_identifier_local` added to the standards client:
 4. **Adoptions.** Following the decisions, an adoption attaches when its
    `number` names the international standard. A `number` written with the
    national designation (`NEN-EN-IEC ...`) attaches to nothing.
+5. **Deliverable types and joint bodies
+   ([#812](https://github.com/pvliesdonk/scholar-mcp/issues/812)).** The
+   catalogue names technical reports, specifications, PAS and guides with
+   their type (`ISO/IEC TR 27016:2014`, `IEC TS 62443-1-1:2009`,
+   `ISO/TS 11633-1:2019`, `ISO Guide 73:2009`) and some joint publications
+   with a second body (`ISO/SAE 21434:2021`, `ISO/ASTM`, `ISO/IEEE`,
+   `ISO/CIE`). No Tier 1 rule matched these, so the record's own identifier
+   failed the whole-identifier check and no entry could attach, however its
+   `number` was written: thousands of synced records were out of reach.
+   `_DELIVERABLE_RE` recognises them, in both of the catalogue's spellings
+   (`IEC TR` and `IEC/TR`, `ISO/TS` and `ISO TS`), and
+   `_deliverable_identifier` spells the one canonical form: `ISO/` before the
+   type when ISO stands alone, a space otherwise. The rule serves only
+   `resolve_whole_identifier` and `resolve_identifier_in_text`, tried after
+   the Tier 1 rules; `resolve_identifier_local` is unchanged, so
+   `get_standard`, `resolve_standard_identifier` and citation enrichment
+   still find these records through the catalogue, as they did. A type is
+   part of the identifier: `ISO/IEC 27016:2014`, `ISO/IEC TR 27016:2014` and
+   `ISO/IEC TS 27016:2014` are three keys. Drafts (`ISO/DIS`, `ISO/FDIS`)
+   carry no year and stay unmatched.
 
 The whole-identifier rule narrows the maintainer's decision, which said
 only "matched through the existing normalisation". It was posted on #785

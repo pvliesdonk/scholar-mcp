@@ -24,6 +24,7 @@ from scholar_mcp._standards_client import (
     _NISTFetcher,
     _spell_mods_sp_number,
     _W3CFetcher,
+    resolve_identifier_in_text,
     resolve_identifier_local,
     resolve_whole_identifier,
 )
@@ -3263,6 +3264,16 @@ def test_mods_url_falls_back_and_date_may_be_absent() -> None:
         ("see RFC 9000", None),
         ("NEN-EN-IEC 62443-4-1:2018", None),
         ("4", None),
+        ("ISO/IEC TR 99020:2014", ("ISO/IEC TR 99020:2014", "ISO/IEC")),
+        ("IEC/TR 99021-2-3:2015", ("IEC TR 99021-2-3:2015", "IEC")),
+        ("ISO TS 99022-1:2019", ("ISO/TS 99022-1:2019", "ISO")),
+        ("iso/sae 99023:2021", ("ISO/SAE 99023:2021", "ISO")),
+        ("ISO/IEC GUIDE 99024-3:2008", ("ISO/IEC Guide 99024-3:2008", "ISO/IEC")),
+        ("ISO/ASTM TR 99025:2023", ("ISO/ASTM TR 99025:2023", "ISO")),
+        ("IEC PAS 99026:2004", ("IEC PAS 99026:2004", "IEC")),
+        ("ISO/IEC TR 99020:2014/Amd 1:2020", None),
+        ("ISO/IEC TR 99020", None),
+        ("see ISO/TS 99022-1:2019", None),
     ],
 )
 def test_resolve_whole_identifier_needs_the_whole_text(
@@ -3271,6 +3282,37 @@ def test_resolve_whole_identifier_needs_the_whole_text(
     """Only text that is all identifier resolves; a dropped suffix or prefix does not.
 
     ``resolve_identifier_local`` resolves every one of the suffixed and
-    prefixed forms here to its base identifier.
+    prefixed forms here to its base identifier. A deliverable type
+    (``TR``, ``TS``, ``PAS``, ``Guide``) or a second body other than IEC or
+    IEEE resolves in either of the catalogue's spellings (#812).
     """
     assert resolve_whole_identifier(raw) == expected
+
+
+@pytest.mark.parametrize(
+    "raw",
+    ["ISO/IEC TR 99020:2014", "IEC TS 99021:2009", "ISO/SAE 99023:2021"],
+)
+def test_deliverable_forms_leave_the_local_resolver_alone(raw: str) -> None:
+    """``get_standard`` keeps finding these through the catalogue, as before.
+
+    Only whole-identifier matching (the personal library) learns the
+    deliverable forms; the Tier 1 resolver that routes ``get_standard``,
+    ``resolve_standard_identifier`` and citation enrichment does not (#812).
+    """
+    assert resolve_identifier_local(raw) is None
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("ISO/IEC TR 99020:2014/Amd 1:2020", ("ISO/IEC TR 99020:2014", "ISO/IEC")),
+        ("IEC 62304:2006/AMD1:2015", ("IEC 62304:2006", "IEC")),
+        ("A Widget Report", None),
+    ],
+)
+def test_resolve_identifier_in_text_finds_deliverable_forms_with_text_around(
+    raw: str, expected: tuple[str, str] | None
+) -> None:
+    """The first identifier in the text resolves, the deliverable forms included."""
+    assert resolve_identifier_in_text(raw) == expected
