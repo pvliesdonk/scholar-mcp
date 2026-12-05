@@ -257,6 +257,12 @@ build-backend = "hatchling.build"
 #   constraint-dependencies = [
 #     "numpy<2.5",  # until: https://github.com/<org>/<repo>/issues/123
 #   ]
+#
+# Resolve the lock only for Python 3.11.5 and later.  Every Soup Sieve release
+# that fixes GHSA-mmhr-3c5m-f64f and GHSA-6655-6qjp-jx7x requires 3.11.5, so a
+# lock that also covered 3.11.0-3.11.4 had to keep the vulnerable 2.10 for
+# them, and no dependency update could remove it.
+environments = ["python_full_version >= '3.11.5'"]
 # PROJECT-UV-END
 
 [tool.hatch.build.targets.wheel]
