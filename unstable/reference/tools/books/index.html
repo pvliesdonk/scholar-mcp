@@ -1173,6 +1173,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../use/personal-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../use/organise-your-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Organise your library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../use/standards/" class="md-nav__link">
         
   
@@ -1729,6 +1785,34 @@
     
   
     Standards
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../personal-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal library
   
 
     
@@ -2432,6 +2516,10 @@ year, ISBNs, Open Library IDs, cover URL, and subjects.</p>
 <p>Open Library is politeness-rate-limited, so a busy moment may answer
 with a job handle to poll using <code>get_job_result</code> instead of the
 record itself.</p>
+<p>When the server's personal library (documents the operator obtained by
+hand) holds the book, matched by its ISBN, the record also carries
+<code>library</code>: the entry's <code>citekey</code> plus a <code>file_exists</code> flag checked
+when the call is made.</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>
@@ -2464,7 +2552,8 @@ record itself.</p>
 </tbody>
 </table>
 <p><strong>Returns</strong></p>
-<p>The book record, or <code>{"error": "not_found"}</code> if not found.</p>
+<p>The book record, or <code>{"error": "not_found"}</code> if not found. A book
+the personal library holds also carries <code>library</code>, <code>{"citekey", "file_exists"}</code>; any other book has no such key.</p>
 <!-- DOMAIN-EXAMPLE-get_book-START -->
 <p><strong>Identifier formats:</strong></p>
 <table>

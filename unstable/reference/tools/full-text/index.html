@@ -1173,6 +1173,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../use/personal-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../use/organise-your-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Organise your library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../use/standards/" class="md-nav__link">
         
   
@@ -1632,6 +1688,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#create_download_link" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        create_download_link
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1740,6 +1807,34 @@
     
   
     Standards
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../personal-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal library
   
 
     
@@ -2335,6 +2430,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#create_download_link" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        create_download_link
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2360,20 +2466,25 @@
 <h1 id="full-text">Full text<a class="headerlink" href="#full-text" title="Permanent link">&para;</a></h1>
 <!-- DOMAIN-INTRO-START -->
 <!-- A short orientation for this page; task guidance belongs under Use. Kept across regeneration. -->
-<p>These tools write to the local cache, so they're hidden when <code>SCHOLAR_MCP_READ_ONLY=true</code> (the default). Converted Markdown comes back in pages of 20,000 characters by default; see <a href="../../../use/background-jobs/">Background jobs</a> for why conversions usually answer with a job handle.</p>
+<p>These tools are hidden when <code>SCHOLAR_MCP_READ_ONLY=true</code> (the default). All but <code>create_download_link</code> write to the local cache; that one hands out a PDF the server already holds, and is hidden with <code>create_upload_link</code>, whose link route it shares. Converted Markdown comes back in pages of 20,000 characters by default; see <a href="../../../use/background-jobs/">Background jobs</a> for why conversions usually answer with a job handle.</p>
 <!-- DOMAIN-INTRO-END -->
 
 <h2 id="fetch_paper_pdf"><code>fetch_paper_pdf</code><a class="headerlink" href="#fetch_paper_pdf" title="Permanent link">&para;</a></h2>
 <p><strong>Fetch Paper PDF.</strong> Changes state, not destructive. Reaches outside the server. Tags: <code>write</code>.</p>
 <p>Download the PDF of a paper.</p>
-<p>Tries the Semantic Scholar open-access URL first. When that is
+<p>Looks first in this server's cache and in the operator's personal
+library, then tries the Semantic Scholar open-access URL. When that is
 missing, fails or serves something other than a PDF, it tries
 alternative sources, one after another: ArXiv (from <code>externalIds</code>), PubMed
 Central, and Unpaywall (by DOI, requires <code>SCHOLAR_MCP_CONTACT_EMAIL</code>).
 A failure lists every source tried under <code>attempts</code>.</p>
-<p>Skips download if the file already exists locally, which answers
-immediately; a fresh download usually takes 10-30 seconds and may
-be returned as a background job handle instead.</p>
+<p>A library copy is the operator's own file, returned in place with
+source <code>library</code> and the entry's <code>citekey</code>; when Semantic Scholar
+has no record of the paper, <code>library_entry</code> carries the entry's own
+title, authors and identifiers.</p>
+<p>A PDF already in the cache or the library needs no download; a fresh
+download usually takes 10-30 seconds and may be returned as a
+background job handle instead.</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>
@@ -2396,7 +2507,11 @@ be returned as a background job handle instead.</p>
 <p><strong>Returns</strong></p>
 <p><code>{"path": "...", "source": "..."}</code> on success, or a
 structured error dict. The <code>source</code> field indicates where the
-PDF was obtained (<code>s2_oa</code>, <code>arxiv</code>, <code>pmc</code>, <code>unpaywall</code>).</p>
+PDF was obtained (<code>cache</code>, <code>library</code>, <code>s2_oa</code>, <code>arxiv</code>,
+<code>pmc</code>, <code>unpaywall</code>). A library copy adds <code>citekey</code>, and
+<code>library_entry</code> (the entry's citation key, entry type, title, authors,
+year and identifiers) when Semantic Scholar did not resolve the
+identifier or could not be reached.</p>
 <!-- DOMAIN-EXAMPLE-fetch_paper_pdf-START -->
 <p>A response looks like <code>{"path": "/data/scholar-mcp/pdfs/&lt;id&gt;.pdf", "source": "s2_oa"}</code>. The error forms are:</p>
 <ul>
@@ -2405,7 +2520,15 @@ PDF was obtained (<code>s2_oa</code>, <code>arxiv</code>, <code>pmc</code>, <cod
 <li><code>{"error": "not_pdf"}</code>: the response body does not begin with the PDF header</li>
 </ul>
 <p>Unless the operator turned <a href="../../../use/pdf-conversion/#access-links-for-licensed-papers">access links</a> off, each of these three also carries <code>access_links</code>, a list of <code>{"label", "url"}</code> routes to the paper (by default its doi.org link), and a <code>note</code> for the model. A paper with nothing to fill a route, such as one without a DOI under the default, gets neither.</p>
-<p>Paper metadata is read from the same 30-day cache <code>get_paper</code> uses, and a freshly resolved record is written back to it. A repeat call for the same paper needs no Semantic Scholar request.</p>
+<p>Paper metadata is read from the same 30-day cache <code>get_paper</code> uses, and a freshly resolved record is written back to it. A repeat call for the same paper needs no Semantic Scholar request, except for a library copy of a paper Semantic Scholar has no record of: each call for it asks once.</p>
+<p>A paper from the operator's <a href="../../../use/personal-library/">personal library</a> comes back as the library file itself. When Semantic Scholar did not resolve the identifier, the entry describes the paper:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/data/library/docs/smith2020.pdf"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"source"</span><span class="p">:</span><span class="w"> </span><span class="s2">"library"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"citekey"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Smith2020"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"library_entry"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"citekey"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Smith2020"</span><span class="p">,</span><span class="w"> </span><span class="nt">"entry_type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"article"</span><span class="p">,</span><span class="w"> </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"..."</span><span class="p">,</span><span class="w"> </span><span class="nt">"authors"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"Smith, Jane"</span><span class="p">],</span><span class="w"> </span><span class="nt">"year"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2020"</span><span class="p">,</span><span class="w"> </span><span class="nt">"doi"</span><span class="p">:</span><span class="w"> </span><span class="s2">"10.1234/..."</span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
 <!-- DOMAIN-EXAMPLE-fetch_paper_pdf-END -->
 
 <h2 id="convert_pdf_to_markdown"><code>convert_pdf_to_markdown</code><a class="headerlink" href="#convert_pdf_to_markdown" title="Permanent link">&para;</a></h2>
@@ -2476,18 +2599,23 @@ document in one response.</p>
 <h2 id="fetch_and_convert"><code>fetch_and_convert</code><a class="headerlink" href="#fetch_and_convert" title="Permanent link">&para;</a></h2>
 <p><strong>Fetch and Convert Paper.</strong> Changes state, not destructive. Reaches outside the server. Tags: <code>write</code>.</p>
 <p>Resolve a paper, download its PDF, and convert to Markdown.</p>
-<p>Tries the Semantic Scholar open-access URL first, then alternative
-sources (ArXiv, PubMed Central, Unpaywall) until one serves a PDF;
-a failure lists every source tried under <code>attempts</code>. Each stage fails
-gracefully: metadata is always returned if the paper resolves,
+<p>Looks first in this server's cache and in the operator's personal
+library, then tries the Semantic Scholar open-access URL, then
+alternative sources (ArXiv, PubMed Central, Unpaywall) until one serves
+a PDF; a failure lists every source tried under <code>attempts</code>. Each stage
+fails gracefully: metadata is always returned if the paper resolves,
 even if PDF download or conversion fails.</p>
+<p>A library copy is reported as <code>pdf_source</code> <code>library</code> with the
+entry's <code>citekey</code>; when Semantic Scholar has no record of the paper,
+<code>library_entry</code> carries the entry's own title, authors and
+identifiers in place of <code>metadata</code>.</p>
 <p>The full pipeline typically takes 1-5 minutes, so expect a
 background job handle rather than an inline result.</p>
 <p>Tip: start with <code>use_vlm=false</code> (the default). Standard conversion
 handles most papers well. Only retry with <code>use_vlm=true</code> when the
 result has garbled formulas or missing figure descriptions.</p>
-<p>VLM and standard results are cached separately (<code>&lt;id&gt;.md</code> vs
-<code>&lt;id&gt;_vlm.md</code>), so switching modes never overwrites a previous
+<p>VLM and standard results are cached separately (<code>&lt;name&gt;.md</code> vs
+<code>&lt;name&gt;_vlm.md</code>), so switching modes never overwrites a previous
 conversion. When VLM is requested but not configured, the response
 includes a <code>vlm_skip_reason</code> field explaining why.</p>
 <p>Markdown is returned in pages of at most 20,000 characters. When
@@ -2534,7 +2662,12 @@ document in one response.</p>
 </table>
 <p><strong>Returns</strong></p>
 <p><code>metadata</code> and <code>markdown</code> on full success, or <code>metadata</code>
-plus an <code>error</code> key if a stage fails.</p>
+plus an <code>error</code> key if a stage fails. <code>pdf_source</code> names where
+the PDF came from (<code>cache</code>, <code>library</code>, <code>s2_oa</code>, <code>arxiv</code>,
+<code>pmc</code>, <code>unpaywall</code>). A library copy adds <code>citekey</code>; when
+Semantic Scholar did not resolve the identifier or could not be
+reached, <code>library_entry</code> (the entry's citation key, entry type, title,
+authors, year and identifiers) takes the place of <code>metadata</code>.</p>
 <!-- DOMAIN-EXAMPLE-fetch_and_convert-START -->
 <p>On full success, a response looks like:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
@@ -2547,7 +2680,8 @@ plus an <code>error</code> key if a stage fails.</p>
 <span class="p">}</span>
 </code></pre></div>
 <p>A successful HTTP response whose body does not begin with <code>%PDF-</code> returns <code>{"error": "not_pdf"}</code> before conversion. The <code>pdf_source</code> field indicates the download source.</p>
-<p>The <code>metadata</code> block is read from the same 30-day cache <code>get_paper</code> uses, and a freshly resolved record is written back to it. A call whose PDF and Markdown are both already on disk makes no Semantic Scholar request at all.</p>
+<p>A paper from the operator's <a href="../../../use/personal-library/">personal library</a> is converted from the library file itself, and its Markdown is cached under a name made from the entry's citation key (<code>md/library_Smith2020_&lt;digest&gt;.md</code>), so two documents with one file name never share a conversion. The digest also covers the file's path, size and modification time, so a document replaced under the same citation key is converted again. The response adds <code>citekey</code>; when Semantic Scholar did not resolve the identifier, <code>library_entry</code> takes the place of <code>metadata</code>.</p>
+<p>The <code>metadata</code> block is read from the same 30-day cache <code>get_paper</code> uses, and a freshly resolved record is written back to it. A call whose PDF and Markdown are both already on disk makes no Semantic Scholar request at all, except for a library copy of a paper Semantic Scholar has no record of: each call for it asks once.</p>
 <p>See <a href="../../../use/pdf-conversion/">PDF Conversion guide</a> for setup instructions.</p>
 <!-- DOMAIN-EXAMPLE-fetch_and_convert-END -->
 
@@ -2685,6 +2819,56 @@ identifier or <code>pdf_path</code> without one.</p>
 </code></pre></div>
 <p>After that, <code>fetch_and_convert</code> with the same identifier returns the paged Markdown.</p>
 <!-- DOMAIN-EXAMPLE-create_upload_link-END -->
+
+<h2 id="create_download_link"><code>create_download_link</code><a class="headerlink" href="#create_download_link" title="Permanent link">&para;</a></h2>
+<p><strong>Create PDF Download Link.</strong> Read-only. Tags: <code>write</code>.</p>
+<p>Create a one-time link for downloading a PDF this server holds.</p>
+<p>Use it when the user, or a program on another machine, needs the
+file itself rather than its text. The file travels by one HTTP GET
+to the returned URL, outside the conversation; never read it into
+the conversation. It serves PDFs in this server's PDF cache and
+personal library.</p>
+<p><strong>Parameters</strong></p>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>path</code></td>
+<td><code>string</code></td>
+<td>required</td>
+<td>Path of a PDF on this server, exactly as returned: path from <code>fetch_paper_pdf</code>; <code>pdf_path</code> from <code>fetch_and_convert</code>, <code>fetch_pdf_by_url</code> or <code>create_upload_link</code>; <code>file_path</code> from <code>search_library</code>.</td>
+</tr>
+<tr>
+<td><code>ttl_s</code></td>
+<td><code>number \| null</code></td>
+<td><code>null</code></td>
+<td>Link lifetime in seconds. Omit it for the server default. Values above the server's maximum are capped.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Returns</strong></p>
+<p><code>url</code>, <code>expires_in_s</code> and <code>filename</code>, the name the file is
+served under.</p>
+<!-- DOMAIN-EXAMPLE-create_download_link-START -->
+<p>The tool exists only on an HTTP deployment with <code>SCHOLAR_MCP_BASE_URL</code> set. Given the <code>path</code> that <code>fetch_paper_pdf</code> returned, a response looks like:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://mcp.example.com/transfer/&lt;token&gt;"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"expires_in_s"</span><span class="p">:</span><span class="w"> </span><span class="mf">3600.0</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"filename"</span><span class="p">:</span><span class="w"> </span><span class="s2">"649def34f8be52c8b66281af98ae884c09aef38b.pdf"</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Whoever needs the file fetches it with one request:</p>
+<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-o<span class="w"> </span>paper.pdf<span class="w"> </span><span class="s2">"https://mcp.example.com/transfer/&lt;token&gt;"</span>
+</code></pre></div>
+<p>It serves PDFs in the PDF cache and under the personal library's root only, and checks the file again when the link is fetched.</p>
+<!-- DOMAIN-EXAMPLE-create_download_link-END -->
 
 
 

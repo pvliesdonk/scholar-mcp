@@ -1245,6 +1245,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../../use/personal-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../use/organise-your-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Organise your library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../use/standards/" class="md-nav__link">
         
   
@@ -1704,6 +1760,34 @@
     
   
     Standards
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/tools/personal-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal library
   
 
     
@@ -2369,8 +2453,9 @@
 <p>A link pasted into a chat or written to a log is a live credential until it is used or expires, since nothing else guards the route. A shorter default lifetime narrows that window; the model can still ask for less with the tool's <code>ttl_s</code> argument, never for more than the ceiling.</p>
 <!-- DOMAIN-TRANSFER-EXTRA-START -->
 <!-- What a `ref` is for this server (a path, an id), which destinations an upload may name, and any overwrite rule; kept across copier update. -->
-<p>Scholar MCP mints upload links only, through its own tool <code>create_upload_link</code> in place of the generic pair, and only when <code>SCHOLAR_MCP_BASE_URL</code> is set. Without it the server starts as before, with no upload tool and no route. Converted text comes back from the conversion tools in pages, so the server mints no download links.</p>
-<p>The tool takes a paper identifier, or nothing. With an identifier, the upload lands where the PDF cache keeps that paper, so <code>fetch_and_convert</code> finds it. Without one, the server picks a fresh file name and returns its <code>pdf_path</code>. An upload whose bytes do not begin with <code>%PDF-</code> answers <code>415</code>, and the link stays usable for the right file. One sent to a paper that already has a valid stored PDF answers <code>409</code>, and keeps answering it until <code>create_upload_link</code> with <code>replace</code> removes the stored file.</p>
+<p>Scholar MCP mints links through its own two tools in place of the generic pair: <code>create_upload_link</code> and <code>create_download_link</code>. Both exist only when <code>SCHOLAR_MCP_BASE_URL</code> is set and <code>SCHOLAR_MCP_READ_ONLY</code> is <code>false</code>. Without the base URL the server starts as before, with neither tool and no route.</p>
+<p><code>create_download_link</code> takes a PDF path one of the server's tools returned: the <code>path</code> from <code>fetch_paper_pdf</code>, the <code>pdf_path</code> from <code>fetch_and_convert</code>, <code>fetch_pdf_by_url</code>, <code>fetch_patent_pdf</code> or <code>create_upload_link</code>, or the <code>file_path</code> from <code>search_library</code>. The <code>path</code> that <code>convert_pdf_to_markdown</code> returns names a Markdown file and is refused. It serves PDFs in the cache's <code>pdfs</code> folder and under the personal library's root only; any other path, including one that leads out through <code>..</code> or a symbolic link, is refused when the link is minted. The server checks the file again when the link is fetched. A file now reached through a link out of those folders answers <code>403</code>, and one that is gone or no longer a PDF answers <code>410</code>; the link stays usable on either, until it expires. A permission problem on a served file also means <code>403</code>, with a <code>pdf_download_refused reason=unreadable</code> WARNING naming the file. Converted text comes back from the conversion tools in pages, so there is no download link for Markdown.</p>
+<p><code>create_upload_link</code> takes a paper identifier, or nothing. With an identifier, the upload lands where the PDF cache keeps that paper, so <code>fetch_and_convert</code> finds it. Without one, the server picks a fresh file name and returns its <code>pdf_path</code>. An upload whose bytes do not begin with <code>%PDF-</code> answers <code>415</code>, and the link stays usable for the right file. One sent to a paper that already has a valid stored PDF answers <code>409</code>, and keeps answering it until <code>create_upload_link</code> with <code>replace</code> removes the stored file.</p>
 <!-- DOMAIN-TRANSFER-EXTRA-END -->
 
 

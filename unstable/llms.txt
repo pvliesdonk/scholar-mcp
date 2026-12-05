@@ -36,6 +36,8 @@
 - [Automatic enrichment](https://pvliesdonk.github.io/scholar-mcp/unstable/use/enrichment/index.md): Which extra sources scholar-mcp consults to fill in paper and book records, and what each adds.
 - [Citation graphs](https://pvliesdonk.github.io/scholar-mcp/unstable/use/citation-graphs/index.md): How to explore citation networks with Scholar MCP: forward and backward walks, graph traversal and bridge papers.
 - [PDF conversion](https://pvliesdonk.github.io/scholar-mcp/unstable/use/pdf-conversion/index.md): How to download open-access PDFs and convert them to Markdown with docling-serve, with or without VLM enrichment.
+- [Personal library](https://pvliesdonk.github.io/scholar-mcp/unstable/use/personal-library/index.md): How to point Scholar MCP at a BibTeX file describing documents you obtained yourself, and what the server reports about it.
+- [Organise your library](https://pvliesdonk.github.io/scholar-mcp/unstable/use/organise-your-library/index.md): How to keep a BibTeX library and its documents, from Zotero or another reference manager, so that Scholar MCP finds every document you hold and attaches it to the right record.
 - [Standards sync](https://pvliesdonk.github.io/scholar-mcp/unstable/use/standards/index.md): How to sync ISO, IEC and IEEE standards metadata into the local cache with the sync-standards command.
 
 ## Reference
@@ -52,6 +54,7 @@
 - [Patents](https://pvliesdonk.github.io/scholar-mcp/unstable/reference/tools/patents/index.md): Reference for the Patents group of tools.
 - [Books](https://pvliesdonk.github.io/scholar-mcp/unstable/reference/tools/books/index.md): Reference for the Books group of tools.
 - [Standards](https://pvliesdonk.github.io/scholar-mcp/unstable/reference/tools/standards/index.md): Reference for the Standards group of tools.
+- [Personal library](https://pvliesdonk.github.io/scholar-mcp/unstable/reference/tools/personal-library/index.md): Reference for the Personal library group of tools.
 - [Jobs](https://pvliesdonk.github.io/scholar-mcp/unstable/reference/tools/jobs/index.md): Reference for the Jobs group of tools.
 - [Server info](https://pvliesdonk.github.io/scholar-mcp/unstable/reference/tools/server_info/index.md): Reference for the Server info group of tools.
 - [Resources](https://pvliesdonk.github.io/scholar-mcp/unstable/reference/resources/index.md): The resources and resource templates this server serves.

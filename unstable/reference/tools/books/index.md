@@ -72,6 +72,8 @@ Fetch book metadata by ISBN or Open Library ID.
 
 Open Library is politeness-rate-limited, so a busy moment may answer with a job handle to poll using `get_job_result` instead of the record itself.
 
+When the server's personal library (documents the operator obtained by hand) holds the book, matched by its ISBN, the record also carries `library`: the entry's `citekey` plus a `file_exists` flag checked when the call is made.
+
 **Parameters**
 
 | Name             | Type      | Default  | Description                                                                                                                                  |
@@ -82,7 +84,7 @@ Open Library is politeness-rate-limited, so a busy moment may answer with a job 
 
 **Returns**
 
-The book record, or `{"error": "not_found"}` if not found.
+The book record, or `{"error": "not_found"}` if not found. A book the personal library holds also carries `library`, `{"citekey", "file_exists"}`; any other book has no such key.
 
 **Identifier formats:**
 

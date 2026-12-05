@@ -289,6 +289,13 @@ A `403 Forbidden` remains the cheaper signal when S2 does send one: `s2_key_forb
 | -------------------------- | ------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SCHOLAR_MCP_ACCESS_LINKS` | (none)  | No       | Links to a paper through your library, offered when no PDF can be fetched and with each paper lookup: a JSON list of objects with a label and an http(s) URL template, in priority order. Placeholders: {doi}, {doi_url} (the encoded doi.org URL, for wrapping), {openurl} (OpenURL 1.0), {openurl_0_1} and {openurl_hybrid}. Unset means one doi.org link; an empty list turns links off. The server never opens these links. See the PDF conversion guide for examples. |
 
+### Personal library
+
+| Variable                   | Default | Required | Description                                                                                                                                                                                |
+| -------------------------- | ------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SCHOLAR_MCP_LIBRARY_BIB`  | (none)  | No       | Path of a BibTeX file describing documents you hold yourself, each named in its entry's file field. Read on first use and again whenever it changes. Unset turns the personal library off. |
+| `SCHOLAR_MCP_LIBRARY_ROOT` | (none)  | No       | Folder that relative paths in the BibTeX file field resolve against. Unset means the folder holding the BibTeX file.                                                                       |
+
 ### Jobs
 
 | Variable                           | Default  | Required | Description                                                                                                                                |

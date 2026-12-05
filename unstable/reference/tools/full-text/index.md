@@ -1,6 +1,6 @@
 # Full text
 
-These tools write to the local cache, so they're hidden when `SCHOLAR_MCP_READ_ONLY=true` (the default). Converted Markdown comes back in pages of 20,000 characters by default; see [Background jobs](https://pvliesdonk.github.io/scholar-mcp/unstable/use/background-jobs/index.md) for why conversions usually answer with a job handle.
+These tools are hidden when `SCHOLAR_MCP_READ_ONLY=true` (the default). All but `create_download_link` write to the local cache; that one hands out a PDF the server already holds, and is hidden with `create_upload_link`, whose link route it shares. Converted Markdown comes back in pages of 20,000 characters by default; see [Background jobs](https://pvliesdonk.github.io/scholar-mcp/unstable/use/background-jobs/index.md) for why conversions usually answer with a job handle.
 
 ## `fetch_paper_pdf`
 
@@ -8,9 +8,11 @@ These tools write to the local cache, so they're hidden when `SCHOLAR_MCP_READ_O
 
 Download the PDF of a paper.
 
-Tries the Semantic Scholar open-access URL first. When that is missing, fails or serves something other than a PDF, it tries alternative sources, one after another: ArXiv (from `externalIds`), PubMed Central, and Unpaywall (by DOI, requires `SCHOLAR_MCP_CONTACT_EMAIL`). A failure lists every source tried under `attempts`.
+Looks first in this server's cache and in the operator's personal library, then tries the Semantic Scholar open-access URL. When that is missing, fails or serves something other than a PDF, it tries alternative sources, one after another: ArXiv (from `externalIds`), PubMed Central, and Unpaywall (by DOI, requires `SCHOLAR_MCP_CONTACT_EMAIL`). A failure lists every source tried under `attempts`.
 
-Skips download if the file already exists locally, which answers immediately; a fresh download usually takes 10-30 seconds and may be returned as a background job handle instead.
+A library copy is the operator's own file, returned in place with source `library` and the entry's `citekey`; when Semantic Scholar has no record of the paper, `library_entry` carries the entry's own title, authors and identifiers.
+
+A PDF already in the cache or the library needs no download; a fresh download usually takes 10-30 seconds and may be returned as a background job handle instead.
 
 **Parameters**
 
@@ -20,7 +22,7 @@ Skips download if the file already exists locally, which answers immediately; a 
 
 **Returns**
 
-`{"path": "...", "source": "..."}` on success, or a structured error dict. The `source` field indicates where the PDF was obtained (`s2_oa`, `arxiv`, `pmc`, `unpaywall`).
+`{"path": "...", "source": "..."}` on success, or a structured error dict. The `source` field indicates where the PDF was obtained (`cache`, `library`, `s2_oa`, `arxiv`, `pmc`, `unpaywall`). A library copy adds `citekey`, and `library_entry` (the entry's citation key, entry type, title, authors, year and identifiers) when Semantic Scholar did not resolve the identifier or could not be reached.
 
 A response looks like `{"path": "/data/scholar-mcp/pdfs/<id>.pdf", "source": "s2_oa"}`. The error forms are:
 
@@ -30,7 +32,18 @@ A response looks like `{"path": "/data/scholar-mcp/pdfs/<id>.pdf", "source": "s2
 
 Unless the operator turned [access links](https://pvliesdonk.github.io/scholar-mcp/unstable/use/pdf-conversion/#access-links-for-licensed-papers) off, each of these three also carries `access_links`, a list of `{"label", "url"}` routes to the paper (by default its doi.org link), and a `note` for the model. A paper with nothing to fill a route, such as one without a DOI under the default, gets neither.
 
-Paper metadata is read from the same 30-day cache `get_paper` uses, and a freshly resolved record is written back to it. A repeat call for the same paper needs no Semantic Scholar request.
+Paper metadata is read from the same 30-day cache `get_paper` uses, and a freshly resolved record is written back to it. A repeat call for the same paper needs no Semantic Scholar request, except for a library copy of a paper Semantic Scholar has no record of: each call for it asks once.
+
+A paper from the operator's [personal library](https://pvliesdonk.github.io/scholar-mcp/unstable/use/personal-library/index.md) comes back as the library file itself. When Semantic Scholar did not resolve the identifier, the entry describes the paper:
+
+```
+{
+  "path": "/data/library/docs/smith2020.pdf",
+  "source": "library",
+  "citekey": "Smith2020",
+  "library_entry": {"citekey": "Smith2020", "entry_type": "article", "title": "...", "authors": ["Smith, Jane"], "year": "2020", "doi": "10.1234/..."}
+}
+```
 
 ## `convert_pdf_to_markdown`
 
@@ -73,13 +86,15 @@ Requires `SCHOLAR_MCP_DOCLING_URL` to be set. VLM enrichment also requires `SCHO
 
 Resolve a paper, download its PDF, and convert to Markdown.
 
-Tries the Semantic Scholar open-access URL first, then alternative sources (ArXiv, PubMed Central, Unpaywall) until one serves a PDF; a failure lists every source tried under `attempts`. Each stage fails gracefully: metadata is always returned if the paper resolves, even if PDF download or conversion fails.
+Looks first in this server's cache and in the operator's personal library, then tries the Semantic Scholar open-access URL, then alternative sources (ArXiv, PubMed Central, Unpaywall) until one serves a PDF; a failure lists every source tried under `attempts`. Each stage fails gracefully: metadata is always returned if the paper resolves, even if PDF download or conversion fails.
+
+A library copy is reported as `pdf_source` `library` with the entry's `citekey`; when Semantic Scholar has no record of the paper, `library_entry` carries the entry's own title, authors and identifiers in place of `metadata`.
 
 The full pipeline typically takes 1-5 minutes, so expect a background job handle rather than an inline result.
 
 Tip: start with `use_vlm=false` (the default). Standard conversion handles most papers well. Only retry with `use_vlm=true` when the result has garbled formulas or missing figure descriptions.
 
-VLM and standard results are cached separately (`<id>.md` vs `<id>_vlm.md`), so switching modes never overwrites a previous conversion. When VLM is requested but not configured, the response includes a `vlm_skip_reason` field explaining why.
+VLM and standard results are cached separately (`<name>.md` vs `<name>_vlm.md`), so switching modes never overwrites a previous conversion. When VLM is requested but not configured, the response includes a `vlm_skip_reason` field explaining why.
 
 Markdown is returned in pages of at most 20,000 characters. When `next_offset` is present, call this tool again with that value as `text_offset`; the cached conversion makes later pages inexpensive. Set `max_chars` to null only when the client can accept the complete document in one response.
 
@@ -94,7 +109,7 @@ Markdown is returned in pages of at most 20,000 characters. When `next_offset` i
 
 **Returns**
 
-`metadata` and `markdown` on full success, or `metadata` plus an `error` key if a stage fails.
+`metadata` and `markdown` on full success, or `metadata` plus an `error` key if a stage fails. `pdf_source` names where the PDF came from (`cache`, `library`, `s2_oa`, `arxiv`, `pmc`, `unpaywall`). A library copy adds `citekey`; when Semantic Scholar did not resolve the identifier or could not be reached, `library_entry` (the entry's citation key, entry type, title, authors, year and identifiers) takes the place of `metadata`.
 
 On full success, a response looks like:
 
@@ -111,7 +126,9 @@ On full success, a response looks like:
 
 A successful HTTP response whose body does not begin with `%PDF-` returns `{"error": "not_pdf"}` before conversion. The `pdf_source` field indicates the download source.
 
-The `metadata` block is read from the same 30-day cache `get_paper` uses, and a freshly resolved record is written back to it. A call whose PDF and Markdown are both already on disk makes no Semantic Scholar request at all.
+A paper from the operator's [personal library](https://pvliesdonk.github.io/scholar-mcp/unstable/use/personal-library/index.md) is converted from the library file itself, and its Markdown is cached under a name made from the entry's citation key (`md/library_Smith2020_<digest>.md`), so two documents with one file name never share a conversion. The digest also covers the file's path, size and modification time, so a document replaced under the same citation key is converted again. The response adds `citekey`; when Semantic Scholar did not resolve the identifier, `library_entry` takes the place of `metadata`.
+
+The `metadata` block is read from the same 30-day cache `get_paper` uses, and a freshly resolved record is written back to it. A call whose PDF and Markdown are both already on disk makes no Semantic Scholar request at all, except for a library copy of a paper Semantic Scholar has no record of: each call for it asks once.
 
 See [PDF Conversion guide](https://pvliesdonk.github.io/scholar-mcp/unstable/use/pdf-conversion/index.md) for setup instructions.
 
@@ -193,3 +210,40 @@ curl -X PUT --data-binary @paper.pdf "https://mcp.example.com/transfer/<token>"
 ```
 
 After that, `fetch_and_convert` with the same identifier returns the paged Markdown.
+
+## `create_download_link`
+
+**Create PDF Download Link.** Read-only. Tags: `write`.
+
+Create a one-time link for downloading a PDF this server holds.
+
+Use it when the user, or a program on another machine, needs the file itself rather than its text. The file travels by one HTTP GET to the returned URL, outside the conversation; never read it into the conversation. It serves PDFs in this server's PDF cache and personal library.
+
+**Parameters**
+
+| Name    | Type             | Default  | Description                                                                                                                                                                                         |
+| ------- | ---------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `path`  | `string`         | required | Path of a PDF on this server, exactly as returned: path from `fetch_paper_pdf`; `pdf_path` from `fetch_and_convert`, `fetch_pdf_by_url` or `create_upload_link`; `file_path` from `search_library`. |
+| `ttl_s` | `number \| null` | `null`   | Link lifetime in seconds. Omit it for the server default. Values above the server's maximum are capped.                                                                                             |
+
+**Returns**
+
+`url`, `expires_in_s` and `filename`, the name the file is served under.
+
+The tool exists only on an HTTP deployment with `SCHOLAR_MCP_BASE_URL` set. Given the `path` that `fetch_paper_pdf` returned, a response looks like:
+
+```
+{
+  "url": "https://mcp.example.com/transfer/<token>",
+  "expires_in_s": 3600.0,
+  "filename": "649def34f8be52c8b66281af98ae884c09aef38b.pdf"
+}
+```
+
+Whoever needs the file fetches it with one request:
+
+```
+curl -o paper.pdf "https://mcp.example.com/transfer/<token>"
+```
+
+It serves PDFs in the PDF cache and under the personal library's root only, and checks the file again when the link is fetched.

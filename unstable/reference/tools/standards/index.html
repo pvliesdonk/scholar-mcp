@@ -16,7 +16,7 @@
         <link rel="prev" href="../books/">
       
       
-        <link rel="next" href="../jobs/">
+        <link rel="next" href="../personal-library/">
       
       
         
@@ -1173,6 +1173,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../use/personal-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../use/organise-your-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Organise your library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../use/standards/" class="md-nav__link">
         
   
@@ -1737,6 +1793,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../personal-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -2444,15 +2528,22 @@ an <code>error</code>: the results that did arrive are usable, and the bodies in
 <p>Retrieve a standard by identifier (canonical or fuzzy).</p>
 <p>Resolves fuzzy inputs (such as <code>rfc9000</code> or <code>nist 800-53 rev 5</code>) to
 their canonical form before fetching. With <code>fetch_full_text=True</code> and
-docling configured, downloads and converts the full text.</p>
+docling configured, converts the full text: the operator's library copy
+when there is one, otherwise the download at <code>full_text_url</code>.</p>
 <p>With <code>fetch_full_text=True</code> the docling conversion takes minutes, so
 such a call returns a job handle to poll with <code>get_job_result</code> rather
 than the record itself. Without it, and on a cache hit, the record comes
 back directly.</p>
 <p>A conversion that fails still returns the record, with the reason in
-<code>full_text_error</code>; <code>full_text_url</code> is there to fetch by hand. No
-<code>full_text</code> and no <code>full_text_error</code> means none was on offer, or
-docling is not configured. Neither is worth retrying.</p>
+<code>full_text_error</code>; a <code>full_text_url</code>, when present, can be fetched
+by hand. No <code>full_text</code> and no <code>full_text_error</code> means none was on
+offer, or docling is not configured. Neither is worth retrying.</p>
+<p>A <code>library</code> object means the operator's personal library holds this
+standard: its <code>citekey</code> and whether the document is on the server
+(<code>file_exists</code>). When that copy can be converted,
+<code>full_text_available</code> is true even if <code>full_text_url</code> is null, and
+<code>fetch_full_text=True</code> converts it. <code>preview: true</code> marks a preview,
+which is not the standard's text and is never converted.</p>
 <p><code>not_found</code> means the source answered and holds no such standard: stop
 asking about that identifier. A lookup that never got an answer says so
 instead, as <code>rate_limited</code> (with <code>retryable</code>) or <code>upstream_error</code>
@@ -2484,7 +2575,7 @@ document in one response.</p>
 <td><code>fetch_full_text</code></td>
 <td><code>boolean</code></td>
 <td><code>false</code></td>
-<td>If True and docling is configured, download and convert the full text PDF/HTML via docling.</td>
+<td>If True and docling is configured, convert the full text: the library copy, or the PDF/HTML download.</td>
 </tr>
 <tr>
 <td><code>text_offset</code></td>
@@ -2503,7 +2594,12 @@ document in one response.</p>
 <p><strong>Returns</strong></p>
 <p>The <code>StandardRecord</code>, or <code>{"error": "not_found"}</code> if unresolvable.
 With <code>fetch_full_text=True</code>, either <code>full_text</code> or
-<code>full_text_error</code> is present.</p>
+<code>full_text_error</code> is present. A standard the personal library
+holds carries <code>library</code> (<code>citekey</code>, <code>file_exists</code>, and
+<code>preview: true</code> for a preview); for a copy that is not a preview
+and is a readable PDF, <code>full_text_available</code> is true and the full
+text is converted from that copy, whether or not <code>full_text_url</code>
+is set.</p>
 <!-- DOMAIN-EXAMPLE-get_standard-START -->
 <p>The converted text is cached, so a later request for it is not converted again, but a call without <code>fetch_full_text=true</code> returns the metadata record alone, whoever fetched the text before.</p>
 <p>When <code>full_text</code> is present, the response also reports <code>text_offset</code>,

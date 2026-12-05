@@ -43,6 +43,8 @@ Fetch full metadata for a single paper.
 
 A cached paper answers immediately. Otherwise the record is fetched and enriched; should that run long it continues in the background and returns a job handle to poll with `get_job_result`.
 
+When the server's personal library (documents the operator obtained by hand) holds the paper, matched by its DOI or arXiv ID, the record also carries `library`: the entry's `citekey` plus a `file_exists` flag checked when the call is made.
+
 **Parameters**
 
 | Name         | Type     | Default  | Description                                                                                                   |
@@ -51,7 +53,7 @@ A cached paper answers immediately. Otherwise the record is fetched and enriched
 
 **Returns**
 
-A mapping with full paper metadata, or `{"error": "not_found", "identifier": "..."}` if not found. The mapping also carries `access_links`, labelled routes to the paper that the server itself never opens, when the paper has the identifiers a configured route needs. By default that is the doi.org link, so a paper without a DOI gets none.
+A mapping with full paper metadata, or `{"error": "not_found", "identifier": "..."}` if not found. The mapping also carries `access_links`, labelled routes to the paper that the server itself never opens, when the paper has the identifiers a configured route needs. By default that is the doi.org link, so a paper without a DOI gets none. A paper the personal library holds also carries `library`, `{"citekey", "file_exists"}`; any other paper has no such key.
 
 The record uses the `full` field set plus `journal` (name, volume and pages) and `publicationVenue` (the venue, with its ISSN for a journal).
 

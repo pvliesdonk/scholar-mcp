@@ -1308,6 +1308,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../use/personal-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../use/organise-your-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Organise your library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../use/standards/" class="md-nav__link">
         
   
@@ -1767,6 +1823,34 @@
     
   
     Standards
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/tools/personal-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal library
   
 
     
@@ -2472,9 +2556,35 @@ keep what they fetch in a local cache.</p>
   read-only mode. An uploaded PDF is trusted as-is. It joins the shared
   cache and is served to every client that asks for the paper, with
   <code>pdf_source</code> <code>"cache"</code> and nothing to mark it as an upload.</li>
+<li><strong>Download links.</strong> Where upload links exist, <code>create_download_link</code>
+  mints a one-time URL under <code>/transfer/</code> for a PDF the server holds.
+  Whoever holds the URL can fetch that one file without authentication until
+  it is used or expires. The tool serves any PDF under the cache's <code>pdfs</code>
+  folder or <code>SCHOLAR_MCP_LIBRARY_ROOT</code> (the BibTeX file's folder when that
+  is unset), including one no library entry names; files there that are not
+  PDFs, such as the BibTeX file itself, are refused. Paths are resolved,
+  symbolic links and <code>..</code> included, before the check, both when the link is
+  minted and when it is fetched. A library document outside that folder
+  cannot be downloaded this way. The tool is hidden in read-only mode.</li>
 <li><strong>Local data.</strong> Tools read and write the SQLite cache, downloaded PDFs,
   converted Markdown and book covers under <code>SCHOLAR_MCP_CACHE_DIR</code>, and write
-  nothing outside it.</li>
+  nothing outside it. When <code>SCHOLAR_MCP_LIBRARY_BIB</code> is set, the server also
+  reads that BibTeX file and the first KiB of each document it names, to
+  check the document exists and is a PDF; it writes nothing there.
+  <code>fetch_paper_pdf</code> and <code>fetch_and_convert</code> return a matching document's
+  path and entry to any caller. <code>search_library</code> returns any entry and its
+  document's path to any caller, on a read-only server too, and reads the
+  first KiB of each document it returns. <code>get_paper</code>, <code>batch_resolve</code> and
+  <code>get_book</code> return the citekey of an entry a record matches, and read the
+  first KiB of that entry's document; <code>get_standard</code> does the same for an
+  entry whose <code>number</code> names the standard. <code>fetch_and_convert</code>,
+  <code>convert_pdf_to_markdown</code> given a <code>file_path</code> that <code>search_library</code>
+  returned, and <code>get_standard</code> with <code>fetch_full_text=true</code>, on a read-only
+  server too, read the whole document, send it to docling-serve and cache
+  its Markdown with the rest of the cache. A download link reads the whole file
+  and serves it to whoever holds the link (see Download links above). An
+  entry's <code>file</code> may name a path outside <code>SCHOLAR_MCP_LIBRARY_ROOT</code>, so the
+  <code>.bib</code> decides which PDFs on the server these tools can return.</li>
 <li><strong>Credentials.</strong> Upstream calls use the server's own keys, never the
   caller's: <code>SCHOLAR_MCP_S2_API_KEY</code>, <code>SCHOLAR_MCP_EPO_CONSUMER_KEY</code> and
   <code>SCHOLAR_MCP_EPO_CONSUMER_SECRET</code>, <code>SCHOLAR_MCP_GOOGLE_BOOKS_API_KEY</code>,

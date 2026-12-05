@@ -1173,6 +1173,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../use/personal-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../use/organise-your-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Organise your library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../use/standards/" class="md-nav__link">
         
   
@@ -1707,6 +1763,34 @@
     
   
     Standards
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../personal-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal library
   
 
     
@@ -2308,6 +2392,11 @@ resolved via Open Library.</p>
 <p>Identifiers fan out across three upstream sources, so a large batch runs long
 and is then handed back as a job handle to poll with <code>get_job_result</code>
 rather than the records themselves.</p>
+<p>When the server's personal library (documents the operator obtained by
+hand) holds a paper or book, its record carries <code>library</code>: the entry's
+<code>citekey</code> plus a <code>file_exists</code> flag checked when the call is made.
+Papers match by the DOI or arXiv ID in their <code>externalIds</code>, which the
+<code>compact</code> field set leaves out; books match by ISBN.</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>
@@ -2337,7 +2426,10 @@ rather than the records themselves.</p>
 <p><code>{"results": [...]}</code> in the caller's original order. Paper entries
 have a <code>paper</code> key, patent entries a <code>patent</code> key and
 <code>source_type: "patent"</code>, book entries a <code>book</code> key and
-<code>source_type: "book"</code>. Unresolved entries have an <code>error</code> key.</p>
+<code>source_type: "book"</code>. Unresolved entries have an <code>error</code> key.
+A paper or book record the personal library holds also carries
+<code>library</code>, <code>{"citekey", "file_exists"}</code>; any other
+record has no such key.</p>
 <!-- DOMAIN-EXAMPLE-batch_resolve-START -->
 <ul>
 <li><strong>Paper results</strong>: the OpenAlex fallback looks the paper up by DOI. An OpenAlex <code>paper</code> also has <code>tldr</code> and <code>fieldsOfStudy</code> null, and <code>openAccessPdf</code> set only when OpenAlex has a direct PDF link. When the citation string contains chapter patterns (such as "Chapter 3" or "pp. 45-67"), a <code>chapter_info</code> dict is attached with parsed chapter/page information.</li>

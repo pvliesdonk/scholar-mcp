@@ -38,14 +38,14 @@ INFO scholar_mcp.domain: docling_configured url=http://localhost:5001
 
 Four tools are available once configured:
 
-| Tool                      | What it does                                                          |
-| ------------------------- | --------------------------------------------------------------------- |
-| `fetch_paper_pdf`         | Downloads the PDF for a paper (tries OA, then ArXiv/PMC/Unpaywall)    |
-| `convert_pdf_to_markdown` | Converts a local PDF file to Markdown                                 |
-| `fetch_and_convert`       | Full pipeline: looks up the paper and downloads and converts its PDF  |
-| `fetch_pdf_by_url`        | Downloads a PDF from a public URL and optionally converts to Markdown |
+| Tool                      | What it does                                                                                                                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `fetch_paper_pdf`         | Gets the PDF for a paper from your [personal library](https://pvliesdonk.github.io/scholar-mcp/unstable/use/personal-library/index.md) or by downloading it (tries OA, then ArXiv/PMC/Unpaywall) |
+| `convert_pdf_to_markdown` | Converts a local PDF file to Markdown                                                                                                                                                            |
+| `fetch_and_convert`       | Full pipeline: looks up the paper and downloads and converts its PDF                                                                                                                             |
+| `fetch_pdf_by_url`        | Downloads a PDF from a public URL and optionally converts to Markdown                                                                                                                            |
 
-PDFs are stored in `$SCHOLAR_MCP_CACHE_DIR/pdfs/` and Markdown files in `$SCHOLAR_MCP_CACHE_DIR/md/`.
+Downloaded PDFs are stored in `$SCHOLAR_MCP_CACHE_DIR/pdfs/` and Markdown files in `$SCHOLAR_MCP_CACHE_DIR/md/`. A PDF from your [personal library](https://pvliesdonk.github.io/scholar-mcp/unstable/use/personal-library/index.md) stays where it is; its Markdown goes in `md/` under a name made from the entry's citation key.
 
 Downloads are accepted only when the response body begins with the PDF header `%PDF-`. Other successful HTTP responses return `not_pdf` before conversion; an existing cached file without that header is fetched again. The check does not validate the complete PDF structure.
 
@@ -136,13 +136,13 @@ A cached result needs no job. An already-downloaded PDF is never fetched twice, 
 
 ## Alternative PDF sources
 
-When a paper has no open-access PDF URL in Semantic Scholar, or that URL fails or serves a landing page instead of a PDF, `fetch_paper_pdf` and `fetch_and_convert` try alternative sources one after another and stop at the first one that serves a PDF:
+Before any download, `fetch_paper_pdf` and `fetch_and_convert` check the cache and then your [personal library](https://pvliesdonk.github.io/scholar-mcp/unstable/use/personal-library/index.md), which answers with `source` `library`. When a paper has no open-access PDF URL in Semantic Scholar, or that URL fails or serves a landing page instead of a PDF, `fetch_paper_pdf` and `fetch_and_convert` try alternative sources one after another and stop at the first one that serves a PDF:
 
 1. **ArXiv**, If the paper has an `externalIds.ArXiv` field, the PDF is fetched from `arxiv.org/pdf/<id>.pdf`.
 1. **PubMed Central**, If the paper has a `PubMedCentral` external ID, the PDF is fetched from NCBI.
 1. **Unpaywall**, If the paper has a DOI and `SCHOLAR_MCP_CONTACT_EMAIL` is set, the [Unpaywall API](https://unpaywall.org/products/api) is queried for an OA PDF location.
 
-The `source` field in the response indicates where the PDF came from: `s2_oa`, `arxiv`, `pmc`, or `unpaywall`. When no source serves a PDF, `error` and `pdf_source` describe the last source tried, and `attempts` lists every source in order with its URL, error and detail. Unpaywall is only queried once the sources before it have failed.
+The `source` field in the response indicates where the PDF came from: `cache`, `library`, `s2_oa`, `arxiv`, `pmc`, or `unpaywall`. When no source serves a PDF, `error` and `pdf_source` describe the last source tried, and `attempts` lists every source in order with its URL, error and detail. Unpaywall is only queried once the sources before it have failed.
 
 For PDFs found through other means (author homepages, institutional repositories, etc.), use `fetch_pdf_by_url` with the direct URL. By default it refuses URLs and redirects that lead to a loopback, private or link-local address. `fetch_paper_pdf` and `fetch_and_convert` apply the same check to the URLs they find in paper metadata, and move on to the next source when one is refused. An operator who needs to fetch from an intranet repository sets `SCHOLAR_MCP_PDF_FETCH_ALLOW_PRIVATE=true`.
 
@@ -196,8 +196,21 @@ An uploaded PDF joins the shared cache, so later requests for the same paper get
 
 Upload links exist only on an HTTP deployment with `SCHOLAR_MCP_BASE_URL` set. Under stdio, put the file on the server's disk and call `convert_pdf_to_markdown` with its path. [Transfer links](https://pvliesdonk.github.io/scholar-mcp/unstable/deploy/transfer-links/index.md) covers what the operator configures.
 
+## Download a PDF the server holds
+
+A path a PDF tool returns names a file on the server's disk. An agent on another machine can't open it there, so it asks for a download link instead:
+
+1. The agent calls `create_download_link` with a path a tool returned: the `path` from `fetch_paper_pdf`, the `pdf_path` from `fetch_and_convert`, `fetch_pdf_by_url`, `fetch_patent_pdf` or `create_upload_link`, or the `file_path` from `search_library`. It gets a one-time `url`.
+1. You, or the agent, fetch that URL with one `GET`. The PDF travels over HTTP, outside the conversation.
+
+The link serves PDFs in the server's PDF cache and in your [personal library](https://pvliesdonk.github.io/scholar-mcp/unstable/use/personal-library/index.md) only. Any other path is refused, even one that leads there through `..` or a symbolic link. The server checks the file again when the link is fetched: a file deleted or replaced with something other than a PDF since then answers `410`, and one now reached through a link out of those folders answers `403`. A file the server can no longer open also gets `403`.
+
+Ask for a link each time you need the file. The identifier or citation key is what stays valid; a link answers once and expires.
+
+Download links exist only where upload links do: on an HTTP deployment with `SCHOLAR_MCP_BASE_URL` set and `SCHOLAR_MCP_READ_ONLY=false`. [Transfer links](https://pvliesdonk.github.io/scholar-mcp/unstable/deploy/transfer-links/index.md) covers what the operator configures.
+
 ## Limitations
 
-- **Paywalled papers**: alternative resolution only finds openly available versions. A paywalled paper needs a manual download, which reaches the server through an [upload link](#upload-a-pdf-you-downloaded) or a file path for `convert_pdf_to_markdown`. [Access links](#access-links-for-licensed-papers) point you to your library's copy, and `fetch_pdf_by_url` takes a direct link you find.
+- **Paywalled papers**: alternative resolution only finds openly available versions. A paywalled paper needs a manual download, which reaches the server through your [personal library](https://pvliesdonk.github.io/scholar-mcp/unstable/use/personal-library/index.md), an [upload link](#upload-a-pdf-you-downloaded) or a file path for `convert_pdf_to_markdown`. [Access links](#access-links-for-licensed-papers) point you to your library's copy, and `fetch_pdf_by_url` takes a direct link you find.
 - **Conversion quality varies**: OCR quality depends on the PDF source. Scanned papers produce lower-quality results than born-digital PDFs.
 - **docling-serve polling**: Conversion is asynchronous internally. The server polls docling-serve for completion with a timeout of ~10 minutes (200 polls at 3-second intervals). This happens inside the background job, so the MCP client is not blocked.

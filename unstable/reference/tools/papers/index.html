@@ -1173,6 +1173,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../use/personal-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../use/organise-your-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Organise your library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../use/standards/" class="md-nav__link">
         
   
@@ -1718,6 +1774,34 @@
     
   
     Standards
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../personal-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal library
   
 
     
@@ -2415,6 +2499,10 @@ the background and returns a job handle to poll with <code>get_job_result</code>
 <p>A cached paper answers immediately. Otherwise the record is fetched and
 enriched; should that run long it continues in the background and returns
 a job handle to poll with <code>get_job_result</code>.</p>
+<p>When the server's personal library (documents the operator obtained by
+hand) holds the paper, matched by its DOI or arXiv ID, the record also
+carries <code>library</code>: the entry's <code>citekey</code> plus a <code>file_exists</code> flag
+checked when the call is made.</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>
@@ -2440,7 +2528,8 @@ a job handle to poll with <code>get_job_result</code>.</p>
 mapping also carries <code>access_links</code>, labelled routes to the paper
 that the server itself never opens, when the paper has the
 identifiers a configured route needs. By default that is the
-doi.org link, so a paper without a DOI gets none.</p>
+doi.org link, so a paper without a DOI gets none. A paper the
+personal library holds also carries <code>library</code>, <code>{"citekey", "file_exists"}</code>; any other paper has no such key.</p>
 <!-- DOMAIN-EXAMPLE-get_paper-START -->
 <p>The record uses the <code>full</code> field set plus <code>journal</code> (name, volume and pages) and <code>publicationVenue</code> (the venue, with its ISSN for a journal).</p>
 <p>Results are cached for 30 days. Identifier aliases (such as DOI to S2 ID) are cached permanently.</p>

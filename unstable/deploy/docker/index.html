@@ -1070,6 +1070,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#a-personal-library" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A personal library
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1435,6 +1446,62 @@
     
   
     PDF conversion
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../use/personal-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../use/organise-your-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Organise your library
   
 
     
@@ -1914,6 +1981,34 @@
     
   
     Standards
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/tools/personal-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal library
   
 
     
@@ -2686,6 +2781,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#a-personal-library" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A personal library
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -3116,6 +3222,18 @@ directories (default 1000/1000).</p>
 <span class="w">    </span><span class="nt">restart</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">unless-stopped</span>
 </code></pre></div>
 <p>Values in <code>environment:</code> override <code>.env</code>, so set the URL in one place, not both. Conversion also writes to the cache, which the read-only default forbids: set <code>SCHOLAR_MCP_READ_ONLY=false</code> in <code>.env</code> to expose the write-tagged tools that populate it.</p>
+<h2 id="a-personal-library">A personal library<a class="headerlink" href="#a-personal-library" title="Permanent link">&para;</a></h2>
+<p>A <a href="../../use/personal-library/">personal library</a> is a BibTeX file and the documents it names, kept on the host. Bind-mount its folder read-only in <code>compose.override.yml</code>, and set the two variables to the paths inside the container:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">services</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">scholar-mcp</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">volumes</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/srv/papers:/data/library:ro</span>
+<span class="w">    </span><span class="nt">environment</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">SCHOLAR_MCP_LIBRARY_BIB</span><span class="p">:</span><span class="w"> </span><span class="s">"/data/library/bib/library.bib"</span>
+<span class="w">      </span><span class="nt">SCHOLAR_MCP_LIBRARY_ROOT</span><span class="p">:</span><span class="w"> </span><span class="s">"/data/library"</span>
+</code></pre></div>
+<p>The <code>:ro</code> suffix keeps the container from changing your documents; the server only reads them.</p>
+<p>The config wizard writes the same mount. Give it the library folder on the host as the library root: its Docker and Compose output then mounts that folder read-only at <code>/data/library</code> and sets <code>SCHOLAR_MCP_LIBRARY_ROOT</code> to <code>/data/library</code>. The wizard does not mount the BibTeX file itself, so give its path inside the container, under <code>/data/library</code>. Leave the root blank and the wizard writes no mount at all. A BibTeX file kept outside the library folder needs a second mount, added by hand.</p>
 <!-- DOMAIN-DOCKER-EXTRA-END -->
 
 
