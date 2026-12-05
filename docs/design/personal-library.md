@@ -661,8 +661,10 @@ a stricter form of `resolve_identifier_local` added to the standards client:
    national designation (`NEN-EN-IEC ...`) attaches to nothing.
 
 The whole-identifier rule narrows the maintainer's decision, which said
-only "matched through the existing normalisation". It is posted on #785 as
-a proposal the maintainer can reverse. Its cost: an entry written with a
+only "matched through the existing normalisation". It was posted on #785
+as a proposal, and the maintainer accepted it on 2026-12-05
+([#785](https://github.com/pvliesdonk/scholar-mcp/issues/785#issuecomment-7439607155)).
+Its cost: an entry written with a
 version or amendment suffix (`ETSI EN 303 645 V2.1.1` against the
 unversioned ETSI record), with a national prefix, or with surrounding words
 does not attach; the operator docs tell operators to write the base
