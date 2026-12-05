@@ -763,11 +763,18 @@ a stricter form of `resolve_identifier_local` added to the standards client:
    national designation (`NEN-EN-IEC ...`) attaches to nothing.
 5. **Deliverable types and joint bodies
    ([#812](https://github.com/pvliesdonk/scholar-mcp/issues/812)).** The
-   catalogue names technical reports, specifications, PAS and guides with
+   catalogue names technical reports and specifications, PAS, International
+   Standardized Profiles, guides, IEC Systems Reference Deliverables, ISO
+   Technology Trends Assessments and the older ISO Recommendations with
    their type (`ISO/IEC TR 27016:2014`, `IEC TS 62443-1-1:2009`,
-   `ISO/TS 11633-1:2019`, `ISO Guide 73:2009`) and some joint publications
-   with a second body (`ISO/SAE 21434:2021`, `ISO/ASTM`, `ISO/IEEE`,
-   `ISO/CIE`). No Tier 1 rule matched these, so the record's own identifier
+   `ISO/TS 11633-1:2019`, `ISO/IEC ISP 10607-1:1990`, `ISO Guide 73:2009`,
+   `IEC SRD 62559-4:2020`, `ISO/TTA 1:1994`, `ISO/R 1001:1969`), and some
+   joint publications with a second body (`ISO/SAE 21434:2021`, `ISO/ASTM`,
+   `ISO/ASME`, `ISO/IEEE`, `ISO/CIE`, `IEC/ASTM 62885-6:2018`). The list
+   follows a count of the dated identifiers in a synced catalogue
+   (2026-12-05); forms with fewer than ten records and one-off spellings
+   (`ISO/DATA`, `IEC HANDB`, `ISO/OECD`) were left out. No Tier 1 rule
+   matched these, so the record's own identifier
    failed the whole-identifier check and no entry could attach, however its
    `number` was written: thousands of synced records were out of reach.
    `_DELIVERABLE_RE` recognises them, in both of the catalogue's spellings
@@ -779,8 +786,9 @@ a stricter form of `resolve_identifier_local` added to the standards client:
    `get_standard`, `resolve_standard_identifier` and citation enrichment
    still find these records through the catalogue, as they did. A type is
    part of the identifier: `ISO/IEC 27016:2014`, `ISO/IEC TR 27016:2014` and
-   `ISO/IEC TS 27016:2014` are three keys. Drafts (`ISO/DIS`, `ISO/FDIS`)
-   carry no year and stay unmatched.
+   `ISO/IEC TS 27016:2014` are three keys. Drafts (`DIS`, `FDIS`, `PRF`,
+   `CDV`) are not among the types, so they stay unmatched even when an
+   identifier gives a year; most draft records in the catalogue carry none.
 
 The whole-identifier rule narrows the maintainer's decision, which said
 only "matched through the existing normalisation". It was posted on #785

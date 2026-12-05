@@ -3271,6 +3271,15 @@ def test_mods_url_falls_back_and_date_may_be_absent() -> None:
         ("ISO/IEC GUIDE 99024-3:2008", ("ISO/IEC Guide 99024-3:2008", "ISO/IEC")),
         ("ISO/ASTM TR 99025:2023", ("ISO/ASTM TR 99025:2023", "ISO")),
         ("IEC PAS 99026:2004", ("IEC PAS 99026:2004", "IEC")),
+        ("ISO/IEC ISP 99027-1:1990", ("ISO/IEC ISP 99027-1:1990", "ISO/IEC")),
+        ("ISO ISP 99027:1990", ("ISO/ISP 99027:1990", "ISO")),
+        ("IEC SRD 99028-4:2020", ("IEC SRD 99028-4:2020", "IEC")),
+        ("ISO/TTA 99029:1994", ("ISO/TTA 99029:1994", "ISO")),
+        ("ISO/R 99030:1969", ("ISO/R 99030:1969", "ISO")),
+        ("ISO/ASME 99031:2015", ("ISO/ASME 99031:2015", "ISO")),
+        ("IEC/ASTM 99032-6:2018", ("IEC/ASTM 99032-6:2018", "IEC")),
+        ("ISO/FDIS 99033:2024", None),
+        ("IEC/IEEE CDV 99034:2020", None),
         ("ISO/IEC TR 99020:2014/Amd 1:2020", None),
         ("ISO/IEC TR 99020", None),
         ("see ISO/TS 99022-1:2019", None),
@@ -3283,8 +3292,10 @@ def test_resolve_whole_identifier_needs_the_whole_text(
 
     ``resolve_identifier_local`` resolves every one of the suffixed and
     prefixed forms here to its base identifier. A deliverable type
-    (``TR``, ``TS``, ``PAS``, ``Guide``) or a second body other than IEC or
-    IEEE resolves in either of the catalogue's spellings (#812).
+    (``TR``, ``TS``, ``PAS``, ``ISP``, ``Guide``, ``SRD``, ``TTA``, ``R``)
+    or a second body no Tier 1 rule covers resolves in either of the
+    catalogue's spellings; a draft (``FDIS``, ``CDV``) does not, even dated
+    (#812).
     """
     assert resolve_whole_identifier(raw) == expected
 

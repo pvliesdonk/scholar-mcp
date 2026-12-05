@@ -161,21 +161,28 @@ _CC_PP_RE = re.compile(
 )
 
 # A deliverable other than an International Standard, or a publication joint
-# with a body other than IEC or IEEE, as the ISO and IEC catalogues name it:
+# with a body that no Tier 1 rule covers, as the ISO and IEC catalogues name
+# it: technical reports and specifications, PAS, International Standardized
+# Profiles, guides, IEC Systems Reference Deliverables, ISO Technology Trends
+# Assessments and the older ISO Recommendations, and joint publications with
+# SAE, ASTM, ASME or CIE (and ISO/IEEE, which Tier 1 leaves out):
 #   "ISO/IEC TR 27016:2014", "IEC TS 62443-1-1:2009", "ISO/TS 11633-1:2019",
-#   "ISO/SAE 21434:2021", "ISO Guide 73:2009", "IEC PAS 62559:2008".
+#   "ISO/IEC ISP 10607-1:1990", "ISO Guide 73:2009", "IEC SRD 62559-4:2020",
+#   "ISO/R 1001:1969", "ISO/SAE 21434:2021", "IEC/ASTM 62885-6:2018".
+# Drafts (DIS, FDIS, PRF, CDV) are not among the types, so they never match.
 # The catalogue also writes "IEC/TR" and "ISO TS"; both spellings resolve to
 # the one form. Only whole-identifier matching uses it (#812): the Tier 1
 # rules that route get_standard leave these to the catalogue, as before.
 _DELIVERABLE_RE = re.compile(
     r"(?i)\b(?P<lead>iso|iec)"
-    r"(?:\s*/\s*(?P<joint>iec|sae|astm|ieee|cie))?"
+    r"(?:\s*/\s*(?P<joint>iec|sae|astm|asme|ieee|cie))?"
     r"(?:\s*/\s*|\s+)"
-    r"(?:(?P<kind>tr|ts|pas|isp|guide)\s*)?"
+    r"(?:(?P<kind>tr|ts|pas|isp|guide|srd|tta|r)\s*)?"
     r"(?P<number>\d{1,5}(?:-\d+)*)(?:\s*[:-]\s*|\s+)(?P<year>\d{4})\b"
 )
-# Second bodies of an ISO joint publication that no Tier 1 rule covers.
-_ISO_SECOND_BODIES = frozenset({"SAE", "ASTM", "IEEE", "CIE"})
+# Second bodies of a joint publication that no Tier 1 rule covers. IEC/IEEE is
+# a Tier 1 rule, so with IEC leading only the others count.
+_SECOND_BODIES = frozenset({"SAE", "ASTM", "ASME", "IEEE", "CIE"})
 
 
 def _nist_sp_identifier(match: re.Match[str]) -> str:
@@ -348,23 +355,23 @@ def _identifier_matches(s: str) -> Iterator[tuple[int, int, str, str]]:
 def _deliverable_identifier(m: re.Match[str]) -> tuple[str, str] | None:
     """Spell a :data:`_DELIVERABLE_RE` match the way the catalogue does.
 
-    ``ISO`` alone takes its type after a slash (``ISO/TS``); every other
-    designation takes it after a space (``IEC TR``, ``ISO/IEC TR``,
-    ``ISO Guide``).
+    ``ISO`` alone takes its type after a slash (``ISO/TS``, ``ISO/R``);
+    every other designation takes it after a space (``IEC TR``,
+    ``ISO/IEC ISP``, ``IEC SRD``, ``ISO Guide``).
 
     Args:
         m: A match of :data:`_DELIVERABLE_RE`.
 
     Returns:
         (canonical_identifier, body), or None when the match is a plain
-        International Standard or an IEC joint form, which Tier 1 covers.
+        International Standard, ISO/IEC or IEC/IEEE, which Tier 1 covers.
     """
     lead = m["lead"].upper()
     joint = (m["joint"] or "").upper()
     kind = m["kind"]
-    if lead == "IEC" and joint:
+    if lead == "IEC" and joint in ("IEC", "IEEE"):
         return None
-    if kind is None and joint not in _ISO_SECOND_BODIES:
+    if kind is None and joint not in _SECOND_BODIES:
         return None
     designation = f"{lead}/{joint}" if joint else lead
     if kind is not None:
