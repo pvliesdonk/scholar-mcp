@@ -602,3 +602,134 @@ exists, so the tool is no oracle for the rest of the disk.
 pvl-core's sink contract is byte-oriented: `read` holds the whole PDF in
 memory and pvl-core has no download size cap. Library documents are the
 largest files the server serves; no cap is added here.
+
+## Standards (#785)
+
+[#785](https://github.com/pvliesdonk/scholar-mcp/issues/785) lets a
+standard record use the operator's copy of its text. The maintainer's
+decisions comment (2026-12-04) settles the behaviour: an entry names its
+standard in `number`, matched through the existing standard-identifier
+normalisation, titles never parsed, an entry without `number` never
+attaches; `keywords` containing `preview` marks a preview, reported as one
+and never converted; a national adoption whose `number` names the
+international standard attaches to the international record.
+
+### Matching
+
+`LibraryCopies.standard_entry(identifier)` matches a record's `identifier`
+against entries' `number` fields, both through `resolve_whole_identifier`,
+a stricter form of `resolve_identifier_local` added to the standards client:
+
+1. **Whole identifiers only.** `resolve_identifier_local` runs each rule
+   with `re.search` and keeps nothing outside the match, so
+   `IEC 62304:2006/AMD1:2015`, `IEEE Std 1588-2008/Cor 1-2010`,
+   `ISO/IEC/IEEE 60559:2011/Amd 1:2020` and `ETSI EN 303 645 V2.1.1` all
+   resolve to the base identifier, and so do `see RFC 9000` and
+   `NEN-EN-IEC 62443-4-1:2018`. The synced catalogue holds amendment,
+   corrigendum and consolidated records under such identifiers (the Relaton
+   fixtures carry `IEC 60335-2-91:1997/COR1:2000` and
+   `IEC 62841-4-4:2020+AMD1:2024`), so resolving alone would serve a base
+   edition's text as an amendment's. `resolve_whole_identifier` takes the
+   same first-matching rule (`_first_local_match`, which
+   `resolve_identifier_local` now uses too, so the two cannot disagree on
+   rule order) and accepts it only when no letter or digit lies outside the
+   match: whitespace and punctuation around it are allowed. Within the
+   match, the rule's own rewrites still apply (`rfc9000`, `IEEE Std`,
+   `NIST SP 800-53r5`). Both sides must pass: a record whose identifier has
+   a suffix gets no copy, and an entry whose `number` has one attaches to
+   nothing. A first version compared compacted text with a substring search
+   of the canonical form; a rewrite inside the identifier hid the suffix
+   from it (`IEEE Std 1588-2008/Cor 1-2010` passed), which the task review
+   found.
+2. `LibraryIndex.find_by_number(identifier)` gives the candidates: the loader
+   already keys `number` by `resolve_identifier_local`'s canonical form, so
+   no new index was built and `_library.py` is unchanged. Each candidate's
+   own `number` must resolve wholly to the record's canonical form, case
+   aside, so a raw text that happens to equal the key, or a suffixed number
+   in the same bucket, is dropped. A journal issue number (`4`) never
+   attaches. Each dropped candidate is logged as `library_number_not_whole`
+   with its citekey at INFO, once per lookup: added in the whole-stack
+   review, because the operator can fix the `.bib` and nothing else says
+   why such an entry never attaches. Only the citekey is logged, as the
+   loader logs it. An issue number never shares a standard's bucket, so it
+   is not logged.
+3. **Editions.** ISO, IEC, IEEE and EN identifiers keep their year, so
+   `IEC 62304:2006` and `IEC 62304:2015` are different keys. An ISO or IEC
+   number without a year does not resolve at all, so it never attaches.
+4. **Adoptions.** Following the decisions, an adoption attaches when its
+   `number` names the international standard. A `number` written with the
+   national designation (`NEN-EN-IEC ...`) attaches to nothing.
+
+The whole-identifier rule narrows the maintainer's decision, which said
+only "matched through the existing normalisation". It was posted on #785
+as a proposal, and the maintainer accepted it on 2026-12-05
+([#785](https://github.com/pvliesdonk/scholar-mcp/issues/785#issuecomment-7439607155)).
+Its cost: an entry written with a
+version or amendment suffix (`ETSI EN 303 645 V2.1.1` against the
+unversioned ETSI record), with a national prefix, or with surrounding words
+does not attach; the operator docs tell operators to write the base
+international identifier.
+
+Of several matching entries, the first non-preview entry in file order wins,
+then the first preview (`min(matches, key=is_preview)`, which keeps the
+first of equal keys). One entry is chosen per call, and the marker, the
+`full_text_available` flag and the conversion all use it; a second
+non-preview entry is not tried when the chosen one's document is unusable.
+
+A preview is an entry with a keyword equal to `preview`, case-folded; a
+keyword merely containing the word does not count.
+
+### The marker and `full_text_available`
+
+`get_standard` adds `library: {"citekey", "file_exists"}`, the shape paper
+and book records carry, plus `"preview": true` for a preview.
+`StandardHolding` holds the entry and one `document_problem` probe, so the
+marker's `file_exists` (mapped as `document_state` maps it) and whether the
+copy can be converted come from the same check.
+
+`full_text_available` is set to `true` in the returned copy when the copy is
+convertible: not a preview, and a readable PDF now (the test
+`LibraryCopies.find` applies before it serves a copy). The snapshot's
+`is_pdf` was part of the test until the whole-stack review dropped it, so
+the record, `search_library` and the fetch tools agree on a document fixed
+since the load. Adding only the marker was considered and rejected: the flag is what a
+caller reads to decide whether asking for the text is worthwhile, and a
+paywalled record says `false`, which for the operator is no longer true.
+The flag is never lowered (a preview leaves the record's value as it is),
+and it is a read-time change: neither the standards row nor the alias is
+written with it.
+
+### Where it is applied
+
+In `_standard_payload`, the one point both `get_standard` paths (cache hit,
+as-given row, fresh fetch) pass through after their cache writes; the dict
+it marks is always a new one. `search_standards` and
+`resolve_standard_identifier` are not marked, as #355 marked only the tools
+its decisions named: `search_standards` caches its result list, and marking
+it would add a library snapshot and a probe per result to every search.
+Without a library, `LibraryCopies.open(None)` takes no snapshot and a record
+nothing matches is returned byte for byte as before (tested).
+
+### Converting the copy
+
+With `fetch_full_text=True` and a convertible copy, `_library_full_text`
+converts the library file through `_tools_pdf._paper_markdown`, the helper
+`fetch_and_convert` uses, into `md/<markdown_stem(citekey, path)>.md`. The
+three library paths share one conversion of an unchanged document, and
+`_cache_markdown`'s identity check applies. A document replaced under the
+citekey, such as a preview swapped for the bought standard with its
+`preview` keyword dropped, gets a new name and is converted again; keyed by
+citekey alone, the preview's cached text was returned as the standard's,
+which the whole-stack review found. The copy wins over `full_text_url`, even for an open standard, and
+nothing is written to the URL-keyed full-text table. A failed conversion
+returns the record with `full_text_error` (the helper logs
+`docling_convert_failed` with its traceback, as it does for papers).
+
+A non-preview entry whose document was a PDF at load but is unusable now is
+logged as `library_copy_unusable` (the fetch tools' event, shared through
+`_log_unusable`) and the existing path runs: the cached URL text, a
+download, or the record alone. Without docling the existing path runs too,
+so a library copy is not converted; the record still carries the marker and
+`full_text_available: true`, as an open standard's does without docling.
+Paging (`page_text`) and job promotion are unchanged: the work runs inside
+the same registered tool.
