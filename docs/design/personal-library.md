@@ -287,6 +287,8 @@ PDF cache. The decisions first accepted the file's stem as the Markdown
 cache key; a ruling of the task review replaced that with the citekey, after
 a real library turned out to hold two different documents under one file
 name, so a stem key would silently serve one paper's Markdown for the other.
+The maintainer accepted this departure from the decision on 2026-12-05
+([#783](https://github.com/pvliesdonk/scholar-mcp/issues/783#issuecomment-7439606882)).
 Citekeys are unique within the library. `markdown_stem(citekey, path)` gives
 `library_<citekey made safe>_<12 hex digits of a SHA-256>`: the safe form
 keeps path separators out of the name, and the prefix keeps the name apart
