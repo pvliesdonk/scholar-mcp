@@ -21,7 +21,7 @@ from ._record_types import StandardRecord, standard_in_current_shape
 from ._standards_ranking import rank_standards
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
 logger = logging.getLogger(__name__)
 
@@ -160,6 +160,30 @@ _CC_PP_RE = re.compile(
     r")\b"
 )
 
+# A deliverable other than an International Standard, or a publication joint
+# with a body that no Tier 1 rule covers, as the ISO and IEC catalogues name
+# it: technical reports and specifications, PAS, International Standardized
+# Profiles, guides, IEC Systems Reference Deliverables, ISO Technology Trends
+# Assessments and the older ISO Recommendations, and joint publications with
+# SAE, ASTM, ASME or CIE (and ISO/IEEE, which Tier 1 leaves out):
+#   "ISO/IEC TR 27016:2014", "IEC TS 62443-1-1:2009", "ISO/TS 11633-1:2019",
+#   "ISO/IEC ISP 10607-1:1990", "ISO Guide 73:2009", "IEC SRD 62559-4:2020",
+#   "ISO/R 1001:1969", "ISO/SAE 21434:2021", "IEC/ASTM 62885-6:2018".
+# Drafts (DIS, FDIS, PRF, CDV) are not among the types, so they never match.
+# The catalogue also writes "IEC/TR" and "ISO TS"; both spellings resolve to
+# the one form. Only whole-identifier matching uses it (#812): the Tier 1
+# rules that route get_standard leave these to the catalogue, as before.
+_DELIVERABLE_RE = re.compile(
+    r"(?i)\b(?P<lead>iso|iec)"
+    r"(?:\s*/\s*(?P<joint>iec|sae|astm|asme|ieee|cie))?"
+    r"(?:\s*/\s*|\s+)"
+    r"(?:(?P<kind>tr|ts|pas|isp|guide|srd|tta|r)\s*)?"
+    r"(?P<number>\d{1,5}(?:-\d+)*)(?:\s*[:-]\s*|\s+)(?P<year>\d{4})\b"
+)
+# Second bodies of a joint publication that no Tier 1 rule covers. IEC/IEEE is
+# a Tier 1 rule, so with IEC leading only the others count.
+_SECOND_BODIES = frozenset({"SAE", "ASTM", "ASME", "IEEE", "CIE"})
+
 
 def _nist_sp_identifier(match: re.Match[str]) -> str:
     """Spell a :data:`_NIST_SP_RE` match the way the NIST catalogue does.
@@ -263,14 +287,16 @@ def resolve_identifier_local(raw: str) -> tuple[str, str] | None:
 
 
 def resolve_whole_identifier(raw: str) -> tuple[str, str] | None:
-    """Resolve *raw* as :func:`resolve_identifier_local` does, if it is all identifier.
+    """Resolve *raw* to (canonical_identifier, body) if it is all identifier.
 
     :func:`resolve_identifier_local` finds an identifier anywhere in the
     text and keeps nothing around it, so ``IEC 62304:2006/AMD1:2015`` (an
     amendment) and ``see RFC 9000`` resolve too. Here the match must span
     the whole text: only whitespace and punctuation may lie before or after
     it. Spellings the match itself rewrites (``rfc9000``, ``IEEE Std``)
-    still resolve.
+    still resolve. Beyond the Tier 1 patterns this also knows the ISO and
+    IEC deliverable types and joint bodies (``ISO/IEC TR 27016:2014``,
+    ``ISO/SAE 21434:2021``), in either of the catalogue's spellings.
 
     Args:
         raw: Text that should name exactly one standard.
@@ -280,14 +306,80 @@ def resolve_whole_identifier(raw: str) -> tuple[str, str] | None:
         matches or the match leaves letters or digits outside it.
     """
     s = raw.strip()
+    for start, end, canonical, body in _identifier_matches(s):
+        outside = s[:start] + s[end:]
+        if not any(char.isalnum() for char in outside):
+            return canonical, body
+    return None
+
+
+def resolve_identifier_in_text(raw: str) -> tuple[str, str] | None:
+    """Resolve the first identifier in *raw*, deliverable types included.
+
+    As :func:`resolve_identifier_local`, which finds an identifier anywhere
+    in the text, but also recognising the forms
+    :func:`resolve_whole_identifier` adds (``ISO/IEC TR 27016:2014``), so
+    an identifier with an amendment after it keys to its base identifier.
+
+    Args:
+        raw: Text that may contain a standard identifier.
+
+    Returns:
+        Tuple of (canonical_identifier, body) of the first match, or None.
+    """
+    for _start, _end, canonical, body in _identifier_matches(raw.strip()):
+        return canonical, body
+    return None
+
+
+def _identifier_matches(s: str) -> Iterator[tuple[int, int, str, str]]:
+    """Yield the Tier 1 match in *s*, then the first deliverable-form match.
+
+    Args:
+        s: The stripped text.
+
+    Yields:
+        Each match's start, end, canonical identifier and body.
+    """
     found = _first_local_match(s)
-    if found is None:
+    if found is not None:
+        m, identifier, body = found
+        yield m.start(), m.end(), identifier(m), body
+    for m in _DELIVERABLE_RE.finditer(s):
+        resolved = _deliverable_identifier(m)
+        if resolved is not None:
+            yield m.start(), m.end(), *resolved
+            return
+
+
+def _deliverable_identifier(m: re.Match[str]) -> tuple[str, str] | None:
+    """Spell a :data:`_DELIVERABLE_RE` match the way the catalogue does.
+
+    ``ISO`` alone takes its type after a slash (``ISO/TS``, ``ISO/R``);
+    every other designation takes it after a space (``IEC TR``,
+    ``ISO/IEC ISP``, ``IEC SRD``, ``ISO Guide``).
+
+    Args:
+        m: A match of :data:`_DELIVERABLE_RE`.
+
+    Returns:
+        (canonical_identifier, body), or None when the match is a plain
+        International Standard, ISO/IEC or IEC/IEEE, which Tier 1 covers.
+    """
+    lead = m["lead"].upper()
+    joint = (m["joint"] or "").upper()
+    kind = m["kind"]
+    if lead == "IEC" and joint in ("IEC", "IEEE"):
         return None
-    m, identifier, body = found
-    outside = s[: m.start()] + s[m.end() :]
-    if any(char.isalnum() for char in outside):
+    if kind is None and joint not in _SECOND_BODIES:
         return None
-    return identifier(m), body
+    designation = f"{lead}/{joint}" if joint else lead
+    if kind is not None:
+        kind = "Guide" if kind.lower() == "guide" else kind.upper()
+        separator = "/" if designation == "ISO" and kind != "Guide" else " "
+        designation = f"{designation}{separator}{kind}"
+    body = "ISO/IEC" if joint == "IEC" else lead
+    return f"{designation} {m['number']}:{m['year']}", body
 
 
 def _first_local_match(
