@@ -125,7 +125,7 @@ An entry with no readable `file` still matches its paper, book or standard by id
 
 ### CSL-JSON
 
-The server reads BibTeX only. CSL-JSON has no field for a file's path, so a CSL-JSON export can't say where your documents are. Reading CSL-JSON as well is tracked in [#796](https://github.com/pvliesdonk/scholar-mcp/issues/796).
+The server reads BibTeX only. The CSL-JSON format has no field for a file's location. Zotero's CSL JSON export writes a PDF that has no parent item as an entry of its own, with its title and web address but not where the file is, and leaves out the PDFs attached to items. A CSL-JSON export from Zotero can't tell the server where your documents are. Reading CSL-JSON as well is tracked in [#796](https://github.com/pvliesdonk/scholar-mcp/issues/796).
 
 ## Check that it worked
 
