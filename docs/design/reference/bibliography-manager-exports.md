@@ -505,6 +505,11 @@ output. "Care" means it works under a condition named in the claims below.
 - Zotero's CSL JSON export writes no attachments, no tags and only the first
   ISBN; Better CSL JSON was not found to write attachments or tags either.
   [source: zotero-translators] [source: zotero-utilities] [source: bbt-source]
+- Some other tools write attachments into their CSL-JSON anyway, under a key
+  of their own outside the schema: the maintainer has seen attachments in
+  CSL-JSON files. Which tools, which key and what value form is not
+  established. [unverified: one sample file, or the producing tool's
+  documentation, would settle it]
 
 ## Where this project departs from the subject
 

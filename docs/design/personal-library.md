@@ -255,7 +255,9 @@ departures):
 - Mendeley Desktop's Windows drive form `C$\backslash$:/...`; its POSIX
   paths are read.
 - BibDesk's `Bdsk-File-N` fields, plain or Base64-encoded.
-- CSL-JSON, which carries no file path; #796 tracks it.
+- CSL-JSON, whose schema has no file field. Zotero's and Better BibTeX's
+  CSL-JSON exports carry no attachments; some other tools add them under a
+  key of their own. #796 tracks reading it.
 
 [#783](https://github.com/pvliesdonk/scholar-mcp/issues/783) makes
 `fetch_paper_pdf` and `fetch_and_convert` serve the library's copy of a
