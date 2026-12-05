@@ -37,6 +37,12 @@ def _entry(library: PersonalLibrary, citekey: str) -> LibraryEntry:
     return entry
 
 
+def _args(record: logging.LogRecord) -> tuple[object, ...]:
+    """Narrow a log record's arguments to the positional tuple %-style uses."""
+    assert isinstance(record.args, tuple)
+    return record.args
+
+
 def _bump_mtime(path: Path) -> None:
     """Move *path*'s modification time forward, whatever the clock resolution."""
     stat = path.stat()
@@ -299,16 +305,14 @@ def _assert_only_locked_is_unreachable(
     assert "library_unparseable" not in events
     (line,) = (r for r in caplog.records if r.msg.startswith("library_file_unreadable"))
     assert line.levelno == logging.WARNING
-    assert line.args is not None
-    assert line.args[0] == "locked"
-    assert line.args[2] == "PermissionError"
+    assert _args(line)[0] == "locked"
+    assert _args(line)[2] == "PermissionError"
     missing = [
-        r.args[0] for r in caplog.records if r.msg.startswith("library_file_missing")
+        _args(r)[0] for r in caplog.records if r.msg.startswith("library_file_missing")
     ]
     assert missing == ["doe2021"]
     (summary,) = (r for r in caplog.records if r.msg.startswith("library_loaded"))
-    assert summary.args is not None
-    assert summary.args[2] == 2, "files_missing counts unreachable documents too"
+    assert _args(summary)[2] == 2, "files_missing counts unreachable documents too"
 
 
 def test_unresolvable_path_is_kept_as_written(
@@ -353,16 +357,16 @@ def test_document_that_cannot_be_opened_counts_as_unreachable(
     unreadable = [
         r for r in caplog.records if r.msg.startswith("library_file_unreadable")
     ]
-    assert {r.args[0] for r in unreadable} >= {"Smith2020"}
+    assert {_args(r)[0] for r in unreadable} >= {"Smith2020"}
     assert not [
         r
         for r in caplog.records
-        if r.msg.startswith("library_file_missing") and r.args[0] == "Smith2020"
+        if r.msg.startswith("library_file_missing") and _args(r)[0] == "Smith2020"
     ], "one line per file"
     (summary,) = (r for r in caplog.records if r.msg.startswith("library_loaded"))
     # Every existing document became unreachable: missing doe2021 plus the
     # five unopenable ones; handbook2019 is no longer counted as not-PDF.
-    assert summary.args[2:4] == (6, 0)
+    assert _args(summary)[2:4] == (6, 0)
 
 
 def test_named_folder_is_not_a_document(tmp_path: Path) -> None:
@@ -499,7 +503,7 @@ def test_load_logs_summary_and_each_missing_file(
     # newline, so the second ``Smith2020`` opens on line 58.
     assert records["library_duplicate_citekey"].args == ("Smith2020", 58)
     assert records["library_duplicate_field"].args == ("twice2024", 63)
-    assert records["library_block_failed"].args[0] == 72
+    assert _args(records["library_block_failed"])[0] == 72
     assert records["library_block_failed"].levelno == logging.WARNING
     assert records["library_file_not_pdf"].levelno == logging.DEBUG
     assert all(r.levelno < logging.ERROR for r in caplog.records)
