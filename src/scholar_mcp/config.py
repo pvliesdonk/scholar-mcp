@@ -269,6 +269,34 @@ class ProjectConfig:
             "wizard": {"group": "PDF conversion"},
         },
     )
+    library_bib: Path | None = field(
+        default=None,
+        metadata={
+            "help": (
+                "Path of a BibTeX file describing documents you hold "
+                "yourself, each named in its entry's file field. Read on "
+                "first use and again whenever it changes. Unset turns the "
+                "personal library off."
+            ),
+            "tags": ("library",),
+            "wizard": {"group": "Personal library"},
+        },
+    )
+    library_root: Path | None = field(
+        default=None,
+        metadata={
+            "help": (
+                "Folder that relative paths in the BibTeX file field resolve "
+                "against. Unset means the folder holding the BibTeX file."
+            ),
+            "tags": ("library",),
+            "wizard": {
+                "group": "Personal library",
+                "dockerVolume": "/data/library",
+                "dockerVolumeReadOnly": True,
+            },
+        },
+    )
     # Populated from SCHOLAR_GITHUB_TOKEN (not SCHOLAR_MCP_GITHUB_TOKEN) — the
     # conventional GitHub-tooling env name users expect. The non-prefixed read
     # is invisible to the domain env-var scan, so the var is declared in
@@ -281,6 +309,18 @@ class ProjectConfig:
         return (
             self.epo_consumer_key is not None and self.epo_consumer_secret is not None
         )
+
+    @staticmethod
+    def _optional_path(value: str | None) -> Path | None:
+        """Return *value* as a path, or ``None`` when it is unset or empty.
+
+        Args:
+            value: The raw env value.
+
+        Returns:
+            The path, or ``None`` for an unset or empty value.
+        """
+        return Path(value) if value else None
 
     # CONFIG-FIELDS-END
 
@@ -359,6 +399,8 @@ class ProjectConfig:
             pdf_fetch_allow_private=parse_bool(
                 env(_ENV_PREFIX, "PDF_FETCH_ALLOW_PRIVATE", "false")
             ),
+            library_bib=cls._optional_path(env(_ENV_PREFIX, "LIBRARY_BIB")),
+            library_root=cls._optional_path(env(_ENV_PREFIX, "LIBRARY_ROOT")),
             # SCHOLAR_GITHUB_TOKEN — see the github_token field comment above.
             github_token=os.environ.get("SCHOLAR_GITHUB_TOKEN") or None,
             # CONFIG-FROM-ENV-END

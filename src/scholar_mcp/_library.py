@@ -1,0 +1,923 @@
+"""The operator's personal library: a BibTeX file describing documents on disk.
+
+An operator who holds documents by hand (licensed standards, paywalled papers,
+vendor reports) describes them in one ``.bib`` file whose entries name their
+document in a ``file`` field. :class:`PersonalLibrary` reads that file on
+first use, indexes the entries by citekey, DOI, arXiv identifier, ISBN and
+``number``, and reads it again whenever its modification time changes. The
+documents stay where the operator keeps them; nothing here copies or writes.
+
+Every method is synchronous and may parse the file, so async code calls it
+through :func:`asyncio.to_thread`. A reload is serialised by a lock, so
+concurrent callers parse the file once.
+
+Nothing in the bibliography is a server fault: an unreadable or unparseable
+file leaves the library empty and logs a warning, and the server keeps
+running. The design record is ``docs/design/personal-library.md``.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import threading
+from dataclasses import dataclass, field
+from pathlib import Path
+from stat import S_ISREG
+from typing import TYPE_CHECKING
+
+from bibtexparser.entrypoint import parse_string
+from bibtexparser.library import Library as BibLibrary
+from bibtexparser.middlewares import (
+    LatexDecodingMiddleware,
+    NormalizeFieldKeys,
+    RemoveEnclosingMiddleware,
+    ResolveStringReferencesMiddleware,
+)
+from bibtexparser.middlewares.names import split_multiple_persons_names
+from bibtexparser.model import Block, DuplicateBlockKeyBlock, DuplicateFieldKeyBlock
+from bibtexparser.model import Entry as BibEntry
+
+from ._cache import checked_isbn13
+from ._standards_client import resolve_identifier_local
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping
+
+    from bibtexparser.middlewares.middleware import Middleware
+
+logger = logging.getLogger(__name__)
+
+# The PDF specification lets a header follow a little leading data, and some
+# producers write it there, so the marker is looked for in the first KiB rather
+# than only at byte 0.
+_PDF_MARKER = b"%PDF-"
+_PDF_HEADER_WINDOW = 1024
+_PDF_KINDS = frozenset({"application/pdf", "pdf"})
+
+_UNESCAPED_SEMICOLON = re.compile(r"(?<!\\);")
+_UNESCAPED_COLON = re.compile(r"(?<!\\):")
+_DOI_PREFIX = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", re.IGNORECASE)
+_ARXIV_PREFIX = re.compile(
+    r"^(?:arxiv:\s*|https?://arxiv\.org/(?:abs|pdf)/)", re.IGNORECASE
+)
+_ARXIV_VERSION = re.compile(r"v\d+$", re.IGNORECASE)
+# normalize_doi lower-cases, so the prefix is compared in lower case.
+_ARXIV_DOI_PREFIX = "10.48550/arxiv."
+_ISBN_SEPARATORS = re.compile(r"[-\s]")
+_LIST_SEPARATORS = re.compile(r"[,;]")
+
+
+@dataclass(frozen=True)
+class LibraryEntry:
+    """One entry of the operator's ``.bib`` file.
+
+    Identifier fields hold their normalised form, the same form the lookup
+    methods normalise a query to: a DOI is lower-cased without a resolver
+    prefix, an arXiv identifier is lower-cased without a version suffix, and
+    an ISBN is the ISBN-13 digits when its check digit is valid.
+
+    Attributes:
+        citekey: The entry's BibTeX key, as written.
+        entry_type: The entry type, lower-cased (``article``, ``misc``, ...).
+        title: The title with LaTeX markup decoded, or ``None``.
+        authors: Author names with LaTeX markup decoded, in order.
+        year: The ``year`` field, or the year of a biblatex ``date``.
+        doi: The normalised DOI, or ``None``.
+        arxiv_id: The normalised arXiv identifier from ``eprint`` when
+            ``archivePrefix`` (or biblatex ``eprinttype``) is ``arXiv``,
+            else from a DataCite arXiv DOI (``10.48550/arXiv.<id>``).
+        isbn: The normalised ISBN, or ``None``.
+        number: The ``number`` field as written: a report or standard
+            number, or an issue number.
+        keywords: The ``keywords`` field split on commas and semicolons.
+        url: The ``url`` field, or ``None``.
+        file_path: The absolute, resolved path of the entry's document, or
+            ``None`` when the entry names no file.
+        file_exists: Whether ``file_path`` names a regular file the server
+            can stat and open; false both when it is absent and when it
+            cannot be reached.
+        is_pdf: Whether that file has the PDF marker ``%PDF-`` in its first
+            KiB.
+    """
+
+    citekey: str
+    entry_type: str
+    title: str | None = None
+    authors: tuple[str, ...] = ()
+    year: str | None = None
+    doi: str | None = None
+    arxiv_id: str | None = None
+    isbn: str | None = None
+    number: str | None = None
+    keywords: tuple[str, ...] = ()
+    url: str | None = None
+    file_path: Path | None = None
+    file_exists: bool = False
+    is_pdf: bool = False
+
+
+@dataclass(frozen=True)
+class LibraryIndex:
+    """An immutable snapshot of the library, indexed for lookup.
+
+    Where two entries share an identifier, the first in file order wins the
+    single-valued indexes; :meth:`find_by_number` returns every match because
+    a ``number`` field is often an issue number many entries share.
+
+    Attributes:
+        entries: Every entry, in file order.
+    """
+
+    entries: tuple[LibraryEntry, ...] = ()
+    _by_citekey: Mapping[str, LibraryEntry] = field(default_factory=dict, repr=False)
+    _by_doi: Mapping[str, LibraryEntry] = field(default_factory=dict, repr=False)
+    _by_arxiv: Mapping[str, LibraryEntry] = field(default_factory=dict, repr=False)
+    _by_isbn: Mapping[str, LibraryEntry] = field(default_factory=dict, repr=False)
+    _by_number: Mapping[str, tuple[LibraryEntry, ...]] = field(
+        default_factory=dict, repr=False
+    )
+
+    @classmethod
+    def build(cls, entries: tuple[LibraryEntry, ...]) -> LibraryIndex:
+        """Index *entries* by every identifier they carry.
+
+        Args:
+            entries: The entries, in file order.
+
+        Returns:
+            The indexed snapshot.
+        """
+        by_citekey: dict[str, LibraryEntry] = {}
+        by_doi: dict[str, LibraryEntry] = {}
+        by_arxiv: dict[str, LibraryEntry] = {}
+        by_isbn: dict[str, LibraryEntry] = {}
+        by_number: dict[str, list[LibraryEntry]] = {}
+        for entry in entries:
+            by_citekey.setdefault(entry.citekey.casefold(), entry)
+            if entry.doi:
+                by_doi.setdefault(entry.doi, entry)
+            if entry.arxiv_id:
+                by_arxiv.setdefault(entry.arxiv_id, entry)
+            if entry.isbn:
+                by_isbn.setdefault(entry.isbn, entry)
+            if entry.number and (key := normalize_number(entry.number)):
+                by_number.setdefault(key, []).append(entry)
+        return cls(
+            entries=entries,
+            _by_citekey=by_citekey,
+            _by_doi=by_doi,
+            _by_arxiv=by_arxiv,
+            _by_isbn=by_isbn,
+            _by_number={k: tuple(v) for k, v in by_number.items()},
+        )
+
+    def __iter__(self) -> Iterator[LibraryEntry]:
+        """Iterate over every entry in file order."""
+        return iter(self.entries)
+
+    def __len__(self) -> int:
+        """Return the number of entries."""
+        return len(self.entries)
+
+    def get(self, citekey: str) -> LibraryEntry | None:
+        """Return the entry with *citekey*, compared case-insensitively.
+
+        Args:
+            citekey: A BibTeX key.
+
+        Returns:
+            The entry, or ``None``.
+        """
+        return self._by_citekey.get(citekey.strip().casefold())
+
+    def find_by_doi(self, doi: str) -> LibraryEntry | None:
+        """Return the entry whose DOI matches *doi*.
+
+        Args:
+            doi: A DOI, bare or as a ``doi:`` or ``https://doi.org/`` form.
+
+        Returns:
+            The entry, or ``None``.
+        """
+        key = normalize_doi(doi)
+        return self._by_doi.get(key) if key else None
+
+    def find_by_arxiv(self, arxiv_id: str) -> LibraryEntry | None:
+        """Return the entry whose arXiv identifier matches *arxiv_id*.
+
+        Args:
+            arxiv_id: An arXiv identifier, with or without an ``arXiv:``
+                prefix or a version suffix.
+
+        Returns:
+            The entry, or ``None``.
+        """
+        key = normalize_arxiv_id(arxiv_id)
+        return self._by_arxiv.get(key) if key else None
+
+    def find_by_isbn(self, isbn: str) -> LibraryEntry | None:
+        """Return the entry whose ISBN matches *isbn*.
+
+        An ISBN-10 and its ISBN-13 form match each other.
+
+        Args:
+            isbn: An ISBN-10 or ISBN-13, with or without hyphens.
+
+        Returns:
+            The entry, or ``None``.
+        """
+        key = normalize_isbn(isbn)
+        return self._by_isbn.get(key) if key else None
+
+    def find_by_number(self, number: str) -> tuple[LibraryEntry, ...]:
+        """Return every entry whose ``number`` field matches *number*.
+
+        Args:
+            number: A standard or report number, normalised as
+                :func:`normalize_number` describes.
+
+        Returns:
+            The matching entries in file order; empty when none match.
+        """
+        key = normalize_number(number)
+        return self._by_number.get(key, ()) if key else ()
+
+
+@dataclass(frozen=True)
+class _LoadCounts:
+    """What one load found besides its entries, for the operator's summary."""
+
+    blocks_failed: int = 0
+    duplicate_citekeys: int = 0
+    duplicate_fields: int = 0
+
+
+# A stat result the file cannot produce, so the first lookup always loads.
+_NEVER_LOADED: object = object()
+
+
+class PersonalLibrary:
+    """The operator's ``.bib`` file, read on first use and on every change.
+
+    Callers look entries up on the snapshot :meth:`index` returns. Each call
+    compares the file's modification time and size with those of the last
+    load (one ``stat``) and parses again only when they differ, so a caller
+    whose lookups must agree takes one snapshot and queries that.
+    """
+
+    def __init__(self, bib_path: Path, root: Path | None = None) -> None:
+        """Bind the library to its file; nothing is read until first use.
+
+        Args:
+            bib_path: The ``.bib`` file. A relative path resolves against the
+                process working directory.
+            root: The folder that relative ``file`` paths resolve against;
+                ``None`` means the ``.bib`` file's own folder.
+        """
+        self._bib_path = bib_path.resolve()
+        self._root = (root if root is not None else bib_path.parent).resolve()
+        self._lock = threading.Lock()
+        self._signature: object = _NEVER_LOADED
+        self._index = LibraryIndex()
+
+    @property
+    def bib_path(self) -> Path:
+        """The absolute path of the ``.bib`` file."""
+        return self._bib_path
+
+    @property
+    def root(self) -> Path:
+        """The absolute folder that relative ``file`` paths resolve against."""
+        return self._root
+
+    def index(self) -> LibraryIndex:
+        """Return the current snapshot, reading the file again if it changed.
+
+        Returns:
+            The snapshot; empty when the file cannot be read or parsed.
+        """
+        signature = self._stat()
+        # Lock-free fast path: a signature read here never pairs with an older
+        # index, because the locked write below stores _index before _signature.
+        if signature == self._signature:
+            return self._index
+        with self._lock:
+            if signature != self._signature:
+                # Order matters: _index first, then _signature (see fast path).
+                self._index = self._load(signature)
+                self._signature = signature
+            return self._index
+
+    def _stat(self) -> tuple[int, int] | None:
+        """Return the file's modification time and size, or ``None`` if absent.
+
+        Returns:
+            ``(st_mtime_ns, st_size)``, or ``None`` when ``stat`` fails.
+        """
+        try:
+            stat = self._bib_path.stat()
+        except OSError:
+            return None
+        return stat.st_mtime_ns, stat.st_size
+
+    def _load(self, signature: object) -> LibraryIndex:
+        """Read, parse and index the file, logging what was found.
+
+        Args:
+            signature: The stat result taken before reading; ``None`` means
+                the file could not be found.
+
+        Returns:
+            The new snapshot; empty when the file cannot be read or parsed.
+        """
+        if signature is None:
+            logger.warning("library_unreadable bib=%s reason=not_found", self._bib_path)
+            return LibraryIndex()
+        try:
+            text = self._bib_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            logger.warning(
+                "library_unreadable bib=%s reason=%s",
+                self._bib_path,
+                type(exc).__name__,
+            )
+            return LibraryIndex()
+        # Broad on purpose: whatever the parser or a path lookup raises on an
+        # odd bibliography, the library goes empty and the failure is
+        # remembered like an unreadable file, instead of failing, and
+        # re-parsing on, every later lookup.
+        try:
+            entries, counts = _parse(text, self._root)
+        except Exception as exc:
+            logger.warning(
+                "library_unparseable bib=%s error=%s",
+                self._bib_path,
+                type(exc).__name__,
+                exc_info=True,
+            )
+            return LibraryIndex()
+        _log_summary(self._bib_path, entries, counts)
+        return LibraryIndex.build(entries)
+
+
+class _DisplayTextDecoder(LatexDecodingMiddleware):
+    """Decodes LaTeX markup in one display string, such as a title.
+
+    Only display fields go through it: LaTeX reads ``%`` as a comment, so a
+    URL, DOI or file path would be truncated.
+    """
+
+    def decode(self, text: str) -> str:
+        """Return *text* with LaTeX markup and grouping braces decoded.
+
+        Args:
+            text: A field value.
+
+        Returns:
+            The decoded text, or *text* itself when decoding fails.
+        """
+        decoded, _error = self._transform_python_value_string(text)
+        return " ".join(decoded.split())
+
+
+_DECODER = _DisplayTextDecoder()
+
+
+def _parse_stack() -> list[Middleware]:
+    """Return the parse stack, fixed so a bibtexparser minor cannot change it.
+
+    Returns:
+        String references resolved, enclosing braces and quotes removed, and
+        field keys lower-cased.
+    """
+    return [
+        ResolveStringReferencesMiddleware(allow_inplace_modification=True),
+        RemoveEnclosingMiddleware(allow_inplace_modification=True),
+        NormalizeFieldKeys(allow_inplace_modification=True),
+    ]
+
+
+def _parse(text: str, root: Path) -> tuple[tuple[LibraryEntry, ...], _LoadCounts]:
+    """Parse BibTeX *text* into entries, logging each block that failed.
+
+    Args:
+        text: The ``.bib`` file's contents.
+        root: The folder relative ``file`` paths resolve against.
+
+    Returns:
+        The entries in file order, and the failure counts.
+    """
+    library = parse_string(text, parse_stack=_parse_stack())
+    recovered, counts = _triage_failed_blocks(library)
+    blocks = sorted(
+        [*library.entries, *recovered], key=lambda block: block.start_line or 0
+    )
+    return tuple(_to_entry(block, root) for block in blocks), counts
+
+
+def _triage_failed_blocks(library: BibLibrary) -> tuple[list[BibEntry], _LoadCounts]:
+    """Log each failed block, and keep the entries that only repeat a field.
+
+    BibTeX itself warns about a repeated field and keeps the entry, so an
+    entry bibtexparser rejects only for that is kept too. A repeated citekey
+    keeps its first entry (bibtexparser already has it); any other failure
+    loses the block.
+
+    Args:
+        library: The parsed library; its ``@string`` definitions resolve
+            references in a recovered entry.
+
+    Returns:
+        The recovered entries, and the failure counts.
+    """
+    recovered: list[BibEntry] = []
+    citekeys = other = 0
+    for block in library.failed_blocks:
+        if isinstance(block, DuplicateFieldKeyBlock) and (
+            entry := _finish_recovered(block, library)
+        ):
+            recovered.append(entry)
+            logger.warning(
+                "library_duplicate_field citekey=%s line=%s",
+                entry.key,
+                _line(block),
+            )
+        elif isinstance(block, DuplicateBlockKeyBlock):
+            citekeys += 1
+            logger.warning(
+                "library_duplicate_citekey citekey=%s line=%s",
+                block.key,
+                _line(block),
+            )
+        else:
+            other += 1
+            logger.warning(
+                "library_block_failed line=%s error=%s",
+                _line(block),
+                type(block.error).__name__,
+            )
+    return recovered, _LoadCounts(
+        blocks_failed=other,
+        duplicate_citekeys=citekeys,
+        duplicate_fields=len(recovered),
+    )
+
+
+def _line(block: Block) -> int | None:
+    """Return the one-based line a block starts on, as an editor counts lines.
+
+    Args:
+        block: A parsed or failed block; bibtexparser counts from zero.
+
+    Returns:
+        The line number, or ``None`` when the parser recorded none.
+    """
+    return None if block.start_line is None else block.start_line + 1
+
+
+def _finish_recovered(
+    block: DuplicateFieldKeyBlock, library: BibLibrary
+) -> BibEntry | None:
+    """Run the parse stack over an entry the parser set aside.
+
+    The parser rejects a repeated field before any middleware runs, so the
+    entry it keeps aside still has its enclosing braces. Its repeats are
+    dropped first, keeping the first value as BibTeX does, so the key
+    normalisation has none left to warn about: the operator sees our one
+    ``library_duplicate_field`` line instead of a second, unstructured one.
+
+    Args:
+        block: The failed block, holding the entry.
+        library: The parsed library, whose ``@string`` definitions the entry
+            may reference.
+
+    Returns:
+        The finished entry, or ``None`` when the block holds no entry or the
+        parse stack rejects it.
+    """
+    entry = block.ignore_error_block
+    if not isinstance(entry, BibEntry):
+        return None
+    _drop_repeated_fields(entry)
+    single = BibLibrary(blocks=[*library.strings, entry], fail_on_duplicate_key=False)
+    for middleware in _parse_stack():
+        single = middleware.transform(single)
+    return single.entries[0] if single.entries else None
+
+
+def _drop_repeated_fields(entry: BibEntry) -> None:
+    """Keep only the first of each field an entry repeats, case-insensitively.
+
+    Args:
+        entry: The entry, changed in place.
+    """
+    seen: set[str] = set()
+    kept = []
+    for f in entry.fields:
+        key = f.key.lower()
+        if key not in seen:
+            seen.add(key)
+            kept.append(f)
+    entry.fields = kept
+
+
+def _log_summary(
+    bib_path: Path, entries: tuple[LibraryEntry, ...], counts: _LoadCounts
+) -> None:
+    """Log the load summary; each unusable file was logged as it was checked.
+
+    ``files_missing`` counts documents the server cannot find or cannot
+    reach.
+
+    Args:
+        bib_path: The ``.bib`` file, for the summary.
+        entries: The parsed entries.
+        counts: The parse failure counts.
+    """
+    missing = not_pdf = without_file = 0
+    for entry in entries:
+        if entry.file_path is None:
+            without_file += 1
+        elif not entry.file_exists:
+            missing += 1
+        elif not entry.is_pdf:
+            not_pdf += 1
+    logger.info(
+        "library_loaded bib=%s entries=%d files_missing=%d files_not_pdf=%d "
+        "entries_without_file=%d blocks_failed=%d duplicate_citekeys=%d "
+        "duplicate_fields=%d",
+        bib_path,
+        len(entries),
+        missing,
+        not_pdf,
+        without_file,
+        counts.blocks_failed,
+        counts.duplicate_citekeys,
+        counts.duplicate_fields,
+    )
+
+
+def _to_entry(block: BibEntry, root: Path) -> LibraryEntry:
+    """Convert one parsed BibTeX entry into a :class:`LibraryEntry`.
+
+    Args:
+        block: The parsed entry, with lower-cased field keys.
+        root: The folder relative ``file`` paths resolve against.
+
+    Returns:
+        The entry.
+    """
+    fields = {
+        key: value
+        for key, f in block.fields_dict.items()
+        if isinstance(value := f.value, str) and value.strip()
+    }
+    doi = normalize_doi(fields.get("doi", ""))
+    file_path = _resolve_file(fields.get("file"), root)
+    file_exists, is_pdf = _file_state(block.key, file_path)
+    return LibraryEntry(
+        citekey=block.key,
+        entry_type=block.entry_type.lower(),
+        title=_DECODER.decode(fields["title"]) if "title" in fields else None,
+        authors=_authors(fields.get("author")),
+        year=_year(fields),
+        doi=doi,
+        arxiv_id=_arxiv_id(fields, doi),
+        isbn=_first_isbn(fields.get("isbn")),
+        number=_strip(fields.get("number")),
+        keywords=_split_list(fields.get("keywords")),
+        url=_strip(fields.get("url")),
+        file_path=file_path,
+        file_exists=file_exists,
+        is_pdf=is_pdf,
+    )
+
+
+def _file_state(citekey: str, path: Path | None) -> tuple[bool, bool]:
+    """Check an entry's document, logging one line when it is not usable.
+
+    Args:
+        citekey: The entry's citekey, for the log line.
+        path: The resolved document path, or ``None`` when the entry names
+            none.
+
+    Returns:
+        ``(file_exists, is_pdf)``; ``file_exists`` is false for a document
+        that is absent and for one the server cannot reach.
+    """
+    if path is None:
+        return False, False
+    head = _read_head(citekey, path)
+    if head is None:
+        return False, False
+    if _PDF_MARKER not in head:
+        logger.debug("library_file_not_pdf citekey=%s path=%s", citekey, path)
+        return True, False
+    return True, True
+
+
+def _read_head(citekey: str, path: Path) -> bytes | None:
+    """Return the first KiB of an entry's document, or log why there is none.
+
+    The document is stat'ed explicitly rather than through ``Path.is_file``:
+    that hides a permission error as "no file" on Python 3.14 and later
+    (``os.path.isfile``) and raises it on earlier versions, and the operator
+    needs "missing" told apart from "cannot reach" on every version. Only
+    the document's own entry is affected either way.
+
+    Args:
+        citekey: The entry's citekey, for the log line.
+        path: The resolved document path.
+
+    Returns:
+        The bytes, or ``None`` when the document is absent, not a regular
+        file, or cannot be reached.
+    """
+    try:
+        mode = path.stat().st_mode
+    except (FileNotFoundError, NotADirectoryError):
+        logger.warning("library_file_missing citekey=%s path=%s", citekey, path)
+        return None
+    except (OSError, ValueError) as exc:
+        _log_unreadable(citekey, path, exc)
+        return None
+    if not S_ISREG(mode):
+        logger.warning("library_file_missing citekey=%s path=%s", citekey, path)
+        return None
+    try:
+        with path.open("rb") as fh:
+            return fh.read(_PDF_HEADER_WINDOW)
+    except OSError as exc:
+        _log_unreadable(citekey, path, exc)
+        return None
+
+
+def _log_unreadable(citekey: str, path: Path, exc: OSError | ValueError) -> None:
+    """Log a document the server can name but not reach.
+
+    Args:
+        citekey: The entry's citekey.
+        path: The document path.
+        exc: The error ``stat`` or ``open`` raised.
+    """
+    logger.warning(
+        "library_file_unreadable citekey=%s path=%s error=%s",
+        citekey,
+        path,
+        type(exc).__name__,
+    )
+
+
+def _strip(value: str | None) -> str | None:
+    """Return *value* stripped, or ``None`` when it is empty.
+
+    Args:
+        value: A field value.
+
+    Returns:
+        The stripped value, or ``None``.
+    """
+    stripped = value.strip() if value else ""
+    return stripped or None
+
+
+def _authors(raw: str | None) -> tuple[str, ...]:
+    """Split an ``author`` field into decoded names.
+
+    Splitting comes first: it honours braces, so a corporate author such as
+    ``{Smith and Sons}`` stays one name, and decoding then removes the braces.
+
+    Args:
+        raw: The field value.
+
+    Returns:
+        The names, in order.
+    """
+    if not raw:
+        return ()
+    names = (_DECODER.decode(name) for name in split_multiple_persons_names(raw))
+    return tuple(name for name in names if name)
+
+
+def _year(fields: Mapping[str, str]) -> str | None:
+    """Return the ``year`` field, or the year a biblatex ``date`` starts with.
+
+    Args:
+        fields: The entry's fields.
+
+    Returns:
+        The year, or ``None``.
+    """
+    year = _strip(fields.get("year"))
+    if year:
+        return year
+    date = _strip(fields.get("date"))
+    return date[:4] if date and date[:4].isdigit() else None
+
+
+def _arxiv_id(fields: Mapping[str, str], doi: str | None) -> str | None:
+    """Return the entry's arXiv identifier.
+
+    ``eprint`` counts when ``archivePrefix`` (or biblatex ``eprinttype``) is
+    ``arXiv``. Without one, a DataCite arXiv DOI (``10.48550/arXiv.<id>``)
+    names the identifier just as exactly.
+
+    Args:
+        fields: The entry's fields.
+        doi: The entry's normalised DOI.
+
+    Returns:
+        The normalised identifier, or ``None``.
+    """
+    archive = fields.get("archiveprefix") or fields.get("eprinttype") or ""
+    if archive.strip().casefold() == "arxiv" and (
+        arxiv_id := normalize_arxiv_id(fields.get("eprint", ""))
+    ):
+        return arxiv_id
+    if doi and doi.startswith(_ARXIV_DOI_PREFIX):
+        return normalize_arxiv_id(doi[len(_ARXIV_DOI_PREFIX) :])
+    return None
+
+
+def _first_isbn(raw: str | None) -> str | None:
+    """Return the first ISBN an ``isbn`` field lists, normalised.
+
+    Args:
+        raw: The field value; several ISBNs may be comma- or
+            semicolon-separated.
+
+    Returns:
+        The normalised ISBN, or ``None``.
+    """
+    for candidate in _split_list(raw):
+        if key := normalize_isbn(candidate):
+            return key
+    return None
+
+
+def _split_list(raw: str | None) -> tuple[str, ...]:
+    """Split a comma- or semicolon-separated field into stripped items.
+
+    Args:
+        raw: The field value.
+
+    Returns:
+        The non-empty items, in order.
+    """
+    if not raw:
+        return ()
+    items = (item.strip() for item in _LIST_SEPARATORS.split(raw))
+    return tuple(item for item in items if item)
+
+
+def _resolve_file(raw: str | None, root: Path) -> Path | None:
+    """Resolve an entry's ``file`` field to an absolute path.
+
+    Args:
+        raw: The field value: a plain path, or Zotero's
+            ``description:path:mime`` form, possibly several separated by
+            semicolons.
+        root: The folder a relative path resolves against.
+
+    Returns:
+        The first PDF the field names, else its first file; ``None`` when it
+        names none.
+    """
+    candidates = _file_candidates(raw) if raw else []
+    if not candidates:
+        return None
+    chosen = next(
+        (path for path, kind in candidates if _looks_like_pdf(path, kind)),
+        candidates[0][0],
+    )
+    path = Path(chosen)
+    target = path if path.is_absolute() else root / path
+    try:
+        return target.resolve()
+    except (OSError, RuntimeError):
+        # A symlink loop (RuntimeError before Python 3.13) or a folder the
+        # server may not search: keep the path as written, and let the file
+        # check report the document as unreachable.
+        return target.absolute()
+
+
+def _file_candidates(raw: str) -> list[tuple[str, str]]:
+    """Split a ``file`` field into ``(path, kind)`` pairs.
+
+    A part with at least two unescaped colons is Zotero's
+    ``description:path:mime`` form; any other part is a plain path, which is
+    what keeps a Windows drive letter (``C:\\docs\\a.pdf``) whole. Zotero
+    escapes a literal colon and backslash with a backslash.
+
+    Args:
+        raw: The field value.
+
+    Returns:
+        The pairs in field order; ``kind`` is lower-cased and empty for a
+        plain path.
+    """
+    candidates: list[tuple[str, str]] = []
+    for part in _UNESCAPED_SEMICOLON.split(raw):
+        pieces = _UNESCAPED_COLON.split(part.strip())
+        if len(pieces) >= 3:
+            path, kind = ":".join(pieces[1:-1]), pieces[-1].strip().lower()
+        else:
+            path, kind = part.strip(), ""
+        path = _unescape(path).strip()
+        if path:
+            candidates.append((path, kind))
+    return candidates
+
+
+def _unescape(path: str) -> str:
+    """Undo Zotero's backslash escapes for ``:``, ``;`` and ``\\``.
+
+    Args:
+        path: An escaped path.
+
+    Returns:
+        The path as the file system names it.
+    """
+    return re.sub(r"\\([:;\\])", r"\1", path)
+
+
+def _looks_like_pdf(path: str, kind: str) -> bool:
+    """Return whether a ``file`` candidate declares or names a PDF.
+
+    Args:
+        path: The candidate's path.
+        kind: Its declared type, lower-cased; empty for a plain path.
+
+    Returns:
+        True for a PDF MIME type or a ``.pdf`` extension.
+    """
+    return kind in _PDF_KINDS or path.lower().endswith(".pdf")
+
+
+def normalize_doi(doi: str) -> str | None:
+    """Normalise a DOI for lookup.
+
+    Args:
+        doi: A DOI, bare or with a ``doi:`` or ``https://doi.org/`` prefix.
+
+    Returns:
+        The DOI lower-cased without prefix, or ``None`` when empty.
+    """
+    stripped = _DOI_PREFIX.sub("", doi.strip()).strip()
+    return stripped.lower() or None
+
+
+def normalize_arxiv_id(arxiv_id: str) -> str | None:
+    """Normalise an arXiv identifier for lookup.
+
+    Both identifier schemes are accepted: ``2101.00001`` and the older
+    ``hep-th/9901001``.
+
+    Args:
+        arxiv_id: An identifier, with or without an ``arXiv:`` prefix, an
+            ``arxiv.org`` URL, or a version suffix.
+
+    Returns:
+        The identifier lower-cased without prefix or version, or ``None``
+        when empty.
+    """
+    stripped = _ARXIV_PREFIX.sub("", arxiv_id.strip()).strip()
+    return _ARXIV_VERSION.sub("", stripped).lower() or None
+
+
+def normalize_isbn(isbn: str) -> str | None:
+    """Normalise an ISBN for lookup.
+
+    Args:
+        isbn: An ISBN-10 or ISBN-13, with or without hyphens or spaces.
+
+    Returns:
+        The ISBN-13 digits when the check digit is valid, otherwise the
+        ISBN with separators removed and upper-cased; ``None`` when empty.
+    """
+    cleaned = _ISBN_SEPARATORS.sub("", isbn).upper()
+    if not cleaned:
+        return None
+    return checked_isbn13(cleaned) or cleaned
+
+
+def normalize_number(number: str) -> str | None:
+    """Normalise a ``number`` field for lookup.
+
+    A standard identifier goes through the standards client's identifier
+    resolution, so ``iec 62443-4-1:2018`` and ``IEC 62443-4-1:2018`` match;
+    any other value is matched with its whitespace collapsed and its case
+    folded.
+
+    Args:
+        number: A standard, report or issue number.
+
+    Returns:
+        The lookup key, or ``None`` when empty.
+    """
+    collapsed = " ".join(number.split())
+    if not collapsed:
+        return None
+    resolved = resolve_identifier_local(collapsed)
+    return (resolved[0] if resolved else collapsed).casefold()

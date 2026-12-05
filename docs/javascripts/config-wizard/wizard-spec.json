@@ -583,6 +583,24 @@
       "advancedGroup": "PDF conversion"
     },
     {
+      "id": "library_bib",
+      "label": "Library Bib",
+      "type": "text",
+      "var": "SCHOLAR_MCP_LIBRARY_BIB",
+      "help": "Path of a BibTeX file describing documents you hold yourself, each named in its entry's file field. Read on first use and again whenever it changes. Unset turns the personal library off.",
+      "advancedGroup": "Personal library"
+    },
+    {
+      "id": "library_root",
+      "label": "Library Root",
+      "type": "text",
+      "var": "SCHOLAR_MCP_LIBRARY_ROOT",
+      "help": "Folder that relative paths in the BibTeX file field resolve against. Unset means the folder holding the BibTeX file.",
+      "advancedGroup": "Personal library",
+      "dockerVolume": "/data/library",
+      "dockerVolumeReadOnly": true
+    },
+    {
       "id": "jobs_soft_deadline_s",
       "label": "Jobs Soft Deadline S",
       "type": "number",

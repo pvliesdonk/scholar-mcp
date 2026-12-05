@@ -74,7 +74,9 @@ keep what they fetch in a local cache.
   `pdf_source` `"cache"` and nothing to mark it as an upload.
 - **Local data.** Tools read and write the SQLite cache, downloaded PDFs,
   converted Markdown and book covers under `SCHOLAR_MCP_CACHE_DIR`, and write
-  nothing outside it.
+  nothing outside it. When `SCHOLAR_MCP_LIBRARY_BIB` is set, the server also
+  reads that BibTeX file and the first KiB of each document it names, to
+  check the document exists and is a PDF; it writes nothing there.
 - **Credentials.** Upstream calls use the server's own keys, never the
   caller's: `SCHOLAR_MCP_S2_API_KEY`, `SCHOLAR_MCP_EPO_CONSUMER_KEY` and
   `SCHOLAR_MCP_EPO_CONSUMER_SECRET`, `SCHOLAR_MCP_GOOGLE_BOOKS_API_KEY`,

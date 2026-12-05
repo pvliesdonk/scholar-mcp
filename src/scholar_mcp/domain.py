@@ -25,6 +25,7 @@ from ._enricher_openalex import OpenAlexEnricher
 from ._enrichment import EnrichmentPipeline
 from ._epo_client import EpoClient
 from ._google_books_client import GoogleBooksClient
+from ._library import PersonalLibrary
 from ._openalex_client import OpenAlexClient
 from ._openlibrary_client import OpenLibraryClient
 from ._rate_limiter import RateLimiter
@@ -70,6 +71,9 @@ class Service:
         cache: SQLite cache.
         standards: Standards resolution client.
         enrichment: Enrichment pipeline over every registered enricher.
+        library: The operator's personal library, or ``None`` when
+            ``SCHOLAR_MCP_LIBRARY_BIB`` is unset. Set at construction, so it
+            exists before :meth:`start`; nothing is read until first use.
     """
 
     s2: S2Client
@@ -86,11 +90,15 @@ class Service:
     def __init__(self, config: ProjectConfig | None = None) -> None:
         """Bind the service to *config*, loading it from the environment if omitted.
 
+        The personal library is bound here rather than in :meth:`start`, since
+        binding reads nothing; a service built without a lifespan has it too.
+
         Args:
             config: Pre-loaded configuration; ``None`` reads the environment.
         """
         self.config = config or ProjectConfig.from_env()
         self._stack: AsyncExitStack | None = None
+        self.library: PersonalLibrary | None = _build_library(self.config)
 
     async def start(self) -> None:
         """Build every client, open the cache and start the S2 keepalive.
@@ -315,3 +323,25 @@ def _build_epo(config: ProjectConfig) -> EpoClient | None:
     )
     logger.info("epo_ops status=configured")
     return epo
+
+
+def _build_library(config: ProjectConfig) -> PersonalLibrary | None:
+    """Bind the optional personal library; its file is read on first use.
+
+    Args:
+        config: Loaded project configuration.
+
+    Returns:
+        The library, or ``None`` when ``SCHOLAR_MCP_LIBRARY_BIB`` is unset.
+    """
+    if config.library_bib is None:
+        if config.library_root is not None:
+            logger.warning("library_root_ignored reason=no_library_bib")
+        else:
+            logger.info("library status=not_configured")
+        return None
+    library = PersonalLibrary(config.library_bib, config.library_root)
+    logger.info(
+        "library status=configured bib=%s root=%s", library.bib_path, library.root
+    )
+    return library
