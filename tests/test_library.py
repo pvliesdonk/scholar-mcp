@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 from pathlib import Path
@@ -597,6 +598,23 @@ def test_config_library_unset_or_empty_is_none(
     config = ProjectConfig.from_env()
     assert config.library_bib is None
     assert config.library_root is None
+
+
+def test_wizard_mounts_the_library_folder_read_only() -> None:
+    """The wizard mounts the library root read-only and never the file alone.
+
+    A single-file bind mount keeps the file seen at start, so the BibTeX file
+    is reached through the folder mount instead of a mount of its own.
+    """
+    spec_path = Path(__file__).resolve().parents[1] / (
+        "docs/javascripts/config-wizard/wizard-spec.json"
+    )
+    spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    questions = {q["var"]: q for q in spec["questions"] if "var" in q}
+    root = questions["SCHOLAR_MCP_LIBRARY_ROOT"]
+    assert root["dockerVolume"] == "/data/library"
+    assert root["dockerVolumeReadOnly"] is True
+    assert "dockerVolume" not in questions["SCHOLAR_MCP_LIBRARY_BIB"]
 
 
 def test_service_has_no_library_when_unconfigured(
