@@ -830,3 +830,38 @@ so a library copy is not converted; the record still carries the marker and
 `full_text_available: true`, as an open standard's does without docling.
 Paging (`page_text`) and job promotion are unchanged: the work runs inside
 the same registered tool.
+
+## Operator guide (#795)
+
+[#795](https://github.com/pvliesdonk/scholar-mcp/issues/795) adds
+`docs/use/organise-your-library.md`, a how-to on keeping the `.bib` and its
+documents so that every document is found and matched. It restates no rule
+from `docs/use/personal-library.md`: each rule is one sentence of what to
+write in the manager, with a link to the section that holds it. Every claim
+about a manager comes from the reference page
+[Bibliography manager BibTeX exports](reference/bibliography-manager-exports.md);
+claims it marks `[unverified]` are not made. The maintainer's decisions of
+2026-12-05 shape it:
+
+- It leads with Zotero plus Better BibTeX: "Keep updated", keys kept once set
+  (Better BibTeX 8 and later), `number` written for a Standard item, tags in
+  `keywords`.
+- Absolute host paths, Zotero's and Better BibTeX's default, are handled in
+  documentation: mount the folder read-only at the same absolute path in the
+  container, one mount per folder of linked files outside Zotero's. There is
+  no path-remapping setting, and the config wizard's `/data/library` mount
+  breaks absolute paths, so the guide says to write this mount by hand. Better BibTeX's
+  `relativeFilePaths` and Zotero's "Export Files" are the relative
+  alternatives, with the root left at the `.bib`'s folder.
+- `served_roots` serves only PDFs under the library root, and the root does
+  not affect absolute paths, so the guide sets the root to Zotero's
+  folder when the `.bib` lies outside it, so download links reach the
+  documents, and says that every PDF under that folder becomes servable.
+- Other managers are graded "works", "works with care", "not read", "no
+  documents" (EndNote's stock style has no file field) or "unknown"
+  (Mendeley Reference Manager, Citavi, Paperpile).
+- CSL-JSON is not read; the page links #796.
+
+Configuration blocks on the page are untagged: `library_bib` and
+`library_root` are `Path`s, which no `data-expect` literal can equal, so a
+`.config` tag could only assert an unrelated field.
