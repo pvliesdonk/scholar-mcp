@@ -859,7 +859,9 @@ def _first_isbn(raw: str | None) -> str | None:
     Each comma- or semicolon-separated item is read by :func:`_isbn_key`.
     The first valid ISBN wins, so one ISBN is indexed per entry; when none
     is valid, the first item's key is kept, so an ISBN with a wrong check
-    digit still matches the same text.
+    digit still matches the same text. "First" has one exception, from
+    :func:`_isbn_key`: an ISBN written in space-separated groups and followed
+    by another book's ISBN in the same item gives the second.
 
     Args:
         raw: The field value; several ISBNs may be comma- or
@@ -879,8 +881,10 @@ def _isbn_key(item: str) -> str | None:
     ISBN may be written with spaces between its parts (``978 0 306 40615
     7``). Only when that is not a valid ISBN is the item read as several,
     split on whitespace (a Zotero ISBN field can hold several): the first
-    valid one wins. When none is valid the whole item is kept, normalised,
-    as before.
+    valid token wins. When none is valid the whole item is kept, normalised,
+    as before. A space-grouped ISBN followed by another book's ISBN
+    (``0 306 40615 2 9781861972712``) is neither one valid ISBN nor made of
+    valid tokens until the second, so the second book's ISBN is returned.
 
     Args:
         item: One item of the field.

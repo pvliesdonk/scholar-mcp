@@ -4,6 +4,18 @@ Newest first. One entry per research pass.
 
 ## 2026-12-05
 
+### Bibliography manager BibTeX exports: review round
+
+An independent review of #797 updated [Bibliography manager BibTeX exports](bibliography-manager-exports.md).
+New sources: arXiv's identifier help page, which says an identifier up to
+March 2007 may carry a subject class but not whether the class belongs in
+its canonical form, so the loader keeps it; and the IANA top-level media
+types registry, whose eleven types a `file` record's MIME type may now
+have. The loader now undoes Better BibTeX's `\{` and `\}` and keeps `\$` in
+a bare path. Four pins that named tests not asserting their claim now name
+tests that do, and the ISBN rule records the one input that gives the
+second book's ISBN.
+
 ### Bibliography manager BibTeX exports
 
 New page [Bibliography manager BibTeX exports](bibliography-manager-exports.md)

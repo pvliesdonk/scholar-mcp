@@ -109,6 +109,14 @@ sources:
     title: biblatex manual v3.23 (CTAN, 2026-11-29)
     resource: https://mirrors.ctan.org/macros/latex/contrib/biblatex/doc/biblatex.pdf
     accessed: 2026-12-05
+  - id: arxiv-identifier
+    title: arXiv help, Understanding the arXiv identifier
+    resource: https://info.arxiv.org/help/arxiv_identifier.html
+    accessed: 2026-12-05
+  - id: iana-top-level-media-types
+    title: IANA Top-Level Media Types registry (last updated 2025-03-18)
+    resource: https://www.iana.org/assignments/top-level-media-types/top-level-media-types.xhtml
+    accessed: 2026-12-05
 ---
 
 # Bibliography manager BibTeX exports
@@ -119,12 +127,16 @@ from the exporter's own code at the cited revision; no manager was run. The
 loader's behaviour was observed by loading synthetic entries shaped like each
 output into `PersonalLibrary` (bibtexparser 2.1.0, Python 3.13), on
 2026-12-05, twice. "Loader probe after #797" is the loader as of the commit
-`fix(library): index the first valid ISBN of a field that lists several`,
-the last of #797's loader changes; "loader probe before #797" is the loader
-as of `test(library): type-check the standards-copy tests under the strict
-test settings`, the top of the #785 layer, which the "Before #797" notes
-record. Commits are named by subject because a hash does not survive the
-stack's restacks. Only the six forms #797 fixed differ between the two.
+`fix(library): unescape a file path as its exporter escaped it, and read
+every MIME type`, the last of #797's loader changes; "loader probe before
+#797" is the loader as of `test(library): type-check the standards-copy
+tests under the strict test settings`, the top of the #785 layer, which the
+"Before #797" notes record. Commits are named by subject because a hash does
+not survive the stack's restacks. Only the forms #797 changed differ
+between the two: the six the issue names (a Windows path with colons in
+its file name among the bare paths), `\{` and `\}` in Better BibTeX's path
+list, and a described record whose type name holds a `.`, which is now read
+as a bare path.
 
 ## Scope
 
@@ -154,7 +166,7 @@ output. "Care" means it works under a condition named in the claims below.
 | --- | --- | --- |
 | Zotero built-in BibTeX | works, `\$` included (#797) | `keywords` works; a Standard's `number` is never written; a published paper's arXiv id is read from an `arxiv.org/abs/` `url` (#797); of several ISBNs in `isbn`, the first valid one is read (#797) |
 | Zotero built-in BibLaTeX | works, `\$` included (#797) | `number = {{ISO} ...}` matches and `eprint`'s ` [class]` is dropped (#797) |
-| Better BibTeX (default) | one or several bare paths work, a lone path with colons included (#797) | `eprint` + `archiveprefix`/`eprinttype` work; `keywords` works; Standard `number` written, brace handling unverified but braces are dropped either way |
+| Better BibTeX (default) | one or several bare paths work, a lone path with colons and escaped braces in a `;` list included (#797) | `eprint` + `archiveprefix`/`eprinttype` work; `keywords` works; Standard `number` written, brace handling unverified but braces are dropped either way |
 | JabRef | works (care: relative paths) | `keywords` works with `,` or `;` |
 | Mendeley Desktop | POSIX paths work; Windows form not read | `mendeley-tags` not read |
 | Mendeley Reference Manager | unresolved whether a path is written | unverified |
@@ -176,8 +188,10 @@ output. "Care" means it works under a condition named in the claims below.
 - Each part gets a backslash before `\`, `:`, `;` and `$` (BibTeX.js line
   1192); BibLaTeX.js line 478 also lists `{` and `}`, but braces were
   already replaced by spaces. [source: zotero-translators]
-  - The loader undoes `\:`, `\;`, `\\` and `\$`. [observed: loader probe after #797, synthetic entries, 2026-12-05]
-    [pins: tests/test_library.py::test_absolute_and_escaped_zotero_paths, tests/test_library.py::test_zotero_dollar_escape_is_undone]
+  - The loader undoes `\:`, `\;`, `\\`, `\{` and `\}` in every path, and
+    `\$` in a record only: no exporter here escapes `$` in a bare path, so
+    there `C:\Users\me\$data\a.pdf` keeps its backslash. [observed: loader probe after #797, synthetic entries, 2026-12-05]
+    [pins: tests/test_library.py::test_absolute_and_escaped_zotero_paths, tests/test_library.py::test_zotero_dollar_escape_is_undone, tests/test_library.py::test_better_bibtex_escaped_bare_paths, tests/test_library.py::test_dollar_escape_is_kept_in_a_bare_path]
 - A path containing `$` is therefore written with `\$`.
   [source: zotero-translators] [pins: tests/test_library.py::test_zotero_dollar_escape_is_undone]
   - The loader unescapes it, so `docs/price\$list.pdf` names
@@ -212,15 +226,19 @@ output. "Care" means it works under a condition named in the claims below.
   [pins: tests/test_library.py::test_relative_file_resolves_against_root]
 - Several attachments are written as bare paths with `\`, `{`, `}`, `:` and
   `;` backslash-escaped, joined by `;`. [source: bbt-source]
-  [pins: tests/test_library.py::test_absolute_and_escaped_zotero_paths]
+  - The loader undoes all five, so `docs/\{draft\} x.pdf;docs/a\:b\;c.pdf`
+    names `docs/{draft} x.pdf` and `docs/a:b;c.pdf`. [observed: loader probe after #797, synthetic entries, 2026-12-05]
+    [pins: tests/test_library.py::test_better_bibtex_escaped_bare_paths]
+    Before #797 `\{` and `\}` stayed, and a file name with braces was
+    reported missing. [observed: loader probe before #797, synthetic entries, 2026-12-05]
 - With "Include JabRef-specific metadata" on, every attachment becomes
   `title:path:mimetype` with the same escapes, joined by `;`.
   [source: bbt-source]
 - Because a single path is not escaped, a lone path with two or more colons
   has the shape of `description:path:mime`. [source: bbt-source]
   - The loader reads a part as a record only when its description is empty
-    or its last piece is empty, a MIME type, or a name with no `.`, `/` or
-    `\`, so `/home/me/Zotero/storage/ABCD1234/Smith: A study: part 2.pdf`
+    or its last piece is empty, a MIME type, or a type name with no `.`,
+    `/` or `\`, so `/home/me/Zotero/storage/ABCD1234/Smith: A study: part 2.pdf`
     is one path and is found. [observed: loader probe after #797, synthetic entries, 2026-12-05]
     [pins: tests/test_library.py::test_bare_path_with_colons_is_one_path, tests/test_library.py::test_three_part_file_forms_name_their_middle_part]
     Before #797 any part with two or more colons was a record, and that
@@ -230,6 +248,25 @@ output. "Care" means it works under a condition named in the claims below.
     reads as a record, naming `notes`; no exporter's output tells the two
     apart. [observed: loader probe after #797, synthetic entries, 2026-12-05]
     [pins: tests/test_library.py::test_bare_path_ending_in_a_type_like_name_reads_as_a_record]
+  - A MIME type counts when its top level is one IANA registers
+    (`application`, `audio`, `example`, `font`, `haptics`, `image`,
+    `message`, `model`, `multipart`, `text`, `video`)
+    [source: iana-top-level-media-types], or `chemical`, `inode` or an
+    `x-` type, which desktop MIME databases use; that use was not checked
+    against a source here. [unverified]
+    [pins: tests/test_library.py::test_three_part_file_forms_name_their_middle_part]
+  - A described record whose type name holds a `.` (a JabRef custom type
+    `custom.type`) reads as one bare path: rejecting dotted names is what
+    keeps a file name's end from passing as a type. An undescribed
+    `:path:custom.type` is still read as a record. [observed: loader probe after #797, synthetic entries, 2026-12-05]
+    [pins: tests/test_library.py::test_a_dotted_type_name_is_not_a_record_type]
+    Before #797 every part with two or more colons was a record, this one
+    included. [observed: loader probe before #797, synthetic entries, 2026-12-05]
+  - A Windows drive path, also one whose file name holds colons
+    (`C:\Users\me\Smith: A study.pdf`), stays one plain path. [observed: loader probe after #797, synthetic entries, 2026-12-05]
+    [pins: tests/test_library.py::test_windows_paths_stay_one_plain_path]
+    Before #797 the second read as a record naming `\Users\me\Smith`.
+    [observed: loader probe before #797, synthetic entries, 2026-12-05]
 - Paths are Zotero's absolute `localPath` by default. The hidden preference
   `relativeFilePaths` (default off) writes them relative to the export
   folder, and the code also writes `../` paths for files outside it, except
@@ -244,6 +281,10 @@ output. "Care" means it works under a condition named in the claims below.
 
 - JabRef writes `description:path:type` records joined by `;`, escaping
   `;`, `:` and `\`; the type is a name such as `PDF`. [source: jabref-source]
+  - A literal backslash is written `\\`, so a path with `\{` reaches the
+    loader as `\\{`, which reads back as `\{`, while a raw `{` is never
+    escaped. [observed: loader probe after #797, synthetic entries, 2026-12-05]
+    [pins: tests/test_library.py::test_an_escaped_backslash_before_a_brace_keeps_the_brace]
 - JabRef resolves a relative path against a user-specific directory, the
   library's `fileDirectory` in the `.bib`, then the `.bib` folder or a main
   file directory that is not stored in the `.bib`. [source: jabref-source]
@@ -300,7 +341,7 @@ output. "Care" means it works under a condition named in the claims below.
 - The loader splits `keywords` on both `,` and `;`, and a JabRef keyword
   with an escaped `\,` is split at it.
   [observed: loader probe after #797, synthetic entries, 2026-12-05]
-  [pins: tests/test_library.py::test_display_fields_are_decoded]
+  [pins: tests/test_library.py::test_display_fields_are_decoded, tests/test_library.py::test_jabref_escaped_comma_in_keywords_is_split]
 - A Zotero tag `preview` reaches `keywords` as one whole item in both the
   built-in and the Better BibTeX output, which marks a preview here.
   [source: zotero-translators] [source: bbt-source]
@@ -328,7 +369,7 @@ output. "Care" means it works under a condition named in the claims below.
   - The loader drops unescaped grouping braces from `number`, so
     `{ISO} 9001:2015` is kept as `ISO 9001:2015` and matches its standard
     like the unbraced form. [observed: loader probe after #797, synthetic entries, 2026-12-05]
-    [pins: tests/test_library.py::test_standard_number_lookup_uses_identifier_normalisation]
+    [pins: tests/test_library.py::test_braces_in_number_are_grouping_only, tests/test_library_standards.py::test_a_number_braced_by_zotero_attaches]
     Before #797 the braces stayed, and the number resolved to no standard.
     [observed: loader probe before #797, synthetic entries, 2026-12-05]
 - Better BibTeX maps Standard to `@standard` in both translators and writes
@@ -350,6 +391,19 @@ output. "Care" means it works under a condition named in the claims below.
   DOI. [source: bbt-source]
 - biblatex defines `eprinttype`; `archiveprefix` and `primaryclass` are
   aliases "provided for arXiv compatibility". [source: biblatex-manual]
+- An identifier up to March 2007 is an archive, optionally a period and a
+  two-letter subject class, a slash and seven digits (`YYMM` then a number
+  unique within that archive and month), so `math.GT/0309136` and
+  `math/0309136` name the same paper. Some physics archives have no
+  subject classes, and cond-mat and physics keep theirs in the metadata
+  only. The page does not say whether the class belongs in the canonical
+  form. [source: arxiv-identifier]
+  - The loader keeps the class as written, lower-cased, on the index and
+    the query side, so `math.GT/0309136` and `math/0309136` do not match
+    each other. [observed: loader probe after #797, synthetic entries, 2026-12-05]
+    [pins: tests/test_library.py::test_arxiv_id_is_read_from_an_arxiv_url]
+    Dropping the class would make them match; it is left until a source
+    says which form Semantic Scholar and others report.
 - Zotero's arXiv translator sets the DOI `10.48550/arXiv.<id>` only when
   arXiv lists no publisher DOI. [source: zotero-translators]
   [pins: tests/test_library.py::test_datacite_arxiv_doi_names_the_arxiv_id]
@@ -391,6 +445,11 @@ output. "Care" means it works under a condition named in the claims below.
     book's ISBN-13 and ISBN-10) gives `9780306406157`. [observed: loader probe after #797, synthetic entries, 2026-12-05]
     Of two different books' ISBNs, only the first is indexed, so the
     second finds nothing.
+    [pins: tests/test_library.py::test_isbn_field_with_several_isbns, tests/test_library.py::test_only_the_first_of_two_books_isbns_is_indexed]
+    One exception to "first": an ISBN written in space-separated groups and
+    followed by another book's ISBN in the same item
+    (`0 306 40615 2 9781861972712`) gives the second book's, because the
+    groups are not valid ISBNs on their own. [observed: loader probe after #797, synthetic entries, 2026-12-05]
     [pins: tests/test_library.py::test_isbn_field_with_several_isbns]
     Before #797 the item was never split on whitespace, so
     `9780306406157 0306406152` became one invalid key and neither ISBN

@@ -103,7 +103,10 @@ whether it is a PDF.
   the DataCite DOI name the identifier by definition; a journal DOI does
   not stop it. Only the abstract page counts: `/pdf/` and listing URLs do
   not. A class suffix after the identifier, as Zotero's BibLaTeX export
-  writes it (`eprint = {2101.00001 [cs.CR]}`), is dropped.
+  writes it (`eprint = {2101.00001 [cs.CR]}`), is dropped. An old-scheme
+  identifier keeps its subject class (`math.gt/0309136`), so it does not
+  match `math/0309136`: arXiv's identifier help says the class is optional
+  but not that the canonical form drops it (see the reference page).
 - **Normalised identifiers.** A DOI is lower-cased without a `doi:` or
   `https://doi.org/` prefix; an arXiv identifier without prefix, URL or
   version suffix (both identifier schemes); an ISBN as its ISBN-13 when the
@@ -116,7 +119,12 @@ whether it is a PDF.
   spaces and hyphens removed, and only when that is not a valid ISBN is it
   split on whitespace. When no ISBN in the field is valid, the first item
   is kept, normalised, so it still matches the same text. The other ISBNs
-  are not indexed.
+  are not indexed. Limit: an ISBN written in space-separated groups and
+  followed by another book's ISBN in the same item
+  (`0 306 40615 2 9781861972712`) indexes the second book's, because the
+  groups are not valid tokens on their own. Joining leading groups to 10 or
+  13 characters would fix it; it is left documented, since how Zotero
+  separates ISBNs was not read in its code (see the reference page).
 - **`number`** is kept as written, less its grouping braces: Zotero's
   BibLaTeX export protects a word with an inner capital, writing
   `{ISO} 9001:2015`, and a brace inside the identifier keeps it from

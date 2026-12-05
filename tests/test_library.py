@@ -704,6 +704,7 @@ def test_eprint_and_datacite_doi_win_over_an_arxiv_url(tmp_path: Path) -> None:
         ("0-306-40615-2; 9781861972712", "9780306406157"),
         ("1234; 9781861972712", "9781861972712"),
         ("12-34; 56", "1234"),
+        ("0 306 40615 2 9781861972712", "9781861972712"),
     ],
     ids=[
         "isbn13-and-its-isbn10",
@@ -714,6 +715,7 @@ def test_eprint_and_datacite_doi_win_over_an_arxiv_url(tmp_path: Path) -> None:
         "semicolon-list",
         "invalid-item-then-valid",
         "invalid-kept",
+        "spaced-isbn-then-another-book",
     ],
 )
 def test_isbn_field_with_several_isbns(
@@ -724,6 +726,19 @@ def test_isbn_field_with_several_isbns(
     entry = _indexed(index, "b")
     assert entry.isbn == expected
     assert index.find_by_isbn(expected) is entry
+
+
+def test_only_the_first_of_two_books_isbns_is_indexed(tmp_path: Path) -> None:
+    """One ISBN per entry: a second book's ISBN in the same field finds nothing."""
+    index = _index_of(tmp_path, "@book{b, isbn = {9781861972712 9780306406157}}")
+    assert index.find_by_isbn("9781861972712") is _indexed(index, "b")
+    assert index.find_by_isbn("9780306406157") is None
+
+
+def test_jabref_escaped_comma_in_keywords_is_split(tmp_path: Path) -> None:
+    """JabRef may escape a separator as ``\\,``; the loader splits at it anyway."""
+    index = _index_of(tmp_path, r"@misc{k, keywords = {safety\, widgets; preview}}")
+    assert _indexed(index, "k").keywords == ("safety\\", "widgets", "preview")
 
 
 # -- loading, logging and reload -------------------------------------------
