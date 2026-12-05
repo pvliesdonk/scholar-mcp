@@ -135,6 +135,12 @@ async def _call(app: FastMCP, tool: str, identifier: str) -> dict[str, Any]:
     return data
 
 
+def _args(record: logging.LogRecord) -> tuple[object, ...]:
+    """Narrow a log record's arguments to the positional tuple %-style uses."""
+    assert isinstance(record.args, tuple)
+    return record.args
+
+
 def _record(paper_id: str, **external: str) -> dict[str, Any]:
     """A Semantic Scholar record with no open-access PDF."""
     return {
@@ -203,7 +209,7 @@ async def test_fetch_paper_pdf_serves_library_copy_s2_does_not_know(
     assert data["library_entry"]["citekey"] == citekey
     assert "metadata" not in data
     logged = [r for r in caplog.records if r.msg.startswith("pdf_from_library_without")]
-    assert [(r.levelno, r.args[-1]) for r in logged] == [(logging.INFO, "not_found")]
+    assert [(r.levelno, _args(r)[-1]) for r in logged] == [(logging.INFO, "not_found")]
 
 
 async def test_library_entry_carries_the_entrys_own_fields(
@@ -279,7 +285,7 @@ def _lookup_logs(caplog: pytest.LogCaptureFixture) -> list[tuple[str, int, Any]]
     """The record-lookup log lines: event, level and reason."""
     events = ("library_record_lookup_failed", "pdf_from_library_without_record")
     return [
-        (r.msg.split()[0], r.levelno, r.args[-1] if r.args else None)
+        (r.msg.split()[0], r.levelno, _args(r)[-1] if r.args else None)
         for r in caplog.records
         if r.msg.split()[0] in events
     ]
@@ -474,7 +480,7 @@ async def test_document_no_longer_a_pdf_falls_through(
 
     assert data == {"error": "not_found", "identifier": _SMITH_DOI}
     assert any(
-        r.msg.startswith("library_copy_unusable") and r.args[-1] == "not_pdf"
+        r.msg.startswith("library_copy_unusable") and _args(r)[-1] == "not_pdf"
         for r in caplog.records
     )
 
@@ -514,7 +520,7 @@ async def test_unreadable_document_is_reported(
     caplog.set_level(logging.WARNING, logger="scholar_mcp._library_copies")
 
     assert await copies.find([_SMITH_DOI]) is None
-    assert caplog.records[-1].args[-1] == "unreadable"
+    assert _args(caplog.records[-1])[-1] == "unreadable"
 
 
 async def test_no_library_finds_nothing() -> None:
@@ -532,10 +538,11 @@ async def test_fetch_and_convert_converts_the_library_copy(
     docling_service: Service,
     library_base: Path,
     slow_jobs: Jobs,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The library file is converted in place; Markdown takes its stem."""
     convert = AsyncMock(return_value="# Secure Widgets")
-    docling_service.docling.convert = convert  # type: ignore[union-attr]
+    monkeypatch.setattr(docling_service.docling, "convert", convert)
     before = sorted(p.relative_to(library_base) for p in library_base.rglob("*"))
 
     with respx.mock() as router:
@@ -565,11 +572,11 @@ async def test_fetch_and_convert_converts_the_library_copy(
 
 
 async def test_fetch_and_convert_library_copy_keeps_the_record(
-    docling_service: Service, slow_jobs: Jobs
+    docling_service: Service, slow_jobs: Jobs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """With a record, ``metadata`` stays and only the citekey is added."""
-    docling_service.docling.convert = AsyncMock(  # type: ignore[union-attr]
-        return_value="# Text"
+    monkeypatch.setattr(
+        docling_service.docling, "convert", AsyncMock(return_value="# Text")
     )
     record = _record("p1", DOI=_SMITH_DOI)
     with respx.mock() as router:
@@ -601,11 +608,13 @@ async def test_fetch_and_convert_library_copy_without_docling(
 
 
 async def test_fetch_and_convert_library_copy_conversion_fails(
-    docling_service: Service, slow_jobs: Jobs
+    docling_service: Service, slow_jobs: Jobs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A failed conversion still names the library copy it tried."""
-    docling_service.docling.convert = AsyncMock(  # type: ignore[union-attr]
-        side_effect=RuntimeError("docling down")
+    monkeypatch.setattr(
+        docling_service.docling,
+        "convert",
+        AsyncMock(side_effect=RuntimeError("docling down")),
     )
     with respx.mock() as router:
         router.get(**_PAPER_ROUTE).mock(return_value=httpx.Response(404))
@@ -634,7 +643,7 @@ async def test_fetch_and_convert_not_found_without_library_copy(
 
 
 async def test_same_file_name_keeps_separate_markdown(
-    docling_service: Service, slow_jobs: Jobs
+    docling_service: Service, slow_jobs: Jobs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Two library documents with one file name never share a conversion.
 
@@ -645,7 +654,7 @@ async def test_same_file_name_keeps_separate_markdown(
     async def convert(pdf_bytes: bytes, name: str, **kwargs: Any) -> str:  # noqa: ARG001
         return "# other" if b"%other" in pdf_bytes else "# smith"
 
-    docling_service.docling.convert = convert  # type: ignore[union-attr,assignment]
+    monkeypatch.setattr(docling_service.docling, "convert", convert)
     app = pdf_app(docling_service, slow_jobs)
     with respx.mock() as router:
         router.get(**_PAPER_ROUTE).mock(return_value=httpx.Response(404))
@@ -659,7 +668,10 @@ async def test_same_file_name_keeps_separate_markdown(
 
 
 async def test_replaced_document_is_converted_again(
-    docling_service: Service, library_base: Path, slow_jobs: Jobs
+    docling_service: Service,
+    library_base: Path,
+    slow_jobs: Jobs,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A document replaced under the same citekey yields the new document's text.
 
@@ -673,7 +685,7 @@ async def test_replaced_document_is_converted_again(
         return "# replaced" if b"%replaced" in pdf_bytes else "# original"
 
     mock = AsyncMock(side_effect=convert)
-    docling_service.docling.convert = mock  # type: ignore[union-attr]
+    monkeypatch.setattr(docling_service.docling, "convert", mock)
     app = pdf_app(docling_service, slow_jobs)
     with respx.mock() as router:
         router.get(**_PAPER_ROUTE).mock(return_value=httpx.Response(404))
