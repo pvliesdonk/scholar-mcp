@@ -165,8 +165,9 @@ def entry_fields(entry: LibraryEntry) -> dict[str, Any]:
         entry: The library entry.
 
     Returns:
-        The citekey, entry type and every bibliographic field the entry
-        carries; empty fields are left out.
+        The citekey and entry type, with the title, authors, year, DOI,
+        arXiv id, ISBN, number and URL where the entry has them; empty
+        fields are left out, and keywords are never included.
     """
     fields: dict[str, Any] = {
         "citekey": entry.citekey,
