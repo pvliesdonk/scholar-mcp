@@ -169,8 +169,9 @@ Zotero's is any title.
 Two limits follow, because no exporter's output separates the cases:
 
 - A bare path with two or more colons whose last colon precedes a name with
-  no extension or folder (`/a/Smith: notes: draft`) reads as a record,
-  naming `notes`.
+  no extension or folder (`/a/Smith: notes: draft`), or a folder named like
+  a MIME top-level type (`/a/Show: S1: x-files/ep.pdf`), reads as a record,
+  naming the middle piece.
 - A described record whose type name holds a `.` (a JabRef custom type
   `custom.type`) reads as one bare path. Rejecting dotted names is what
   keeps a file name's end, such as ` part 2.pdf`, from passing as a type.
@@ -255,9 +256,10 @@ departures):
 - Mendeley Desktop's Windows drive form `C$\backslash$:/...`; its POSIX
   paths are read.
 - BibDesk's `Bdsk-File-N` fields, plain or Base64-encoded.
-- CSL-JSON, whose schema has no file field. Zotero's and Better BibTeX's
-  CSL-JSON exports carry no attachments; some other tools add them under a
-  key of their own. #796 tracks reading it.
+- CSL-JSON, whose schema has no file field. Zotero's CSL JSON export writes
+  a standalone attachment as an entry of its own, with a title and URL but
+  no file path, and writes no child attachment; Better CSL JSON was not
+  found to write attachments. #796 tracks reading it.
 
 [#783](https://github.com/pvliesdonk/scholar-mcp/issues/783) makes
 `fetch_paper_pdf` and `fetch_and_convert` serve the library's copy of a

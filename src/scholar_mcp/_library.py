@@ -993,10 +993,11 @@ def _is_record(pieces: list[str]) -> bool:
     normally carries an extension, so ``/a/Smith: A study: part 2.pdf`` is
     one path. Two limits follow, since no exporter's output tells the cases
     apart: a bare path with two or more colons whose last colon is followed
-    by a name without an extension or folder (``/a/Smith: notes: draft``)
-    reads as a record, naming ``notes``; and a described record whose type
-    name holds a ``.`` (``Main:a/c.pdf:custom.type``) reads as one bare
-    path.
+    by a name without an extension or folder (``/a/Smith: notes: draft``),
+    or by a folder named like a MIME top-level type
+    (``/a/Show: S1: x-files/ep.pdf``), reads as a record, naming the middle
+    piece; and a described record whose type name holds a ``.``
+    (``Main:a/c.pdf:custom.type``) reads as one bare path.
 
     Args:
         pieces: The part split at unescaped colons.
@@ -1022,8 +1023,11 @@ def _unescape(path: str, *, record: bool) -> str:
     a record writer that escapes only some (JabRef: ``;``, ``:``, ``\\``)
     writes a literal backslash as ``\\\\``, so ``\\\\{`` still reads as
     ``\\{``. ``\\$`` is undone in a record only, where Zotero writes it; no
-    exporter escapes ``$`` in a bare path, and a lone bare path is not
-    escaped at all, so there it is a backslash and a dollar sign.
+    exporter escapes ``$`` in a bare path, so there it is a backslash and a
+    dollar sign. Better BibTeX writes a lone bare path unescaped, so a
+    backslash in it before one of the five characters is lost; only a
+    Windows path can hold one, and a Windows path is not found on a POSIX
+    host anyway.
 
     Args:
         path: An escaped path.

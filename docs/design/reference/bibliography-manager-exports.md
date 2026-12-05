@@ -101,6 +101,10 @@ sources:
     title: Paperpile help, Customize your BibTeX output
     resource: https://paperpile.com/h/customize-bibtex-output/
     accessed: 2026-12-05
+  - id: z2csl-typemap
+    title: "z2csl: Zotero to CSL type and field map (typeMap.xml, Zotero 6.0.10, 2022-07-14)"
+    resource: https://aurimasv.github.io/z2csl/typeMap.xml
+    accessed: 2026-12-05
   - id: csl-data-schema
     title: CSL-JSON input schema (csl-data.json), master
     resource: https://raw.githubusercontent.com/citation-style-language/schema/master/schemas/input/csl-data.json
@@ -245,8 +249,10 @@ output. "Care" means it works under a condition named in the claims below.
     path resolved to `<root>/A study`. [observed: loader probe before #797, synthetic entries, 2026-12-05]
   - A bare path with two or more colons whose last colon precedes a name
     with no extension or folder (`/home/me/Smith: notes: draft`) still
-    reads as a record, naming `notes`; no exporter's output tells the two
-    apart. [observed: loader probe after #797, synthetic entries, 2026-12-05]
+    reads as a record, naming `notes`; so does one whose last colon
+    precedes a folder named like a MIME top-level type
+    (`/home/me/Show: S1: x-files/ep.pdf`). No exporter's output tells the
+    two apart. [observed: loader probe after #797, synthetic entries, 2026-12-05]
     [pins: tests/test_library.py::test_bare_path_ending_in_a_type_like_name_reads_as_a_record]
   - A MIME type counts when its top level is one IANA registers
     (`application`, `audio`, `example`, `font`, `haptics`, `image`,
@@ -505,11 +511,18 @@ output. "Care" means it works under a condition named in the claims below.
 - Zotero's CSL JSON export writes no attachments, no tags and only the first
   ISBN; Better CSL JSON was not found to write attachments or tags either.
   [source: zotero-translators] [source: zotero-utilities] [source: bbt-source]
-- Some other tools write attachments into their CSL-JSON anyway, under a key
-  of their own outside the schema: the maintainer has seen attachments in
-  CSL-JSON files. Which tools, which key and what value form is not
-  established. [unverified: one sample file, or the producing tool's
-  documentation, would settle it]
+- Zotero's CSL JSON export, unlike its BibTeX export, does not skip
+  attachment or note items: `doExport` passes every item to
+  `itemToCSLJSON`, while `BibTeX.js` skips `attachment` and `note` items.
+  [source: zotero-translators] A standalone attachment, one with no parent
+  item, is written as a CSL item of its own, type `document`, carrying its
+  title, URL and accessed date and no file path. A child attachment is not
+  written. [source: zotero-utilities] [source: z2csl-typemap]
+  [unverified: read from the source and the type map, not observed in an
+  export]
+- Whether any other tool writes a document's file path into CSL-JSON, under
+  a key outside the schema, is not established. [unverified: a sample file
+  or the tool's documentation would settle it]
 
 ## Where this project departs from the subject
 
