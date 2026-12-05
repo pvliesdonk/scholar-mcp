@@ -133,9 +133,10 @@ whether it is a PDF.
   standards match (`_names_standard`) both see `ISO 9001:2015`, and so does
   the `number` a tool reports. It is an issue number as often as a
   report or standard number, so it is indexed to every entry that carries
-  it. Its lookup key goes through `resolve_identifier_local`, the standards
-  client's identifier normalisation, when that recognises a standard, and is
-  otherwise the value with whitespace collapsed and case folded.
+  it. Its lookup key goes through `resolve_identifier_in_text`, the standards
+  client's identifier normalisation (Matching, point 5), when that
+  recognises a standard, and is otherwise the value with whitespace
+  collapsed and case folded.
 
 ### The `file` field
 
@@ -730,7 +731,9 @@ a stricter form of `resolve_identifier_local` added to the standards client:
    same first-matching rule (`_first_local_match`, which
    `resolve_identifier_local` now uses too, so the two cannot disagree on
    rule order) and accepts it only when no letter or digit lies outside the
-   match: whitespace and punctuation around it are allowed. Within the
+   match: whitespace and punctuation around it are allowed. When the Tier 1
+   match is not whole, or there is none, it tries the deliverable forms of
+   point 5 under the same condition. Within the
    match, the rule's own rewrites still apply (`rfc9000`, `IEEE Std`,
    `NIST SP 800-53r5`). Both sides must pass: a record whose identifier has
    a suffix gets no copy, and an entry whose `number` has one attaches to
