@@ -526,6 +526,15 @@ def test_bare_path_with_colons_is_one_path(tmp_path: Path) -> None:
     assert entry.file_exists is True
 
 
+def test_bare_path_ending_in_a_type_like_name_reads_as_a_record(
+    tmp_path: Path,
+) -> None:
+    """The documented limit: after the last colon, a name with no extension or
+    folder looks like JabRef's type, so the middle piece is taken as the path."""
+    index = _index_of(tmp_path, "@misc{e, file = {@ROOT@/Smith: notes: draft}}")
+    assert _indexed(index, "e").file_path == (tmp_path / "notes").resolve()
+
+
 @pytest.mark.parametrize(
     "field",
     [

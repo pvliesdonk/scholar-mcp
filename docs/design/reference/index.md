@@ -50,6 +50,7 @@ world does. Read the relevant one before changing code that talks to it — the
 | [OpenAlex work objects](openalex-works.md) | The work fields Scholar MCP reads and how they map onto an S2-shaped paper | `_openalex_client.py`: `work_to_paper`, `work_venue`; `_enricher_openalex.py`; `_tools_utility.py` |
 | [OpenAlex API keys and limits](openalex-auth.md) | Passing a key, the daily budget, and the 403 and 429 refusals | `domain.py`: `_open_clients`; `_openalex_client.py`: `get_by_doi`, `OpenAlexRefusedError` |
 | [DOIs in free-text citations](doi-in-citation-text.md) | DOI syntax, and the forms a DOI takes in EPO non-patent literature citations | `_epo_xml.py`: `extract_doi`; `_tools_patent.py` NPL resolution |
+| [Bibliography manager BibTeX exports](bibliography-manager-exports.md) | How Zotero, Better BibTeX, JabRef, Mendeley, BibDesk, KBibTeX, calibre, EndNote, Citavi and Paperpile write `file`, `keywords`, `number`, arXiv, DOI, ISBN and citation keys; CSL-JSON as an alternative | `_library.py`: `_resolve_file`, `_file_candidates`, `_is_record`, `_unescape`, `_to_entry`'s `number`, `_arxiv_id`, `_arxiv_id_from_url`, `normalize_arxiv_id`, `_first_isbn`, `_isbn_key`, `_split_list`, `normalize_number` |
 
 ## Vendored sources
 

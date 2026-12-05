@@ -14,6 +14,12 @@ concurrent callers parse the file once.
 Nothing in the bibliography is a server fault: an unreadable or unparseable
 file leaves the library empty and logs a warning, and the server keeps
 running. The design record is ``docs/design/personal-library.md``.
+
+How Zotero, Better BibTeX, JabRef, Mendeley and other managers write the
+``file``, ``number``, ``eprint``, ``url`` and ``isbn`` fields read here is
+recorded, with sources, in
+``docs/design/reference/bibliography-manager-exports.md``; read it before
+changing how a field is parsed.
 """
 
 from __future__ import annotations
@@ -841,7 +847,7 @@ def arxiv_id_from_doi(doi: str) -> str | None:
 
 
 def _first_isbn(raw: str | None) -> str | None:
-    """Return the first ISBN an ``isbn`` field lists, normalised.
+    """Return the first valid ISBN an ``isbn`` field lists, normalised.
 
     Each comma- or semicolon-separated item is read by :func:`_isbn_key`.
     The first valid ISBN wins, so one ISBN is indexed per entry; when none
@@ -970,9 +976,10 @@ def _is_record(pieces: list[str]) -> bool:
     or its last piece is empty, a MIME type, or a name with no ``.``, ``/``
     or ``\\``. A bare path's last piece is the end of a file name, which
     normally carries an extension, so ``/a/Smith: A study: part 2.pdf`` is
-    one path. A bare path whose last colon is followed by a name without an
-    extension or folder (``/a/notes: draft``) still reads as a record: no
-    exporter's output tells the two apart.
+    one path. A bare path with two or more colons whose last colon is
+    followed by a name without an extension or folder
+    (``/a/Smith: notes: draft``) still reads as a record, naming ``notes``:
+    no exporter's output tells the two apart.
 
     Args:
         pieces: The part split at unescaped colons.

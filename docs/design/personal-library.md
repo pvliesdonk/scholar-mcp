@@ -144,8 +144,9 @@ Otherwise it is one bare path: Better BibTeX writes a lone attachment
 unescaped, so `/home/me/Smith: A study: part 2.pdf` reaches the loader with
 its colons, and the last piece of a file name normally has an extension.
 The description cannot decide it, since Mendeley's is empty and Zotero's is
-any title. A bare path whose last colon precedes a name with no extension
-or folder still reads as a record; no exporter's output separates the two.
+any title. A bare path with two or more colons whose last colon precedes a
+name with no extension or folder (`/a/Smith: notes: draft`) still reads as
+a record, naming `notes`; no exporter's output separates the two.
 
 The first file declared `application/pdf` or named `*.pdf` wins; otherwise
 the first file.
@@ -198,7 +199,34 @@ first entry in file order wins a shared identifier), and `find_by_number` (a
 tuple). `entries`, or iterating the snapshot, gives every entry in file
 order, for search. `bib_path` and `root` are absolute.
 
-## The fetch tools (#783)
+### Export forms (#797)
+
+The `.bib` usually comes from a reference manager, and each writes these
+fields its own way. How each one writes them, with the evidence, is in the
+reference page [Bibliography manager BibTeX exports](reference/bibliography-manager-exports.md).
+[#797](https://github.com/pvliesdonk/scholar-mcp/issues/797) made the loader
+read the forms Zotero's built-in exporters and Better BibTeX write, the pair
+the operator guide (#795) recommends; each is described above where the
+field is:
+
+- `\$` in a `file` path ("The `file` field");
+- a bare path with two or more colons ("The `file` field");
+- `{ISO} 9001:2015` in `number` ("Fields kept per entry");
+- a class suffix in `eprint`, and an arXiv identifier given only in an
+  `arxiv.org/abs/` `url` ("Fields kept per entry");
+- several ISBNs in one `isbn` field ("Fields kept per entry").
+
+Deliberately not read, with no fix planned (see the reference page's
+departures):
+
+- KBibTeX's `localfile`, which its BibTeX mode writes; its BibLaTeX mode
+  writes `file`, which is read.
+- calibre's list of formats joined with `, `, and its `tags` field. A
+  single format reads as the `:path:EXT` record.
+- Mendeley Desktop's Windows drive form `C$\backslash$:/...`; its POSIX
+  paths are read.
+- BibDesk's `Bdsk-File-N` fields, plain or Base64-encoded.
+- CSL-JSON, which carries no file path; #796 tracks it.
 
 [#783](https://github.com/pvliesdonk/scholar-mcp/issues/783) makes
 `fetch_paper_pdf` and `fetch_and_convert` serve the library's copy of a

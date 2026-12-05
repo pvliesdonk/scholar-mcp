@@ -2,6 +2,27 @@
 
 Newest first. One entry per research pass.
 
+## 2026-12-05
+
+### Bibliography manager BibTeX exports
+
+New page [Bibliography manager BibTeX exports](bibliography-manager-exports.md)
+for the personal library (#785, #795, #797), from the exporter code of
+Zotero's built-in translators, Better BibTeX at a43de52, JabRef, KBibTeX,
+BibDesk and calibre, the EndNote BibTeX Export style, the CSL-JSON schema and
+the biblatex 3.23 manual. A refute pass corrected two notes: Zotero's arXiv
+translator gives a published paper its journal DOI, not a 10.48550 one, so
+the built-in BibTeX output carries the arXiv id only in `url` and `note`; and
+the native `citationKey` field reaches most item types only from Zotero
+7.0.31. Loading synthetic entries shaped like each output found the loader
+reading Zotero, Better BibTeX, JabRef and POSIX Mendeley paths, and missing a
+`\$` escape, `{ISO}` braces in `number`, a class suffix in `eprint`, an arXiv
+id given only in `url`, a bare path with two colons, space-separated ISBNs,
+`localfile`, `Bdsk-File-N`, calibre's `, ` list and Mendeley's
+`$\backslash$`. #797 fixed the first six in the loader; the page records the
+loader before and after, and pins each fix to its test. The rest are not
+read, by decision. Mendeley Reference Manager's file paths remain unresolved.
+
 ## 2026-11-23
 
 ### CrossRef title queries for chapters without a DOI
