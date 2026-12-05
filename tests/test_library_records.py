@@ -24,6 +24,7 @@ from fastmcp.client import Client
 from scholar_mcp import _library_copies
 from scholar_mcp._library import PersonalLibrary
 from scholar_mcp._library_copies import LibraryCopies
+from scholar_mcp._record_types import BookRecord, PaperRecord
 from scholar_mcp._tools_books import register_book_tools
 from scholar_mcp._tools_search import register_search_tools
 from scholar_mcp._tools_utility import register_utility_tools
@@ -40,24 +41,24 @@ if TYPE_CHECKING:
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 
-_SMITH = {
+_SMITH: PaperRecord = {
     "paperId": "smith1",
     "title": "Secure Widgets: A Field Study",
     "externalIds": {"DOI": "10.1234/SYNTH.2020.001"},
 }
-_DOE = {
+_DOE: PaperRecord = {
     "paperId": "doe1",
     "title": "Preprint on Gadgets",
     "externalIds": {"ArXiv": "2101.00001"},
 }
-_OTHER = {
+_OTHER: PaperRecord = {
     "paperId": "other1",
     "title": "Unrelated Paper",
     "externalIds": {"DOI": "10.9999/unrelated"},
 }
 # The ISBN-13 of the library's ISBN-10 entry, 0-306-40615-2.
 _HANDBOOK_ISBN = "9780306406157"
-_HANDBOOK = {"title": "The Widget Handbook", "isbn_13": _HANDBOOK_ISBN}
+_HANDBOOK: BookRecord = {"title": "The Widget Handbook", "isbn_13": _HANDBOOK_ISBN}
 _SMITH_HOLDING = {"citekey": "Smith2020", "file_exists": True}
 
 
@@ -70,7 +71,9 @@ def library_base(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def library_service(service: Service, library_base: Path) -> Service:
+def library_service(
+    service: Service, library_base: Path, monkeypatch: pytest.MonkeyPatch
+) -> Service:
     """The test service with the synthetic library bound.
 
     Enrichment is stubbed: it would reach OpenAlex and CrossRef for a DOI,
@@ -79,7 +82,7 @@ def library_service(service: Service, library_base: Path) -> Service:
     service.library = PersonalLibrary(
         library_base / "bib" / "library.bib", root=library_base
     )
-    service.enrichment.enrich = AsyncMock()  # type: ignore[method-assign]
+    monkeypatch.setattr(service.enrichment, "enrich", AsyncMock())
     return service
 
 
@@ -146,7 +149,7 @@ async def test_get_paper_marks_a_paper_held_by_arxiv_id(
 
 @pytest.mark.parametrize("paper", [_OTHER, {"paperId": "bare1", "title": "No ids"}])
 async def test_get_paper_without_a_match_is_unchanged(
-    library_service: Service, slow_jobs: Jobs, paper: dict[str, Any]
+    library_service: Service, slow_jobs: Jobs, paper: PaperRecord
 ) -> None:
     """The result is byte-for-byte what a server without a library sends."""
     paper_id = paper["paperId"]
@@ -190,11 +193,14 @@ async def test_get_paper_reports_a_document_removed_since_load(
 
 
 async def test_unloadable_library_marks_nothing(
-    service: Service, slow_jobs: Jobs, tmp_path: Path
+    service: Service,
+    slow_jobs: Jobs,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A ``.bib`` that cannot be read leaves records unmarked, not refused."""
     service.library = PersonalLibrary(tmp_path / "absent.bib")
-    service.enrichment.enrich = AsyncMock()  # type: ignore[method-assign]
+    monkeypatch.setattr(service.enrichment, "enrich", AsyncMock())
     await service.cache.set_paper("smith1", _SMITH)
     data = await _call(service, slow_jobs, "get_paper", {"identifier": "smith1"})
     assert data["title"] == _SMITH["title"]
@@ -226,7 +232,7 @@ async def test_get_book_marks_a_book_held_by_isbn(
 async def test_get_book_without_a_match_is_unchanged(
     library_service: Service, slow_jobs: Jobs
 ) -> None:
-    book = {"title": "Another Book", "isbn_13": "9780201633610"}
+    book: BookRecord = {"title": "Another Book", "isbn_13": "9780201633610"}
     await library_service.cache.set_book_by_isbn("9780201633610", book)
     arguments = {"identifier": "9780201633610"}
     with_library = await _call_text(library_service, slow_jobs, "get_book", arguments)
