@@ -8,6 +8,7 @@ synthetic one in ``tests/fixtures/library``.
 from __future__ import annotations
 
 import asyncio
+import errno
 import json
 import logging
 import math
@@ -395,6 +396,54 @@ async def test_file_swapped_for_escaping_symlink_is_forbidden(
     response = await _get(http_server, url)
     assert response.status_code == 403
     assert response.content == b""
+
+
+def _fail_open_of(
+    monkeypatch: pytest.MonkeyPatch, target: Path, error: OSError
+) -> None:
+    """Make ``os.open`` raise *error* for *target* alone, as a race would."""
+    real_open = os.open
+    resolved = str(target.resolve())
+
+    def fake_open(path: Any, flags: int, *args: Any, **kwargs: Any) -> int:
+        if os.fspath(path) == resolved:
+            raise error
+        return real_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", fake_open)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        (PermissionError(errno.EACCES, "denied"), "unreadable", logging.WARNING),
+        (OSError(errno.ELOOP, "symlink"), "symlink", logging.INFO),
+        (OSError(errno.EIO, "io"), "unreadable", logging.WARNING),
+    ],
+    ids=["permission", "symlink-swapped-in", "io-error"],
+)
+async def test_file_unopenable_at_download_is_forbidden(
+    http_server: FastMCP,
+    pdf_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    case: tuple[OSError, str, int],
+) -> None:
+    error, reason, level = case
+    target = pdf_dir / "p1.pdf"
+    target.write_bytes(PDF_BYTES)
+    url = await _minted(http_server, target)
+    _fail_open_of(monkeypatch, target, error)
+    with caplog.at_level(logging.INFO, logger="scholar_mcp._tools_download"):
+        response = await _get(http_server, url)
+    assert response.status_code == 403
+    assert response.content == b""
+    refusals = [
+        r for r in caplog.records if r.getMessage().startswith("pdf_download_refused")
+    ]
+    assert len(refusals) == 1
+    assert f"reason={reason}" in refusals[0].getMessage()
+    assert refusals[0].levelno == level
 
 
 async def test_file_swapped_for_non_pdf_is_gone(

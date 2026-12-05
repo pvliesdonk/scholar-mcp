@@ -568,8 +568,15 @@ tests the PDF marker on the bytes it is about to return, so what is checked
 is what is served. A path that now resolves outside the roots answers `403`
 (`TransferForbiddenError`); a file that is gone, is no longer a regular
 file, or is no longer a PDF answers `410` (`TransferResourceGoneError`).
-pvl-core releases the link on either and logs only the status and class, so
-the sink logs its own `pdf_download_refused reason=… path=…` line at INFO.
+A file the open or read fails on otherwise also answers `403`: `ELOOP`,
+a final symbolic link swapped in after the resolve that `O_NOFOLLOW`
+refuses, logs `reason=symlink` at INFO; any other `OSError` (a permission
+or I/O error) logs `reason=unreadable` with the error's class at WARNING,
+as the mint-time check does, since only the operator can fix it. Without
+this mapping such an error reached pvl-core's generic failure path.
+pvl-core releases the link on every refusal and logs only the status and
+class, so the sink logs its own `pdf_download_refused reason=… path=…`
+line, at INFO unless stated above.
 `O_NONBLOCK` keeps a FIFO swapped in from blocking the open.
 
 A swap of an intermediate folder between the resolve and the open is not

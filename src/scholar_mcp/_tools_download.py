@@ -13,6 +13,7 @@ link is minted and again when it is fetched. See
 from __future__ import annotations
 
 import asyncio
+import errno
 import logging
 import math
 import os
@@ -171,6 +172,31 @@ def _read_regular(target: Path) -> bytes:
         return fh.read()
 
 
+def _unreadable(target: Path, exc: OSError) -> TransferForbiddenError:
+    """Log why an existing served file could not be read, and say it as a 403.
+
+    ``ELOOP`` means a symbolic link was swapped in after the containment
+    check resolved the path, which ``O_NOFOLLOW`` refuses; anything else
+    (a permission error, an I/O error) is a file only the operator can fix.
+
+    Args:
+        target: The resolved path that failed.
+        exc: The error opening or reading it raised.
+
+    Returns:
+        The refusal to raise.
+    """
+    if exc.errno == errno.ELOOP:
+        logger.info("pdf_download_refused reason=symlink path=%s", target)
+        return TransferForbiddenError("the file is now a symbolic link")
+    logger.warning(
+        "pdf_download_refused reason=unreadable path=%s error=%s",
+        target,
+        type(exc).__name__,
+    )
+    return TransferForbiddenError("the server cannot read the file")
+
+
 def _read_served(handle: str, roots: tuple[Path, ...]) -> bytes:
     """Read the PDF a download link names, checking it again first.
 
@@ -186,7 +212,8 @@ def _read_served(handle: str, roots: tuple[Path, ...]) -> bytes:
         The PDF's bytes.
 
     Raises:
-        TransferForbiddenError: The path now resolves outside every root.
+        TransferForbiddenError: The path now resolves outside every root,
+            is now a symbolic link, or cannot be opened or read.
         TransferResourceGoneError: The file is gone or is no longer a PDF.
     """
     target = _contained(handle, roots)
@@ -198,6 +225,8 @@ def _read_served(handle: str, roots: tuple[Path, ...]) -> bytes:
     except FileNotFoundError:
         logger.info("pdf_download_refused reason=missing path=%s", target)
         raise TransferResourceGoneError("the file is gone") from None
+    except OSError as exc:
+        raise _unreadable(target, exc) from None
     if not is_pdf_head(body[:_PDF_HEADER_WINDOW]):
         logger.info("pdf_download_refused reason=not_pdf path=%s", target)
         raise TransferResourceGoneError("the file is no longer a PDF")
@@ -244,7 +273,8 @@ class PdfTransferSink:
 
         Raises:
             TransferForbiddenError: 403 when the path now resolves outside
-                the served folders.
+                the served folders, is now a symbolic link, or cannot be
+                opened or read.
             TransferResourceGoneError: 410 when the file is gone or is no
                 longer a PDF. pvl-core releases the link on either.
         """

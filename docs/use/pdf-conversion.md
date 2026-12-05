@@ -221,7 +221,7 @@ A path a PDF tool returns names a file on the server's disk. An agent on another
 1. The agent calls `create_download_link` with a path a tool returned: the `path` from `fetch_paper_pdf`, the `pdf_path` from `fetch_and_convert`, `fetch_pdf_by_url`, `fetch_patent_pdf` or `create_upload_link`, or the `file_path` from `search_library`. It gets a one-time `url`.
 2. You, or the agent, fetch that URL with one `GET`. The PDF travels over HTTP, outside the conversation.
 
-The link serves PDFs in the server's PDF cache and in your [personal library](personal-library.md) only. Any other path is refused, even one that leads there through `..` or a symbolic link. The server checks the file again when the link is fetched: a file deleted or replaced with something other than a PDF since then answers `410`, and one now reached through a link out of those folders answers `403`.
+The link serves PDFs in the server's PDF cache and in your [personal library](personal-library.md) only. Any other path is refused, even one that leads there through `..` or a symbolic link. The server checks the file again when the link is fetched: a file deleted or replaced with something other than a PDF since then answers `410`, and one now reached through a link out of those folders answers `403`. A file the server can no longer open also gets `403`.
 
 Ask for a link each time you need the file. The identifier or citation key is what stays valid; a link answers once and expires.
 
