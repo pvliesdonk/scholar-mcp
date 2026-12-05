@@ -64,13 +64,20 @@ _PDF_KINDS = frozenset({"application/pdf", "pdf"})
 _UNESCAPED_SEMICOLON = re.compile(r"(?<!\\);")
 _UNESCAPED_COLON = re.compile(r"(?<!\\):")
 # The type part of a three-part ``file`` record: Zotero writes a MIME type,
-# JabRef and calibre a type name such as ``PDF``. A file name's last part
+# JabRef and calibre a type name such as ``PDF``. A MIME type's top level is
+# one IANA registers (registry of 2025-03-18), or ``chemical``, ``inode`` or
+# an ``x-`` type from desktop MIME databases. A file name's last part
 # carries a ``.`` or a ``/``; a type name carries neither.
 _MIME_TYPE = re.compile(
-    r"(?:application|audio|font|image|message|model|multipart|text|video)/[\w.+-]+",
+    r"(?:application|audio|example|font|haptics|image|message|model|multipart"
+    r"|text|video|chemical|inode|x-[\w-]+)/[\w.+-]+",
     re.IGNORECASE,
 )
 _NOT_A_TYPE_NAME = re.compile(r"[./\\]")
+# Better BibTeX escapes these in a ``;`` list of bare paths, and the record
+# writers escape a subset of them; Zotero's records also escape ``$``.
+_BARE_PATH_ESCAPE = re.compile(r"\\([:;\\{}])")
+_RECORD_PATH_ESCAPE = re.compile(r"\\([:;\\{}$])")
 _DOI_PREFIX = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", re.IGNORECASE)
 _ARXIV_PREFIX = re.compile(
     r"^(?:arxiv:\s*|https?://arxiv\.org/(?:abs|pdf)/)", re.IGNORECASE
@@ -941,8 +948,10 @@ def _file_candidates(raw: str) -> list[tuple[str, str]]:
     :func:`_is_record`) or a plain path. A plain path may hold colons: one
     keeps a Windows drive letter (``C:\\docs\\a.pdf``) whole, and Better
     BibTeX writes a lone attachment as a bare, unescaped path, colons and
-    all. The exporters that write records escape a literal ``:``, ``;``,
-    ``\\`` and, Zotero, ``$`` with a backslash.
+    all. Better BibTeX escapes ``\\``, ``{``, ``}``, ``:`` and ``;`` with a
+    backslash when it lists several bare paths, and the exporters that write
+    records escape a subset of these plus, Zotero, ``$``; see
+    :func:`_unescape`.
 
     Args:
         raw: The field value.
@@ -954,11 +963,12 @@ def _file_candidates(raw: str) -> list[tuple[str, str]]:
     candidates: list[tuple[str, str]] = []
     for part in _UNESCAPED_SEMICOLON.split(raw):
         pieces = _UNESCAPED_COLON.split(part.strip())
-        if _is_record(pieces):
+        record = _is_record(pieces)
+        if record:
             path, kind = ":".join(pieces[1:-1]), pieces[-1].strip().lower()
         else:
             path, kind = part.strip(), ""
-        path = _unescape(path).strip()
+        path = _unescape(path, record=record).strip()
         if path:
             candidates.append((path, kind))
     return candidates
@@ -973,13 +983,16 @@ def _is_record(pieces: list[str]) -> bool:
     ``description:path:type`` with a type name such as ``PDF``, and
     Mendeley and calibre ``:path:type`` with no description. A part is a
     record when it has at least three pieces and its description is empty,
-    or its last piece is empty, a MIME type, or a name with no ``.``, ``/``
-    or ``\\``. A bare path's last piece is the end of a file name, which
+    or its last piece is empty, a MIME type (an IANA top-level type, or
+    ``chemical``, ``inode`` or ``x-...``), or a name with no ``.``, ``/`` or
+    ``\\``. A bare path's last piece is the end of a file name, which
     normally carries an extension, so ``/a/Smith: A study: part 2.pdf`` is
-    one path. A bare path with two or more colons whose last colon is
-    followed by a name without an extension or folder
-    (``/a/Smith: notes: draft``) still reads as a record, naming ``notes``:
-    no exporter's output tells the two apart.
+    one path. Two limits follow, since no exporter's output tells the cases
+    apart: a bare path with two or more colons whose last colon is followed
+    by a name without an extension or folder (``/a/Smith: notes: draft``)
+    reads as a record, naming ``notes``; and a described record whose type
+    name holds a ``.`` (``Main:a/c.pdf:custom.type``) reads as one bare
+    path.
 
     Args:
         pieces: The part split at unescaped colons.
@@ -997,16 +1010,27 @@ def _is_record(pieces: list[str]) -> bool:
     )
 
 
-def _unescape(path: str) -> str:
-    """Undo the backslash escapes for ``:``, ``;``, ``\\`` and ``$``.
+def _unescape(path: str, *, record: bool) -> str:
+    """Undo the backslash escapes the exporter that wrote *path* applies.
+
+    A backslash before ``:``, ``;``, ``\\``, ``{`` or ``}`` is undone in
+    every path: Better BibTeX escapes all five in a list of bare paths, and
+    a record writer that escapes only some (JabRef: ``;``, ``:``, ``\\``)
+    writes a literal backslash as ``\\\\``, so ``\\\\{`` still reads as
+    ``\\{``. ``\\$`` is undone in a record only, where Zotero writes it; no
+    exporter escapes ``$`` in a bare path, and a lone bare path is not
+    escaped at all, so there it is a backslash and a dollar sign.
 
     Args:
         path: An escaped path.
+        record: Whether the path came from a ``description:path:type``
+            record.
 
     Returns:
         The path as the file system names it.
     """
-    return re.sub(r"\\([:;\\$])", r"\1", path)
+    pattern = _RECORD_PATH_ESCAPE if record else _BARE_PATH_ESCAPE
+    return pattern.sub(r"\1", path)
 
 
 def _looks_like_pdf(path: str, kind: str) -> bool:

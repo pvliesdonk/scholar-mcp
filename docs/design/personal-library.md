@@ -132,21 +132,42 @@ whether it is a PDF.
 ### The `file` field
 
 A plain relative or absolute path, or the `description:path:type` record
-Zotero, JabRef and Mendeley write; several files are separated by `;`. The
-`\:`, `\;`, `\\` and (Zotero's) `\$` escapes are undone.
+Zotero, JabRef and Mendeley write; several files are separated by `;`.
+
+Escapes are undone by form (#797). In every path, a backslash before `:`,
+`;`, `\`, `{` or `}` is undone: Better BibTeX escapes all five when it
+lists several bare paths, and a record writer that escapes only some
+(JabRef: `;`, `:`, `\`) writes a literal backslash as `\\`, so `\\{` still
+reads as `\{`. `\$` is undone in a record only, where Zotero writes it. No
+exporter escapes `$` in a bare path, and Better BibTeX writes a lone path
+unescaped, so there `\$` stays a backslash and a dollar sign (a Windows
+`C:\Users\me\$data\a.pdf` keeps its separator).
 
 A part with fewer than two unescaped colons is a plain path, which keeps a
 Windows drive letter whole. A part with two or more is a record only when
 its ends say so (#797): the description is empty (JabRef, Mendeley,
 calibre: `:path:PDF`), or the last piece is empty, a MIME type (Zotero:
-`application/pdf`) or a name with no `.`, `/` or `\` (JabRef: `PDF`).
-Otherwise it is one bare path: Better BibTeX writes a lone attachment
-unescaped, so `/home/me/Smith: A study: part 2.pdf` reaches the loader with
-its colons, and the last piece of a file name normally has an extension.
-The description cannot decide it, since Mendeley's is empty and Zotero's is
-any title. A bare path with two or more colons whose last colon precedes a
-name with no extension or folder (`/a/Smith: notes: draft`) still reads as
-a record, naming `notes`; no exporter's output separates the two.
+`application/pdf`) or a type name (JabRef: `PDF`). A MIME type here has a
+top level IANA registers (`application`, `audio`, `example`, `font`,
+`haptics`, `image`, `message`, `model`, `multipart`, `text`, `video`; the
+registry as of 2025-03-18) or one desktop MIME databases add (`chemical`,
+`inode`, `x-...`). A type name is any text with no `.`, `/` or `\`.
+Otherwise the part is one bare path: Better BibTeX writes a lone
+attachment unescaped, so `/home/me/Smith: A study: part 2.pdf` reaches the
+loader with its colons, and the last piece of a file name normally has an
+extension. The description cannot decide it, since Mendeley's is empty and
+Zotero's is any title.
+
+Two limits follow, because no exporter's output separates the cases:
+
+- A bare path with two or more colons whose last colon precedes a name with
+  no extension or folder (`/a/Smith: notes: draft`) reads as a record,
+  naming `notes`.
+- A described record whose type name holds a `.` (a JabRef custom type
+  `custom.type`) reads as one bare path. Rejecting dotted names is what
+  keeps a file name's end, such as ` part 2.pdf`, from passing as a type.
+  An undescribed record (`:path:custom.type`) is still read, by its empty
+  description.
 
 The first file declared `application/pdf` or named `*.pdf` wins; otherwise
 the first file.

@@ -496,19 +496,61 @@ def _indexed(index: LibraryIndex, citekey: str) -> LibraryEntry:
 
 
 def test_zotero_dollar_escape_is_undone(tmp_path: Path) -> None:
-    """Zotero writes ``$`` in a path as ``\\$``; the file is found."""
+    """Zotero writes ``$`` in a record's path as ``\\$``; the file is found."""
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "price$list.pdf").write_bytes(PDF_BYTES)
     index = _index_of(
         tmp_path,
-        r"@misc{zot, file = {Full Text:docs/price\$list.pdf:application/pdf}}"
-        "\n"
-        r"@misc{bare, file = {docs/price\$list.pdf}}",
+        r"@misc{zot, file = {Full Text:docs/price\$list.pdf:application/pdf}}",
     )
-    for citekey in ("zot", "bare"):
-        entry = _indexed(index, citekey)
-        assert entry.file_path == (tmp_path / "docs" / "price$list.pdf").resolve()
-        assert entry.file_exists is True
+    entry = _indexed(index, "zot")
+    assert entry.file_path == (tmp_path / "docs" / "price$list.pdf").resolve()
+    assert entry.file_exists is True
+
+
+def test_dollar_escape_is_kept_in_a_bare_path() -> None:
+    """No exporter escapes ``$`` in a bare path, so a backslash before it stays."""
+    field = r"C:\Users\me\$data\a.pdf"
+    assert _library._file_candidates(field) == [(field, "")]
+
+
+@pytest.mark.parametrize(
+    "field",
+    [r"C:\docs\a.pdf", r"C:\Users\me\Smith: A study.pdf"],
+    ids=["drive", "drive-and-colons-in-name"],
+)
+def test_windows_paths_stay_one_plain_path(tmp_path: Path, field: str) -> None:
+    """A drive letter, and colons in a Better BibTeX file name, keep one path."""
+    assert _library._file_candidates(field) == [(field, "")]
+    entry = _indexed(_index_of(tmp_path, "@misc{w, file = {" + field + "}}"), "w")
+    assert entry.file_path == (tmp_path / field).resolve()
+
+
+def test_a_dotted_type_name_is_not_a_record_type() -> None:
+    """The documented limit: ``custom.type`` looks like a file name's end."""
+    field = "Main:papers/c.pdf:custom.type"
+    assert _library._file_candidates(field) == [(field, "")]
+
+
+def test_better_bibtex_escaped_bare_paths(tmp_path: Path) -> None:
+    """Better BibTeX escapes ``\\``, ``{``, ``}``, ``:`` and ``;`` in a ``;`` list."""
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "{draft} x.pdf").write_bytes(PDF_BYTES)
+    field = r"docs/\{draft\} x.pdf;docs/a\:b\;c\\d.pdf"
+    assert _library._file_candidates(field) == [
+        ("docs/{draft} x.pdf", ""),
+        ("docs/a:b;c\\d.pdf", ""),
+    ]
+    entry = _indexed(_index_of(tmp_path, "@misc{b, file = {" + field + "}}"), "b")
+    assert entry.file_path == (tmp_path / "docs" / "{draft} x.pdf").resolve()
+    assert entry.file_exists is True
+
+
+def test_an_escaped_backslash_before_a_brace_keeps_the_brace() -> None:
+    """JabRef writes ``\\`` as ``\\\\`` and leaves braces raw; ``\\\\{`` is ``\\{``."""
+    assert _library._file_candidates(r":docs/back\\{x.pdf:PDF") == [
+        (r"docs/back\{x.pdf", "pdf")
+    ]
 
 
 def test_bare_path_with_colons_is_one_path(tmp_path: Path) -> None:
@@ -545,6 +587,10 @@ def test_bare_path_ending_in_a_type_like_name_reads_as_a_record(
         ":@ROOT@/papers/c.pdf:pdf",
         "Scan:papers/c.pdf:Word 2007+",
         "PDF:papers/c\\:d.pdf:application/pdf;Snapshot:papers/c.html:text/html",
+        "Model:papers/c.pdf:chemical/x-pdb",
+        "Desktop:papers/c.pdf:x-scheme-handler/file",
+        "Desktop:papers/c.pdf:inode/x-empty",
+        "Touch:papers/c.pdf:haptics/ivs",
     ],
     ids=[
         "zotero",
@@ -554,6 +600,10 @@ def test_bare_path_ending_in_a_type_like_name_reads_as_a_record(
         "mendeley",
         "jabref-type-name",
         "zotero-escaped-colon",
+        "mime-chemical",
+        "mime-x-top-level",
+        "mime-inode",
+        "mime-haptics",
     ],
 )
 def test_three_part_file_forms_name_their_middle_part(
