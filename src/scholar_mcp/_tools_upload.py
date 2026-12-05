@@ -126,9 +126,11 @@ async def _paper_stem(service: Service, identifier: str) -> str | dict[str, Any]
 def register_upload_tool(mcp: FastMCP, links: TransferLinks) -> None:
     """Register ``create_upload_link`` on *mcp*, minting through *links*.
 
-    Called from ``make_server``'s wiring only on an HTTP transport with a
-    public base URL, after :func:`scholar_mcp.tools.register_tools`, whose
-    ``Jobs`` the tool shares.
+    Called from :func:`scholar_mcp._tools_download.wire_transfer_links`,
+    which ``make_server``'s wiring runs after
+    :func:`scholar_mcp.tools.register_tools`, whose ``Jobs`` the tool
+    shares; it registers the tool only on an HTTP transport with a public
+    base URL.
 
     Args:
         mcp: The server to register on.
