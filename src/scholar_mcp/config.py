@@ -131,6 +131,18 @@ class ProjectConfig:
             "wizard": {"group": "PDF conversion"},
         },
     )
+    docling_api_key: str | None = field(
+        default=None,
+        metadata={
+            "help": (
+                "API key for a docling-serve instance that requires one (its "
+                "DOCLING_SERVE_API_KEY), sent as the X-Api-Key header on every "
+                "request to it. Leave unset for an instance without a key."
+            ),
+            "tags": ("pdf",),
+            "wizard": {"group": "PDF conversion", "secret": True},
+        },
+    )
     vlm_api_url: str | None = field(
         default=None,
         metadata={
@@ -383,6 +395,7 @@ class ProjectConfig:
             read_only=parse_bool(env(_ENV_PREFIX, "READ_ONLY", "true")),
             s2_api_key=env(_ENV_PREFIX, "S2_API_KEY"),
             docling_url=env(_ENV_PREFIX, "DOCLING_URL"),
+            docling_api_key=env(_ENV_PREFIX, "DOCLING_API_KEY"),
             vlm_api_url=env(_ENV_PREFIX, "VLM_API_URL"),
             vlm_api_key=env(_ENV_PREFIX, "VLM_API_KEY"),
             vlm_model=env(_ENV_PREFIX, "VLM_MODEL", "gpt-4o") or "gpt-4o",
