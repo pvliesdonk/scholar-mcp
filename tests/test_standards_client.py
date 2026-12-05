@@ -7,6 +7,7 @@ import json
 import re
 import zipfile
 from pathlib import Path
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -472,7 +473,7 @@ async def test_ietf_get_rfc(respx_mock: respx.MockRouter) -> None:
     assert record["body"] == "IETF"
     assert record["number"] == "9000"
     assert record["full_text_available"] is True
-    assert record["full_text_url"].startswith("https://www.rfc-editor.org/")
+    assert (record["full_text_url"] or "").startswith("https://www.rfc-editor.org/")
     assert record["published_date"] == "2021-05"
     assert record["status"] == "published"
 
@@ -529,7 +530,7 @@ async def test_ietf_get_historic_rfc_is_withdrawn(
     ids=["status", "transport"],
 )
 async def test_ietf_get_keeps_record_when_date_lookup_fails(
-    respx_mock: respx.MockRouter, date_response: object
+    respx_mock: respx.MockRouter, date_response: httpx.Response | Exception
 ) -> None:
     """A failed date lookup costs the date, not the record."""
     route = respx_mock.get("/api/v1/doc/docevent/")
@@ -685,7 +686,7 @@ async def test_ietf_get_obsoleted_historic_rfc_is_superseded(
     ids=["status", "transport"],
 )
 async def test_ietf_get_raises_when_obsoleted_by_lookup_fails(
-    respx_mock: respx.MockRouter, obs_response: object
+    respx_mock: respx.MockRouter, obs_response: httpx.Response | Exception
 ) -> None:
     """No answer on replacements must not read, and cache, as published."""
     respx_mock.get("/api/v1/doc/docevent/").mock(
@@ -1021,7 +1022,7 @@ SAMPLE_MODS_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
 
 
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
-async def test_nist_search_sp(respx_mock: respx.MockRouter, tmp_path) -> None:
+async def test_nist_search_sp(respx_mock: respx.MockRouter, tmp_path: Path) -> None:
     """search() finds SP 800-53 from MODS XML."""
     respx_mock.get("/repos/usnistgov/NIST-Tech-Pubs/releases/latest").mock(
         return_value=httpx.Response(200, json=SAMPLE_GITHUB_RELEASE)
@@ -1044,7 +1045,7 @@ async def test_nist_search_sp(respx_mock: respx.MockRouter, tmp_path) -> None:
 
 
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
-async def test_nist_search_fips(respx_mock: respx.MockRouter, tmp_path) -> None:
+async def test_nist_search_fips(respx_mock: respx.MockRouter, tmp_path: Path) -> None:
     """search() finds FIPS 200."""
     respx_mock.get("/repos/usnistgov/NIST-Tech-Pubs/releases/latest").mock(
         return_value=httpx.Response(200, json=SAMPLE_GITHUB_RELEASE)
@@ -1063,7 +1064,7 @@ async def test_nist_search_fips(respx_mock: respx.MockRouter, tmp_path) -> None:
 
 
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
-async def test_nist_get(respx_mock: respx.MockRouter, tmp_path) -> None:
+async def test_nist_get(respx_mock: respx.MockRouter, tmp_path: Path) -> None:
     """get() returns exact match."""
     respx_mock.get("/repos/usnistgov/NIST-Tech-Pubs/releases/latest").mock(
         return_value=httpx.Response(200, json=SAMPLE_GITHUB_RELEASE)
@@ -1082,7 +1083,7 @@ async def test_nist_get(respx_mock: respx.MockRouter, tmp_path) -> None:
 
 
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
-async def test_nist_get_not_found(respx_mock: respx.MockRouter, tmp_path) -> None:
+async def test_nist_get_not_found(respx_mock: respx.MockRouter, tmp_path: Path) -> None:
     """get() returns None for unknown identifier."""
     respx_mock.get("/repos/usnistgov/NIST-Tech-Pubs/releases/latest").mock(
         return_value=httpx.Response(200, json=SAMPLE_GITHUB_RELEASE)
@@ -1100,7 +1101,7 @@ async def test_nist_get_not_found(respx_mock: respx.MockRouter, tmp_path) -> Non
 
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
 async def test_nist_get_ignores_malformed_catalogue_entry(
-    respx_mock: respx.MockRouter, tmp_path
+    respx_mock: respx.MockRouter, tmp_path: Path
 ) -> None:
     """A catalogue entry carrying no part number never stands in for a real one.
 
@@ -1126,7 +1127,7 @@ async def test_nist_get_ignores_malformed_catalogue_entry(
 
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
 async def test_nist_get_absent_identifier_does_not_match_a_prefix(
-    respx_mock: respx.MockRouter, tmp_path
+    respx_mock: respx.MockRouter, tmp_path: Path
 ) -> None:
     """An identifier absent from the catalogue resolves to nothing."""
     respx_mock.get("/repos/usnistgov/NIST-Tech-Pubs/releases/latest").mock(
@@ -1145,7 +1146,7 @@ async def test_nist_get_absent_identifier_does_not_match_a_prefix(
 
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
 async def test_nist_get_does_not_widen_to_a_longer_identifier(
-    respx_mock: respx.MockRouter, tmp_path
+    respx_mock: respx.MockRouter, tmp_path: Path
 ) -> None:
     """get() never substitutes a longer identifier for the one asked for.
 
@@ -1170,12 +1171,12 @@ async def test_nist_get_does_not_widen_to_a_longer_identifier(
 
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
 async def test_nist_disk_cache_used_on_second_call(
-    respx_mock: respx.MockRouter, tmp_path
+    respx_mock: respx.MockRouter, tmp_path: Path
 ) -> None:
     """Second fetcher instance loads from disk cache, no network call."""
     call_count = 0
 
-    def side_effect(request):  # noqa: ARG001
+    def side_effect(request: httpx.Request) -> httpx.Response:  # noqa: ARG001
         nonlocal call_count
         call_count += 1
         return httpx.Response(200, content=SAMPLE_MODS_XML)
@@ -1203,12 +1204,12 @@ async def test_nist_disk_cache_used_on_second_call(
 
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
 async def test_nist_in_memory_cache_used_on_second_search(
-    respx_mock: respx.MockRouter, tmp_path
+    respx_mock: respx.MockRouter, tmp_path: Path
 ) -> None:
     """Second search on same fetcher uses in-memory cache, no extra network call."""
     call_count = 0
 
-    def side_effect(request):  # noqa: ARG001
+    def side_effect(request: httpx.Request) -> httpx.Response:  # noqa: ARG001
         nonlocal call_count
         call_count += 1
         return httpx.Response(200, content=SAMPLE_MODS_XML)
@@ -1230,7 +1231,7 @@ async def test_nist_in_memory_cache_used_on_second_search(
 
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
 async def test_nist_github_api_failure_returns_empty(
-    respx_mock: respx.MockRouter, tmp_path
+    respx_mock: respx.MockRouter, tmp_path: Path
 ) -> None:
     """GitHub API failure logs warning and returns empty list."""
     respx_mock.get("/repos/usnistgov/NIST-Tech-Pubs/releases/latest").mock(
@@ -1246,7 +1247,7 @@ async def test_nist_github_api_failure_returns_empty(
 
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
 async def test_nist_stale_disk_cache_triggers_re_download(
-    respx_mock: respx.MockRouter, tmp_path
+    respx_mock: respx.MockRouter, tmp_path: Path
 ) -> None:
     """Disk cache older than 90 days is ignored and MODS XML is re-downloaded."""
     import time
@@ -1279,7 +1280,7 @@ async def test_nist_stale_disk_cache_triggers_re_download(
 
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
 async def test_nist_corrupted_disk_cache_triggers_re_download(
-    respx_mock: respx.MockRouter, tmp_path
+    respx_mock: respx.MockRouter, tmp_path: Path
 ) -> None:
     """Corrupted JSON in disk cache falls back to fresh download."""
     cache_path = tmp_path / _NIST_CACHE_FILE
@@ -1300,7 +1301,7 @@ async def test_nist_corrupted_disk_cache_triggers_re_download(
 
 
 async def test_nist_disk_cache_from_before_637_reads_superseded_by_as_a_list(
-    tmp_path,
+    tmp_path: Path,
 ) -> None:
     """A catalogue file written with superseded_by: null is still served.
 
@@ -1329,7 +1330,7 @@ async def test_nist_disk_cache_from_before_637_reads_superseded_by_as_a_list(
 
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
 async def test_nist_disk_cache_that_is_not_a_list_triggers_re_download(
-    respx_mock: respx.MockRouter, tmp_path
+    respx_mock: respx.MockRouter, tmp_path: Path
 ) -> None:
     cache_path = tmp_path / _NIST_CACHE_FILE
     cache_path.write_text('{"not": "a list"}', encoding="utf-8")
@@ -1349,7 +1350,7 @@ async def test_nist_disk_cache_that_is_not_a_list_triggers_re_download(
 
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
 async def test_nist_invalid_mods_xml_returns_empty(
-    respx_mock: respx.MockRouter, tmp_path
+    respx_mock: respx.MockRouter, tmp_path: Path
 ) -> None:
     """Malformed MODS XML logs warning and returns empty list."""
     respx_mock.get("/repos/usnistgov/NIST-Tech-Pubs/releases/latest").mock(
@@ -1367,7 +1368,7 @@ async def test_nist_invalid_mods_xml_returns_empty(
 
 
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
-async def test_nist_search_nistir(respx_mock: respx.MockRouter, tmp_path) -> None:
+async def test_nist_search_nistir(respx_mock: respx.MockRouter, tmp_path: Path) -> None:
     """search() finds NISTIR series publications."""
     nistir_mods_xml = b"""<?xml version="1.0" encoding="UTF-8"?>
 <modsCollection xmlns="http://www.loc.gov/mods/v3">
@@ -1602,7 +1603,7 @@ W3C_API_BASE = "https://api.w3.org"
 
 # Shape of https://api.w3.org/specifications/WCAG21 as served 2026-11-14,
 # description shortened. The object has no top-level status or date (#630).
-SAMPLE_W3C_SPEC = {
+SAMPLE_W3C_SPEC: dict[str, Any] = {
     "shortlink": "https://www.w3.org/TR/WCAG21/",
     "description": "<p>Web Content Accessibility Guidelines (WCAG) 2.1 covers a wide range of recommendations for making Web content more accessible.</p>",
     "title": "Web Content Accessibility Guidelines (WCAG) 2.1",
@@ -2199,8 +2200,8 @@ def test_normalize_ietf_empty_name() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _w3c_spec_with_status(status_title: str) -> dict:  # type: ignore[type-arg]
-    links = dict(SAMPLE_W3C_SPEC["_links"])  # type: ignore[call-overload]
+def _w3c_spec_with_status(status_title: str) -> dict[str, Any]:
+    links = dict(SAMPLE_W3C_SPEC["_links"])
     links["latest-version"] = {**links["latest-version"], "title": status_title}
     return {**SAMPLE_W3C_SPEC, "_links": links}
 
@@ -2912,9 +2913,9 @@ _W3C_FIXTURES = (
 )
 
 
-def _w3c_fixture(name: str) -> dict:
+def _w3c_fixture(name: str) -> dict[str, Any]:
     """A W3C API response, saved verbatim on 2026-11-15."""
-    return json.loads((_W3C_FIXTURES / name).read_text())
+    return cast("dict[str, Any]", json.loads((_W3C_FIXTURES / name).read_text()))
 
 
 @pytest.mark.respx(base_url=W3C_API_BASE)
@@ -3038,7 +3039,10 @@ def test_w3c_identifiers_maps_names_and_skips_repeats_and_junk() -> None:
     from scholar_mcp._standards_client import _w3c_identifiers
 
     html5 = {"href": f"{W3C_API_BASE}/specifications/html5", "title": "HTML5"}
-    assert _w3c_identifiers([html5, "junk", html5, {"href": ""}]) == ["HTML5"]
+    # The junk string is the malformed entry this test feeds the parser.
+    assert _w3c_identifiers([html5, "junk", html5, {"href": ""}]) == [  # type: ignore[list-item]
+        "HTML5"
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -3051,7 +3055,7 @@ ETSI_SUPERSEDED_PATH = "/custom/standardssearch/superseded.php"
 
 def _etsi_fixture(name: str) -> str:
     """A data.php or superseded.php response body, saved verbatim on 2026-11-15."""
-    return (_ETSI_FIXTURES / name).read_text()
+    return cast("str", (_ETSI_FIXTURES / name).read_text())
 
 
 def _etsi_lookup(respx_mock: respx.MockRouter, fixture: str) -> respx.Route:

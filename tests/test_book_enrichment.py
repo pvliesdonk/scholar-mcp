@@ -15,7 +15,9 @@ from scholar_mcp._book_enrichment import (
     resolve_book_by_isbn,
 )
 from scholar_mcp._rate_limiter import RateLimitedError
+from scholar_mcp._record_types import BookRecord
 from scholar_mcp.domain import Service
+from tests.fixtures.mocks import mocked
 
 OL_BASE = "https://openlibrary.org"
 
@@ -38,8 +40,8 @@ def _make_paper(
     title: str = "A Paper",
     publication_types: list[str] | None = None,
     isbn: str | None = None,
-) -> dict:
-    paper: dict = {
+) -> dict[str, Any]:
+    paper: dict[str, Any] = {
         "paperId": paper_id,
         "title": title,
         "year": 2020,
@@ -167,7 +169,7 @@ async def test_enrichment_batch_multiple_papers(
 def test_to_enrichment_dict_includes_authors() -> None:
     from scholar_mcp._book_enrichment import _to_enrichment_dict
 
-    book: dict = {
+    book: BookRecord = {
         "title": "Test",
         "authors": ["Alice", "Bob"],
         "publisher": "Publisher",
@@ -186,7 +188,7 @@ def test_to_enrichment_dict_includes_authors() -> None:
 def test_to_enrichment_dict_empty_authors_defaults_to_list() -> None:
     from scholar_mcp._book_enrichment import _to_enrichment_dict
 
-    book: dict = {"title": "Test"}
+    book: BookRecord = {"title": "Test"}
     result = _to_enrichment_dict(book)
     assert result["authors"] == []
 
@@ -224,7 +226,7 @@ async def test_enrich_authors_already_populated(
     respx_mock: respx.MockRouter, service: Service
 ) -> None:
     """Early-returns without fetching when authors already set."""
-    book: dict = {"authors": ["Already Here"], "openlibrary_work_id": "OL1W"}
+    book: BookRecord = {"authors": ["Already Here"], "openlibrary_work_id": "OL1W"}
     await enrich_authors_from_work(book, service)
     assert book["authors"] == ["Already Here"]
     assert not respx_mock.calls
@@ -236,7 +238,7 @@ async def test_enrich_authors_work_returns_none(
 ) -> None:
     """No-ops when the work endpoint returns 404."""
     respx_mock.get("/works/OL999W.json").mock(return_value=httpx.Response(404))
-    book: dict = {"authors": [], "openlibrary_work_id": "OL999W"}
+    book: BookRecord = {"authors": [], "openlibrary_work_id": "OL999W"}
     await enrich_authors_from_work(book, service)
     assert book["authors"] == []
 
@@ -249,7 +251,7 @@ async def test_enrich_authors_work_has_no_author_keys(
     respx_mock.get("/works/OL1W.json").mock(
         return_value=httpx.Response(200, json={"title": "Anon", "authors": []})
     )
-    book: dict = {"authors": [], "openlibrary_work_id": "OL1W"}
+    book: BookRecord = {"authors": [], "openlibrary_work_id": "OL1W"}
     await enrich_authors_from_work(book, service)
     assert book["authors"] == []
 
@@ -268,7 +270,7 @@ async def test_enrich_authors_all_author_fetches_return_none(
         )
     )
     respx_mock.get("/authors/OL999A.json").mock(return_value=httpx.Response(404))
-    book: dict = {"authors": [], "openlibrary_work_id": "OL1W"}
+    book: BookRecord = {"authors": [], "openlibrary_work_id": "OL1W"}
     await enrich_authors_from_work(book, service)
     assert book["authors"] == []
 
@@ -308,7 +310,7 @@ async def test_fill_authors_from_cache_uses_the_work_row(
     await service.cache.set_book_by_work(
         "OL6030812W", {"title": "Design Patterns", "authors": ["Erich Gamma"]}
     )
-    book: dict = {"authors": [], "openlibrary_work_id": "OL6030812W"}
+    book: BookRecord = {"authors": [], "openlibrary_work_id": "OL6030812W"}
 
     await fill_authors_from_cache(book, service)
 
@@ -333,7 +335,7 @@ async def test_enrich_authors_uses_the_cache_without_touching_the_network(
         "OL6030812W",
         {"title": "Design Patterns", "authors": ["Erich Gamma", "Richard Helm"]},
     )
-    book: dict = {"authors": [], "openlibrary_work_id": "OL6030812W"}
+    book: BookRecord = {"authors": [], "openlibrary_work_id": "OL6030812W"}
 
     await enrich_authors_from_work(book, service)
 
@@ -354,7 +356,7 @@ async def test_cache_book_record_will_not_clobber_a_richer_work_row(
     await service.cache.set_book_by_work(
         "OL6030812W", {"title": "Design Patterns", "authors": ["Erich Gamma"]}
     )
-    thin: dict = {
+    thin: BookRecord = {
         "title": "Design Patterns",
         "authors": [],
         "openlibrary_work_id": "OL6030812W",
@@ -377,7 +379,7 @@ async def test_cache_book_record_writes_the_work_row_when_none_exists(
     """
     from scholar_mcp._book_enrichment import cache_book_record
 
-    thin: dict = {"title": "Anon", "authors": [], "openlibrary_work_id": "OL999W"}
+    thin: BookRecord = {"title": "Anon", "authors": [], "openlibrary_work_id": "OL999W"}
 
     await cache_book_record(thin, service, isbn="9780000000000")
 
@@ -408,7 +410,7 @@ async def test_cache_book_record_survives_the_read_then_write_race(
 
     real_get = service.cache.get_book_by_work
     monkeypatch.setattr(service.cache, "get_book_by_work", absent)
-    thin: dict = {
+    thin: BookRecord = {
         "title": "Design Patterns",
         "authors": [],
         "openlibrary_work_id": "OL6030812W",
@@ -434,7 +436,7 @@ async def test_fill_authors_from_cache_leaves_existing_authors_alone(
     await service.cache.set_book_by_work(
         "OL6030812W", {"title": "Design Patterns", "authors": ["Stale Name"]}
     )
-    book: dict = {"authors": ["Erich Gamma"], "openlibrary_work_id": "OL6030812W"}
+    book: BookRecord = {"authors": ["Erich Gamma"], "openlibrary_work_id": "OL6030812W"}
 
     await fill_authors_from_cache(book, service)
 
@@ -447,7 +449,7 @@ async def test_fill_authors_from_cache_no_ops_without_a_work_id(
     """With no work ID there is no key to look the authors up under."""
     from scholar_mcp._book_enrichment import fill_authors_from_cache
 
-    book: dict = {"authors": []}
+    book: BookRecord = {"authors": []}
 
     await fill_authors_from_cache(book, service)
 
@@ -492,7 +494,7 @@ async def test_fan_out_lookup_writes_only_the_isbn_row(
 
     assert book is not None
     assert book["title"] == "CAx für Ingenieure"
-    service.openlibrary.get_work.assert_not_called()
+    mocked(service.openlibrary.get_work).assert_not_called()
     assert await service.cache.get_book_by_isbn("9783662546239") is not None
     assert await service.cache.get_book_by_work("OL77W") is None
 

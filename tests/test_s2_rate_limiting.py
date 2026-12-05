@@ -11,7 +11,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -47,7 +49,7 @@ async def test_try_once_success() -> None:
     """with_s2_try_once returns result on success."""
     limiter = RateLimiter(delay=0.0)
 
-    async def _ok() -> dict:
+    async def _ok() -> dict[str, Any]:
         return {"data": []}
 
     result = await with_s2_try_once(_ok, limiter)
@@ -58,7 +60,7 @@ async def test_try_once_raises_rate_limited() -> None:
     """with_s2_try_once raises RateLimitedError on 429."""
     limiter = RateLimiter(delay=0.0)
 
-    async def _rate_limited() -> dict:
+    async def _rate_limited() -> dict[str, Any]:
         resp = httpx.Response(429, request=httpx.Request("GET", "http://test"))
         raise httpx.HTTPStatusError("", request=resp.request, response=resp)
 
@@ -70,7 +72,7 @@ async def test_try_once_propagates_other_errors() -> None:
     """with_s2_try_once re-raises non-429 errors."""
     limiter = RateLimiter(delay=0.0)
 
-    async def _server_error() -> dict:
+    async def _server_error() -> dict[str, Any]:
         resp = httpx.Response(500, request=httpx.Request("GET", "http://test"))
         raise httpx.HTTPStatusError("", request=resp.request, response=resp)
 
@@ -98,7 +100,7 @@ async def test_search_papers_defers_on_429(
     respx_mock.get("/paper/search").mock(side_effect=_side_effect)
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -133,7 +135,7 @@ async def test_search_papers_direct_on_success(
     )
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -165,7 +167,7 @@ async def test_get_paper_defers_on_429(
     respx_mock.get("/paper/x1").mock(side_effect=_side_effect)
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -192,7 +194,7 @@ async def test_get_paper_cached_returns_direct(
     await service.cache.set_paper("abc123", {"paperId": "abc123", "title": "Cached"})
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -253,7 +255,7 @@ async def test_existing_shared_cooldown_defers_next_call(slow_jobs: Jobs) -> Non
         async def request() -> dict[str, bool]:
             return {"answered": True}
 
-        return await with_s2_retry(request, limiter)
+        return cast("dict[str, bool]", await with_s2_retry(request, limiter))
 
     handle = await _run_s2_body(
         work(), jobs=slow_jobs, config=JobsConfig(), tool="waiting_call"
@@ -292,7 +294,10 @@ async def test_throttle_stops_before_job_record_expires() -> None:
                 "throttled", request=response.request, response=response
             )
 
-        return await with_s2_retry(refused, RateLimiter(delay=0), base_delay=0.01)
+        return cast(
+            "dict[str, str]",
+            await with_s2_retry(refused, RateLimiter(delay=0), base_delay=0.01),
+        )
 
     handle = await _run_s2_body(work(), jobs=jobs, config=config, tool="always_429")
     while True:
@@ -325,7 +330,10 @@ async def test_job_cap_cancels_throttled_body() -> None:
                     "throttled", request=response.request, response=response
                 )
 
-            return await with_s2_retry(refused, RateLimiter(delay=0), base_delay=0.01)
+            return cast(
+                "dict[str, str]",
+                await with_s2_retry(refused, RateLimiter(delay=0), base_delay=0.01),
+            )
         finally:
             cancelled.set()
 

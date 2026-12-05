@@ -452,31 +452,6 @@ no_implicit_optional = true
 module = ["fastmcp_pvl_core", "fastmcp_pvl_core.*"]
 ignore_missing_imports = true
 
-# Tests use pytest idioms (untyped fixtures, monkey-patching, ad-hoc stubs,
-# TypedDict literals passed as dicts) that don't pay back when forced into
-# strict annotation. Keep mypy running over tests/ so import-time failures
-# still surface, but relax the checks that produce no signal in test code.
-# Incremental re-tightening tracked in #167.
-[[tool.mypy.overrides]]
-module = "tests.*"
-disallow_untyped_defs = false
-disallow_incomplete_defs = false
-warn_unused_ignores = false
-disable_error_code = [
-    "arg-type",
-    "attr-defined",
-    "comparison-overlap",
-    "func-returns-value",
-    "index",
-    "list-item",
-    "method-assign",
-    "misc",
-    "no-any-return",
-    "type-arg",
-    "union-attr",
-    "var-annotated",
-]
-
 [[tool.mypy.overrides]]
 module = ["jsonschema", "jsonschema.*"]
 ignore_missing_imports = true

@@ -7,7 +7,7 @@ from the fixtures in :mod:`tests.fixtures.crossref_chapters`.
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, cast
 
 from scholar_mcp._citation_formatter import (
     format_bibtex,
@@ -15,6 +15,7 @@ from scholar_mcp._citation_formatter import (
     format_ris,
     infer_entry_type,
 )
+from scholar_mcp._record_types import PaperRecord
 from tests.fixtures.chapter_papers import (
     cambridge_paper,
     elsevier_paper,
@@ -59,15 +60,15 @@ class TestEntryType:
     def test_chapter_without_book_title_is_not_a_chapter(self) -> None:
         paper = springer_paper()
         paper["chapter_info"] = {"citation_source": "crossref", "pages": "1-2"}
-        assert infer_entry_type(paper) == "article"
+        assert infer_entry_type(cast("PaperRecord", paper)) == "article"
 
     def test_parsed_chapter_info_is_not_used(self) -> None:
         paper = springer_paper()
         paper["chapter_info"] = {"citation_source": "parsed", "parent_title": "B"}
-        assert infer_entry_type(paper) == "article"
+        assert infer_entry_type(cast("PaperRecord", paper)) == "article"
 
     def test_without_enrichment_a_chapter_is_inferred_as_before(self) -> None:
-        assert infer_entry_type(springer_paper()) == "article"
+        assert infer_entry_type(cast("PaperRecord", springer_paper())) == "article"
 
 
 class TestBibtex:

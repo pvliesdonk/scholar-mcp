@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import httpx
 import pytest
 import respx
@@ -16,6 +14,7 @@ from scholar_mcp._pdf_url_resolver import (
     _try_unpaywall,
     iter_alternative_pdfs,
 )
+from scholar_mcp._record_types import PaperRecord
 
 # ---------------------------------------------------------------------------
 # Unit tests for individual resolvers
@@ -23,7 +22,7 @@ from scholar_mcp._pdf_url_resolver import (
 
 
 def test_try_arxiv_with_id() -> None:
-    paper = {"externalIds": {"ArXiv": "2301.12345"}}
+    paper: PaperRecord = {"externalIds": {"ArXiv": "2301.12345"}}
     result = _try_arxiv(paper)
     assert result is not None
     assert result.source == "arxiv"
@@ -37,7 +36,7 @@ def test_try_arxiv_missing() -> None:
 
 
 def test_try_pmc_with_id() -> None:
-    paper = {"externalIds": {"PubMedCentral": "9876543"}}
+    paper: PaperRecord = {"externalIds": {"PubMedCentral": "9876543"}}
     result = _try_pmc(paper)
     assert result is not None
     assert result.source == "pmc"
@@ -57,7 +56,7 @@ async def test_try_unpaywall_success(respx_mock: respx.MockRouter) -> None:
             json={"best_oa_location": {"url_for_pdf": "https://example.com/paper.pdf"}},
         )
     )
-    paper = {"externalIds": {"DOI": "10.1234/test"}}
+    paper: PaperRecord = {"externalIds": {"DOI": "10.1234/test"}}
     result = await _try_unpaywall(paper, "test@example.com")
     assert result is not None
     assert result.source == "unpaywall"
@@ -73,7 +72,7 @@ async def test_try_unpaywall_no_doi(respx_mock: respx.MockRouter) -> None:  # no
 @pytest.mark.respx(base_url=_UNPAYWALL_BASE)
 async def test_try_unpaywall_404(respx_mock: respx.MockRouter) -> None:
     respx_mock.get("/10.1234/missing").mock(return_value=httpx.Response(404))
-    paper = {"externalIds": {"DOI": "10.1234/missing"}}
+    paper: PaperRecord = {"externalIds": {"DOI": "10.1234/missing"}}
     result = await _try_unpaywall(paper, "test@example.com")
     assert result is None
 
@@ -85,7 +84,7 @@ async def test_try_unpaywall_no_pdf_url(respx_mock: respx.MockRouter) -> None:
             200, json={"best_oa_location": {"url_for_pdf": None}}
         )
     )
-    paper = {"externalIds": {"DOI": "10.1234/nopdf"}}
+    paper: PaperRecord = {"externalIds": {"DOI": "10.1234/nopdf"}}
     result = await _try_unpaywall(paper, "test@example.com")
     assert result is None
 
@@ -95,7 +94,7 @@ async def test_try_unpaywall_no_pdf_url(respx_mock: respx.MockRouter) -> None:
 # ---------------------------------------------------------------------------
 
 
-async def _collect(paper: dict[str, Any], email: str | None) -> list[ResolvedPdf]:
+async def _collect(paper: PaperRecord, email: str | None) -> list[ResolvedPdf]:
     return [c async for c in iter_alternative_pdfs(paper, contact_email=email)]
 
 
@@ -107,7 +106,7 @@ async def test_iter_yields_every_source_in_order(respx_mock: respx.MockRouter) -
             200, json={"best_oa_location": {"url_for_pdf": "https://u.example/x.pdf"}}
         )
     )
-    paper = {
+    paper: PaperRecord = {
         "externalIds": {
             "ArXiv": "2301.00001",
             "PubMedCentral": "42",
@@ -124,7 +123,7 @@ async def test_iter_queries_unpaywall_only_when_asked(
 ) -> None:
     """A caller that stops at ArXiv makes no Unpaywall request."""
     route = respx_mock.get("/10.1234/x").mock(return_value=httpx.Response(404))
-    paper = {"externalIds": {"ArXiv": "2301.00001", "DOI": "10.1234/x"}}
+    paper: PaperRecord = {"externalIds": {"ArXiv": "2301.00001", "DOI": "10.1234/x"}}
     first = await anext(iter_alternative_pdfs(paper, contact_email="test@example.com"))
     assert first.source == "arxiv"
     assert not route.called
@@ -152,7 +151,7 @@ async def test_try_unpaywall_with_shared_client(
             },
         )
     )
-    paper = {"externalIds": {"DOI": "10.1234/shared"}}
+    paper: PaperRecord = {"externalIds": {"DOI": "10.1234/shared"}}
     async with httpx.AsyncClient(timeout=15.0) as shared:
         result = await _try_unpaywall(paper, "test@example.com", http_client=shared)
     assert result is not None

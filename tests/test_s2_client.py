@@ -4,6 +4,7 @@ import logging
 
 import httpx
 import pytest
+import respx
 
 from scholar_mcp import _rate_limiter
 from scholar_mcp._rate_limiter import RateLimitedError
@@ -44,7 +45,7 @@ async def test_default_spacing_is_same_with_and_without_key() -> None:
 
 @pytest.mark.respx(base_url=S2_BASE)
 async def test_graph_429_cools_recommendations_endpoint(
-    respx_mock, monkeypatch: pytest.MonkeyPatch
+    respx_mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(_rate_limiter, "_S2_BASE_DELAY_S", 0.04)
     client = S2Client(api_key="test-key", delay=0.0)
@@ -64,7 +65,7 @@ async def test_graph_429_cools_recommendations_endpoint(
 
 
 @pytest.mark.respx(base_url=S2_BASE)
-async def test_get_paper(respx_mock, client):
+async def test_get_paper(respx_mock: respx.MockRouter, client: S2Client) -> None:
     respx_mock.get("/paper/abc123").mock(
         return_value=httpx.Response(
             200, json={"paperId": "abc123", "title": "Test Paper", "year": 2024}
@@ -76,14 +77,16 @@ async def test_get_paper(respx_mock, client):
 
 
 @pytest.mark.respx(base_url=S2_BASE)
-async def test_get_paper_not_found(respx_mock, client):
+async def test_get_paper_not_found(
+    respx_mock: respx.MockRouter, client: S2Client
+) -> None:
     respx_mock.get("/paper/missing").mock(return_value=httpx.Response(404))
     with pytest.raises(httpx.HTTPStatusError):
         await client.get_paper("missing")
 
 
 @pytest.mark.respx(base_url=S2_BASE)
-async def test_search_papers(respx_mock, client):
+async def test_search_papers(respx_mock: respx.MockRouter, client: S2Client) -> None:
     respx_mock.get("/paper/search").mock(
         return_value=httpx.Response(
             200, json={"data": [{"paperId": "p1", "title": "Result 1"}], "total": 1}
@@ -97,7 +100,7 @@ async def test_search_papers(respx_mock, client):
 
 
 @pytest.mark.respx(base_url=S2_BASE)
-async def test_get_citations(respx_mock, client):
+async def test_get_citations(respx_mock: respx.MockRouter, client: S2Client) -> None:
     respx_mock.get("/paper/p1/citations").mock(
         return_value=httpx.Response(
             200, json={"data": [{"citingPaper": {"paperId": "c1", "title": "Citer"}}]}
@@ -108,18 +111,20 @@ async def test_get_citations(respx_mock, client):
 
 
 @pytest.mark.respx(base_url=S2_BASE)
-async def test_batch_resolve(respx_mock, client):
+async def test_batch_resolve(respx_mock: respx.MockRouter, client: S2Client) -> None:
     respx_mock.post("/paper/batch").mock(
         return_value=httpx.Response(
             200, json=[{"paperId": "p1", "title": "Paper 1"}, None]
         )
     )
     result = await client.batch_resolve(["p1", "unknown"], fields="standard")
-    assert result[0]["paperId"] == "p1"
+    first = result[0]
+    assert first is not None
+    assert first["paperId"] == "p1"
     assert result[1] is None
 
 
-def test_field_sets_exist():
+def test_field_sets_exist() -> None:
     for preset in ("compact", "standard", "full"):
         assert preset in FIELD_SETS
         assert "title" in FIELD_SETS[preset]
@@ -133,7 +138,7 @@ def _make_error(status_code: int, text: str = "boom") -> httpx.HTTPStatusError:
     )
 
 
-def test_log_s2_error_403_logs_key_forbidden(caplog):
+def test_log_s2_error_403_logs_key_forbidden(caplog: pytest.LogCaptureFixture) -> None:
     exc = _make_error(403, text='{"message":"Forbidden"}')
     with caplog.at_level(logging.WARNING, logger="scholar_mcp._s2_client"):
         log_s2_error(exc)
@@ -141,7 +146,9 @@ def test_log_s2_error_403_logs_key_forbidden(caplog):
     assert '{"message":"Forbidden"}' in caplog.text
 
 
-def test_log_s2_error_non_403_logs_upstream_error(caplog):
+def test_log_s2_error_non_403_logs_upstream_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     exc = _make_error(500, text="Internal Server Error")
     with caplog.at_level(logging.WARNING, logger="scholar_mcp._s2_client"):
         log_s2_error(exc)
@@ -150,7 +157,7 @@ def test_log_s2_error_non_403_logs_upstream_error(caplog):
     assert "Internal Server Error" in caplog.text
 
 
-def test_format_s2_error_returns_generic_detail_and_status():
+def test_format_s2_error_returns_generic_detail_and_status() -> None:
     exc = _make_error(403, text='{"message":"Forbidden"}')
     result = json.loads(format_s2_error(exc))
     assert result["error"] == "upstream_error"
@@ -159,7 +166,7 @@ def test_format_s2_error_returns_generic_detail_and_status():
     assert "message" not in result["detail"]
 
 
-def test_format_s2_error_non_403_status_preserved():
+def test_format_s2_error_non_403_status_preserved() -> None:
     exc = _make_error(500, text="Internal Server Error")
     result = json.loads(format_s2_error(exc))
     assert result["error"] == "upstream_error"
@@ -169,8 +176,11 @@ def test_format_s2_error_non_403_status_preserved():
 
 @pytest.mark.respx(base_url=S2_BASE)
 async def test_run_keepalive_calls_immediately_then_on_interval(
-    respx_mock, client, caplog, monkeypatch
-):
+    respx_mock: respx.MockRouter,
+    client: S2Client,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """First call happens before any sleep; loop continues after success."""
     route = respx_mock.get(f"/paper/{KEEPALIVE_PAPER_ID}").mock(
         return_value=httpx.Response(200, json={"paperId": "x"})
@@ -196,8 +206,11 @@ async def test_run_keepalive_calls_immediately_then_on_interval(
 
 @pytest.mark.respx(base_url=S2_BASE)
 async def test_run_keepalive_403_logs_and_continues(
-    respx_mock, client, caplog, monkeypatch
-):
+    respx_mock: respx.MockRouter,
+    client: S2Client,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A 403 mid-loop logs s2_keepalive_key_forbidden but does not kill the loop."""
     route = respx_mock.get(f"/paper/{KEEPALIVE_PAPER_ID}").mock(
         side_effect=[
@@ -225,8 +238,11 @@ async def test_run_keepalive_403_logs_and_continues(
 
 @pytest.mark.respx(base_url=S2_BASE)
 async def test_run_keepalive_other_failure_logs_warning_and_continues(
-    respx_mock, client, caplog, monkeypatch
-):
+    respx_mock: respx.MockRouter,
+    client: S2Client,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A non-403 failure logs s2_keepalive_failed but does not kill the loop."""
     route = respx_mock.get(f"/paper/{KEEPALIVE_PAPER_ID}").mock(
         return_value=httpx.Response(500, text="boom")
@@ -251,8 +267,11 @@ async def test_run_keepalive_other_failure_logs_warning_and_continues(
 
 @pytest.mark.respx(base_url=S2_BASE)
 async def test_run_keepalive_rate_limited_logs_and_continues(
-    respx_mock, client, caplog, monkeypatch
-):
+    respx_mock: respx.MockRouter,
+    client: S2Client,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A 429 (RateLimitedError, since get_paper is called with retry=False)
     logs s2_keepalive_rate_limited but does not kill the loop."""
     route = respx_mock.get(f"/paper/{KEEPALIVE_PAPER_ID}").mock(
@@ -278,8 +297,11 @@ async def test_run_keepalive_rate_limited_logs_and_continues(
 
 @pytest.mark.respx(base_url=S2_BASE)
 async def test_run_keepalive_network_error_logs_and_continues(
-    respx_mock, client, caplog, monkeypatch
-):
+    respx_mock: respx.MockRouter,
+    client: S2Client,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A network-level failure (httpx.HTTPError, not HTTPStatusError) logs
     s2_keepalive_failed status=network_error but does not kill the loop."""
     route = respx_mock.get(f"/paper/{KEEPALIVE_PAPER_ID}").mock(
@@ -308,11 +330,11 @@ async def test_run_keepalive_network_error_logs_and_continues(
 
 @pytest.mark.respx(base_url=S2_BASE)
 async def test_run_keepalive_retries_soon_after_a_refused_ping(
-    respx_mock,
-    client,
-    caplog,  # noqa: ARG001
-    monkeypatch,
-):
+    respx_mock: respx.MockRouter,
+    client: S2Client,
+    caplog: pytest.LogCaptureFixture,  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A 429 sleeps the short retry interval, not the full 7-day cycle."""
     respx_mock.get(f"/paper/{KEEPALIVE_PAPER_ID}").mock(
         return_value=httpx.Response(429, text="slow down")
@@ -336,11 +358,11 @@ async def test_run_keepalive_retries_soon_after_a_refused_ping(
 
 @pytest.mark.respx(base_url=S2_BASE)
 async def test_run_keepalive_returns_to_full_interval_after_recovery(
-    respx_mock,
-    client,
-    caplog,  # noqa: ARG001
-    monkeypatch,
-):
+    respx_mock: respx.MockRouter,
+    client: S2Client,
+    caplog: pytest.LogCaptureFixture,  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Once a ping lands, the loop goes back to the full cycle."""
     respx_mock.get(f"/paper/{KEEPALIVE_PAPER_ID}").mock(
         side_effect=[
@@ -367,8 +389,11 @@ async def test_run_keepalive_returns_to_full_interval_after_recovery(
 
 @pytest.mark.respx(base_url=S2_BASE)
 async def test_run_keepalive_escalates_once_when_failures_persist(
-    respx_mock, client, caplog, monkeypatch
-):
+    respx_mock: respx.MockRouter,
+    client: S2Client,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Sustained refusal is an operator-visible ERROR, logged once, not spam.
 
     The observed failure mode is an endless 429 that never becomes a 403,
@@ -400,8 +425,11 @@ async def test_run_keepalive_escalates_once_when_failures_persist(
 
 @pytest.mark.respx(base_url=S2_BASE)
 async def test_run_keepalive_reports_recovery_after_degrading(
-    respx_mock, client, caplog, monkeypatch
-):
+    respx_mock: respx.MockRouter,
+    client: S2Client,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """The operator who saw the ERROR gets told when the key works again."""
     respx_mock.get(f"/paper/{KEEPALIVE_PAPER_ID}").mock(
         side_effect=[
@@ -430,8 +458,11 @@ async def test_run_keepalive_reports_recovery_after_degrading(
 
 @pytest.mark.respx(base_url=S2_BASE)
 async def test_run_keepalive_stays_quiet_when_never_degraded(
-    respx_mock, client, caplog, monkeypatch
-):
+    respx_mock: respx.MockRouter,
+    client: S2Client,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A single failure that clears reports no recovery: nothing was announced."""
     respx_mock.get(f"/paper/{KEEPALIVE_PAPER_ID}").mock(
         side_effect=[
@@ -520,7 +551,7 @@ def test_keepalive_status_clears_on_recovery() -> None:
 
 @pytest.mark.respx(base_url=S2_BASE)
 async def test_run_keepalive_publishes_its_verdict(
-    respx_mock, client, monkeypatch
+    respx_mock: respx.MockRouter, client: S2Client, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The loop updates the shared status, so a reader sees what the log says."""
     respx_mock.get(f"/paper/{KEEPALIVE_PAPER_ID}").mock(
@@ -551,7 +582,7 @@ async def test_run_keepalive_publishes_its_verdict(
 
 @pytest.mark.respx(base_url=S2_BASE)
 async def test_batch_of_only_unknown_ids_gives_none_each(
-    client: S2Client, respx_mock
+    client: S2Client, respx_mock: respx.MockRouter
 ) -> None:
     """S2 answers it with 400 "No valid paper ids given", not with nulls."""
     respx_mock.post("/paper/batch").mock(
@@ -565,7 +596,7 @@ async def test_batch_of_only_unknown_ids_gives_none_each(
 
 @pytest.mark.respx(base_url=S2_BASE)
 async def test_batch_other_bad_request_still_raises(
-    client: S2Client, respx_mock
+    client: S2Client, respx_mock: respx.MockRouter
 ) -> None:
     respx_mock.post("/paper/batch").mock(
         return_value=httpx.Response(400, json={"error": "Unrecognized field: x"})

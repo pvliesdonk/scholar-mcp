@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import httpx
 import pytest
 import respx
@@ -56,7 +58,7 @@ SAMPLE_AUTHOR = {
     "key": "/authors/OL239963A",
 }
 
-SAMPLE_SEARCH = {
+SAMPLE_SEARCH: dict[str, Any] = {
     "numFound": 1,
     "docs": [
         {

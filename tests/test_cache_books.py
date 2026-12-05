@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from scholar_mcp._cache import ScholarCache, isbn10_to_isbn13, normalize_isbn
+from scholar_mcp._record_types import BookRecord
 
 
 def test_isbn10_to_isbn13_design_patterns() -> None:
@@ -29,7 +30,7 @@ def test_normalize_isbn_invalid_returns_as_is() -> None:
     assert normalize_isbn("notanisbn") == "notanisbn"
 
 
-SAMPLE_BOOK = {
+SAMPLE_BOOK: BookRecord = {
     "title": "Design Patterns",
     "authors": ["Erich Gamma", "Richard Helm", "Ralph Johnson", "John Vlissides"],
     "publisher": "Addison-Wesley",
@@ -76,7 +77,7 @@ async def test_set_and_get_book_search(cache: ScholarCache) -> None:
 
 
 async def test_book_subject_roundtrip(cache: ScholarCache) -> None:
-    books = [
+    books: list[BookRecord] = [
         {"title": "Book A", "authors": ["Author A"]},
         {"title": "Book B", "authors": ["Author B"]},
     ]

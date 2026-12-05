@@ -1,9 +1,11 @@
 import os
 
+import pytest
+
 from scholar_mcp.config import ProjectConfig
 
 
-def test_defaults(monkeypatch):
+def test_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SCHOLAR_MCP_S2_API_KEY", raising=False)
     monkeypatch.delenv("SCHOLAR_MCP_DOCLING_URL", raising=False)
     monkeypatch.delenv("SCHOLAR_MCP_VLM_API_URL", raising=False)
@@ -21,7 +23,7 @@ def test_defaults(monkeypatch):
     assert cfg.read_only is True
 
 
-def test_env_vars_loaded(monkeypatch):
+def test_env_vars_loaded(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SCHOLAR_MCP_S2_API_KEY", "test-key")
     monkeypatch.setenv("SCHOLAR_MCP_DOCLING_URL", "http://docling:5001")
     monkeypatch.setenv("SCHOLAR_MCP_VLM_API_URL", "http://litellm:4000")
@@ -37,7 +39,7 @@ def test_env_vars_loaded(monkeypatch):
     assert str(cfg.cache_dir) == "/tmp/scholar-test"
 
 
-def test_read_only_false_values(monkeypatch):
+def test_read_only_false_values(monkeypatch: pytest.MonkeyPatch) -> None:
     for falsy in ("0", "false", "False", "FALSE", "no", "No", "off", "n"):
         monkeypatch.setenv("SCHOLAR_MCP_READ_ONLY", falsy)
         assert ProjectConfig.from_env().read_only is False, (
@@ -45,7 +47,7 @@ def test_read_only_false_values(monkeypatch):
         )
 
 
-def test_read_only_true_values(monkeypatch):
+def test_read_only_true_values(monkeypatch: pytest.MonkeyPatch) -> None:
     for truthy in ("1", "true", "True", "yes", "YES"):
         monkeypatch.setenv("SCHOLAR_MCP_READ_ONLY", truthy)
         assert ProjectConfig.from_env().read_only is True, (
@@ -53,7 +55,7 @@ def test_read_only_true_values(monkeypatch):
         )
 
 
-def test_epo_keys_default_none(monkeypatch) -> None:
+def test_epo_keys_default_none(monkeypatch: pytest.MonkeyPatch) -> None:
     for key in list(os.environ):
         if key.startswith("SCHOLAR_MCP_"):
             monkeypatch.delenv(key, raising=False)
@@ -62,7 +64,7 @@ def test_epo_keys_default_none(monkeypatch) -> None:
     assert config.epo_consumer_secret is None
 
 
-def test_epo_keys_from_env(monkeypatch) -> None:
+def test_epo_keys_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SCHOLAR_MCP_EPO_CONSUMER_KEY", "test-key")
     monkeypatch.setenv("SCHOLAR_MCP_EPO_CONSUMER_SECRET", "test-secret")
     config = ProjectConfig.from_env()
@@ -70,14 +72,14 @@ def test_epo_keys_from_env(monkeypatch) -> None:
     assert config.epo_consumer_secret == "test-secret"
 
 
-def test_epo_configured_both_set(monkeypatch) -> None:
+def test_epo_configured_both_set(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SCHOLAR_MCP_EPO_CONSUMER_KEY", "key")
     monkeypatch.setenv("SCHOLAR_MCP_EPO_CONSUMER_SECRET", "secret")
     config = ProjectConfig.from_env()
     assert config.epo_configured is True
 
 
-def test_epo_configured_partial(monkeypatch) -> None:
+def test_epo_configured_partial(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SCHOLAR_MCP_EPO_CONSUMER_KEY", "key")
     for key in list(os.environ):
         if key == "SCHOLAR_MCP_EPO_CONSUMER_SECRET":
@@ -86,21 +88,21 @@ def test_epo_configured_partial(monkeypatch) -> None:
     assert config.epo_configured is False
 
 
-def test_github_token_read_from_env(monkeypatch):
+def test_github_token_read_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     """github_token is populated from SCHOLAR_GITHUB_TOKEN."""
     monkeypatch.setenv("SCHOLAR_GITHUB_TOKEN", "ghp_abc123")
     config = ProjectConfig.from_env()
     assert config.github_token == "ghp_abc123"
 
 
-def test_github_token_defaults_to_none(monkeypatch):
+def test_github_token_defaults_to_none(monkeypatch: pytest.MonkeyPatch) -> None:
     """github_token is None when env var unset."""
     monkeypatch.delenv("SCHOLAR_GITHUB_TOKEN", raising=False)
     config = ProjectConfig.from_env()
     assert config.github_token is None
 
 
-def test_access_links_read_from_env(monkeypatch):
+def test_access_links_read_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     """SCHOLAR_MCP_ACCESS_LINKS is read verbatim; unset means off."""
     monkeypatch.delenv("SCHOLAR_MCP_ACCESS_LINKS", raising=False)
     assert ProjectConfig.from_env().access_links is None
@@ -109,7 +111,7 @@ def test_access_links_read_from_env(monkeypatch):
     assert ProjectConfig.from_env().access_links == raw
 
 
-def test_invalid_access_links_refuse_startup():
+def test_invalid_access_links_refuse_startup() -> None:
     """A malformed template list is a configuration error naming the variable."""
     import pytest
     from fastmcp_pvl_core import ConfigurationError
@@ -118,13 +120,13 @@ def test_invalid_access_links_refuse_startup():
         ProjectConfig(access_links='[{"label": "x", "template": "https://r/{isbn}"}]')
 
 
-def test_transfer_config_reads_env(monkeypatch):
+def test_transfer_config_reads_env(monkeypatch: pytest.MonkeyPatch) -> None:
     """The transfer settings behind upload links come from SCHOLAR_MCP_TRANSFER_*."""
     monkeypatch.setenv("SCHOLAR_MCP_TRANSFER_MAX_UPLOAD_BYTES", "1024")
     assert ProjectConfig.from_env().transfer.max_upload_bytes == 1024
 
 
-def test_vlm_params_read_from_env(monkeypatch):
+def test_vlm_params_read_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     """SCHOLAR_MCP_VLM_PARAMS is read verbatim; unset means none (#606)."""
     monkeypatch.delenv("SCHOLAR_MCP_VLM_PARAMS", raising=False)
     assert ProjectConfig.from_env().vlm_params is None
@@ -132,7 +134,7 @@ def test_vlm_params_read_from_env(monkeypatch):
     assert ProjectConfig.from_env().vlm_params == '{"temperature": 1}'
 
 
-def test_invalid_vlm_params_refuse_startup():
+def test_invalid_vlm_params_refuse_startup() -> None:
     """VLM params that are not a JSON object are a configuration error."""
     import pytest
     from fastmcp_pvl_core import ConfigurationError
@@ -142,11 +144,11 @@ def test_invalid_vlm_params_refuse_startup():
             ProjectConfig(vlm_params=raw)
 
 
-def test_openalex_api_key_default_none(monkeypatch) -> None:
+def test_openalex_api_key_default_none(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SCHOLAR_MCP_OPENALEX_API_KEY", raising=False)
     assert ProjectConfig.from_env().openalex_api_key is None
 
 
-def test_openalex_api_key_from_env(monkeypatch) -> None:
+def test_openalex_api_key_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SCHOLAR_MCP_OPENALEX_API_KEY", "oa-key")
     assert ProjectConfig.from_env().openalex_api_key == "oa-key"

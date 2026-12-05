@@ -105,7 +105,7 @@ async def test_run_sync_empty_returns_empty(cache: ScholarCache) -> None:
 
 
 async def test_run_sync_persists_each_report(cache: ScholarCache) -> None:
-    loaders = [_FakeLoader("ISO"), _FakeLoader("IEC")]
+    loaders: list[Loader] = [_FakeLoader("ISO"), _FakeLoader("IEC")]
     reports = await run_sync(loaders, cache)
     assert {r.body for r in reports} == {"ISO", "IEC"}
     assert await cache.get_sync_run("ISO") is not None

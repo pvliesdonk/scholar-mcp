@@ -206,7 +206,9 @@ class TestServerInfoTool:
         serving, and no restart revives it.
         """
         result = await server.call_tool("get_server_info")
-        payload = json.loads(result.content[0].text)
+        block = result.content[0]
+        assert isinstance(block, TextContent)
+        payload = json.loads(block.text)
 
         assert "semantic_scholar" in payload, f"no S2 block in {sorted(payload)}"
         s2 = payload["semantic_scholar"]
@@ -234,7 +236,9 @@ class TestServerInfoTool:
         monkeypatch.setattr(S2_KEEPALIVE_STATUS, "last_failure_kind", "rate_limited")
 
         result = await server.call_tool("get_server_info")
-        s2 = json.loads(result.content[0].text)["semantic_scholar"]
+        block = result.content[0]
+        assert isinstance(block, TextContent)
+        s2 = json.loads(block.text)["semantic_scholar"]
         assert s2["key_status"] == "degraded"
         assert s2["consecutive_failures"] == 24
         assert s2["last_failure_kind"] == "rate_limited"

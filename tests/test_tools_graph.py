@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 import httpx
 import pytest
@@ -12,6 +14,7 @@ import respx
 from fastmcp import FastMCP
 from fastmcp.client import Client
 from fastmcp_pvl_core import Jobs, JobsConfig, register_job_tools
+from mcp.types import TextContent
 
 from scholar_mcp._tools_graph import register_graph_tools
 from scholar_mcp.domain import Service
@@ -23,7 +26,7 @@ S2_BASE = "https://api.semanticscholar.org/graph/v1"
 @pytest.fixture
 def mcp(service: Service, slow_jobs: Jobs) -> FastMCP:
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -1951,7 +1954,9 @@ async def test_get_citation_graph_bfs_stops_paginating_at_max_nodes(
     assert call_count == 1
 
 
-async def _settle(client: Client, job_id: str, attempts: int = 40) -> dict:
+async def _settle(
+    client: Client[Any], job_id: str, attempts: int = 40
+) -> dict[str, Any]:
     """Poll ``get_job_result`` until the job reaches a terminal status.
 
     Args:
@@ -1967,7 +1972,9 @@ async def _settle(client: Client, job_id: str, attempts: int = 40) -> dict:
     """
     for _ in range(attempts):
         polled = await client.call_tool("get_job_result", {"job_id": job_id})
-        data = json.loads(polled.content[0].text)
+        block = polled.content[0]
+        assert isinstance(block, TextContent)
+        data: dict[str, Any] = json.loads(block.text)
         if data["status"] != "working":
             return data
         await asyncio.sleep(0.05)
@@ -1995,7 +2002,7 @@ async def test_get_citations_promotes_when_slow(
     respx_mock.get("/paper/p1/citations").mock(side_effect=slow)
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)

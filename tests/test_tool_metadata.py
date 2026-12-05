@@ -23,7 +23,7 @@ from typing import Any
 
 import pytest
 from fastmcp import Client, FastMCP
-from mcp.types import Tool
+from fastmcp.tools import Tool
 
 # The four tools `make_server` hides together when EPO is unconfigured.
 _PATENT_TOOLS = frozenset(

@@ -1028,11 +1028,8 @@ def test_parse_pdf_link_reraises_rate_limit_errors(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """_parse_pdf_link re-raises RateLimitedError / EpoRateLimitedError without swallowing."""
-    import scholar_mcp._epo_client as _mod
-
     monkeypatch.setattr(
-        _mod._lxml_etree,
-        "fromstring",
+        "scholar_mcp._epo_client._lxml_etree.fromstring",
         lambda _data: (_ for _ in ()).throw(EpoRateLimitedError("yellow")),
     )
     with pytest.raises(EpoRateLimitedError):

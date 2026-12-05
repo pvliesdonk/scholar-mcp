@@ -2,6 +2,7 @@
 
 import asyncio
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -19,6 +20,11 @@ from scholar_mcp.domain import (
 from tests.conftest import tasks_server
 
 
+def _runs_keepalive(task: asyncio.Task[Any]) -> bool:
+    """Whether *task* is running the S2 keepalive coroutine."""
+    return getattr(task.get_coro(), "__qualname__", None) == "run_keepalive"
+
+
 def test_build_enrichment_pipeline() -> None:
     """Pipeline builder returns an EnrichmentPipeline with registered enrichers."""
     pipeline = _build_enrichment_pipeline()
@@ -27,14 +33,14 @@ def test_build_enrichment_pipeline() -> None:
     assert len(pipeline._phases) >= 2
 
 
-async def test_start_s2_keepalive_returns_none_without_key():
+async def test_start_s2_keepalive_returns_none_without_key() -> None:
     """No keepalive task is created when no S2 API key is configured."""
     client = S2Client(api_key=None, delay=0.0)
     task = _start_s2_keepalive(client, api_key=None, status=KeepaliveStatus())
     assert task is None
 
 
-async def test_start_s2_keepalive_creates_task_with_key():
+async def test_start_s2_keepalive_creates_task_with_key() -> None:
     """A keepalive task is created and cancellable when an S2 API key is configured."""
     client = S2Client(api_key="fake-key", delay=0.0)
     task = _start_s2_keepalive(client, api_key="fake-key", status=KeepaliveStatus())
@@ -58,17 +64,11 @@ async def test_lifespan_starts_and_cancels_keepalive_with_key(
     with caplog.at_level("INFO", logger="scholar_mcp.domain"):
         async with server_lifespan(app) as ctx:
             assert ctx["service"].s2 is not None
-            tasks_while_open = {
-                t
-                for t in asyncio.all_tasks()
-                if t.get_coro().__qualname__ == "run_keepalive"
-            }
+            tasks_while_open = {t for t in asyncio.all_tasks() if _runs_keepalive(t)}
             assert len(tasks_while_open) == 1
 
     assert "s2_keepalive_started interval_days=7" in caplog.text
-    tasks_after_close = {
-        t for t in asyncio.all_tasks() if t.get_coro().__qualname__ == "run_keepalive"
-    }
+    tasks_after_close = {t for t in asyncio.all_tasks() if _runs_keepalive(t)}
     assert not tasks_after_close
 
 
@@ -85,11 +85,7 @@ async def test_lifespan_does_not_start_keepalive_without_key(
     with caplog.at_level("INFO", logger="scholar_mcp.domain"):
         async with server_lifespan(app) as ctx:
             assert ctx["service"].s2 is not None
-            tasks_while_open = {
-                t
-                for t in asyncio.all_tasks()
-                if t.get_coro().__qualname__ == "run_keepalive"
-            }
+            tasks_while_open = {t for t in asyncio.all_tasks() if _runs_keepalive(t)}
             assert not tasks_while_open
 
     assert "s2_keepalive_not_started reason=no_api_key" in caplog.text

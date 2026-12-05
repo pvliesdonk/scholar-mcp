@@ -1,31 +1,41 @@
 import time
+from collections.abc import AsyncIterator
+from pathlib import Path
 
+import aiosqlite
 import pytest
 
 from scholar_mcp._cache import _REPAIRS, ScholarCache
+from scholar_mcp._record_types import PaperRecord, PatentRecord, StandardRecord
 
 
 @pytest.fixture
-async def cache(tmp_path):
+async def cache(tmp_path: Path) -> AsyncIterator[ScholarCache]:
     c = ScholarCache(tmp_path / "test.db")
     await c.open()
     yield c
     await c.close()
 
 
-async def test_paper_roundtrip(cache):
-    data = {"paperId": "abc123", "title": "Test Paper", "year": 2024}
+def _conn(cache: ScholarCache) -> aiosqlite.Connection:
+    """Return the connection of a cache the fixture has opened."""
+    assert cache._db is not None
+    return cache._db
+
+
+async def test_paper_roundtrip(cache: ScholarCache) -> None:
+    data: PaperRecord = {"paperId": "abc123", "title": "Test Paper", "year": 2024}
     await cache.set_paper("abc123", data)
     result = await cache.get_paper("abc123")
     assert result == data
 
 
-async def test_paper_miss(cache):
+async def test_paper_miss(cache: ScholarCache) -> None:
     assert await cache.get_paper("nonexistent") is None
 
 
-async def test_paper_ttl_expired(cache):
-    data = {"paperId": "xyz", "title": "Old"}
+async def test_paper_ttl_expired(cache: ScholarCache) -> None:
+    data: PaperRecord = {"paperId": "xyz", "title": "Old"}
     await cache.set_paper("xyz", data)
     import aiosqlite
 
@@ -38,36 +48,36 @@ async def test_paper_ttl_expired(cache):
     assert await cache.get_paper("xyz") is None
 
 
-async def test_citations_roundtrip(cache):
+async def test_citations_roundtrip(cache: ScholarCache) -> None:
     ids = ["p1", "p2", "p3"]
     await cache.set_citations("paper1", ids)
     assert await cache.get_citations("paper1") == ids
 
 
-async def test_references_roundtrip(cache):
+async def test_references_roundtrip(cache: ScholarCache) -> None:
     ids = ["r1", "r2"]
     await cache.set_references("paper1", ids)
     assert await cache.get_references("paper1") == ids
 
 
-async def test_author_roundtrip(cache):
+async def test_author_roundtrip(cache: ScholarCache) -> None:
     data = {"authorId": "auth1", "name": "Ada Lovelace"}
     await cache.set_author("auth1", data)
     assert await cache.get_author("auth1") == data
 
 
-async def test_openalex_roundtrip(cache):
+async def test_openalex_roundtrip(cache: ScholarCache) -> None:
     data = {"doi": "10.1/test", "affiliations": []}
     await cache.set_openalex("10.1/test", data)
     assert await cache.get_openalex("10.1/test") == data
 
 
-async def test_alias_roundtrip(cache):
+async def test_alias_roundtrip(cache: ScholarCache) -> None:
     await cache.set_alias("DOI:10.1/test", "s2id123")
     assert await cache.get_alias("DOI:10.1/test") == "s2id123"
 
 
-async def test_alias_no_ttl(cache):
+async def test_alias_no_ttl(cache: ScholarCache) -> None:
     """Aliases never expire."""
     await cache.set_alias("ARXIV:2401.0001", "s2abc")
     import aiosqlite
@@ -83,7 +93,7 @@ async def test_alias_no_ttl(cache):
     assert row[0] == "s2abc"
 
 
-async def test_stats(cache):
+async def test_stats(cache: ScholarCache) -> None:
     await cache.set_paper("p1", {"paperId": "p1"})
     await cache.set_author("a1", {"authorId": "a1"})
     stats = await cache.stats()
@@ -96,7 +106,7 @@ async def test_stats(cache):
     assert isinstance(stats["db_size_bytes"], int)
 
 
-async def test_clear_all(cache):
+async def test_clear_all(cache: ScholarCache) -> None:
     await cache.set_paper("p1", {"paperId": "p1"})
     await cache.set_alias("DOI:10.1/keep", "s2preserved")
     await cache.clear()
@@ -105,7 +115,7 @@ async def test_clear_all(cache):
     assert await cache.get_alias("DOI:10.1/keep") == "s2preserved"
 
 
-async def test_clear_older_than(cache):
+async def test_clear_older_than(cache: ScholarCache) -> None:
     await cache.set_paper("old", {"paperId": "old"})
     await cache.set_paper("new", {"paperId": "new"})
     import aiosqlite
@@ -122,60 +132,63 @@ async def test_clear_older_than(cache):
 
 
 class TestPatentCache:
-    async def test_patent_roundtrip(self, cache) -> None:
-        data = {"title": "Test Patent", "publication_number": "EP.1234567.A1"}
+    async def test_patent_roundtrip(self, cache: ScholarCache) -> None:
+        data: PatentRecord = {
+            "title": "Test Patent",
+            "publication_number": "EP.1234567.A1",
+        }
         await cache.set_patent("EP.1234567.A1", data)
         result = await cache.get_patent("EP.1234567.A1")
         assert result == data
 
-    async def test_patent_not_found(self, cache) -> None:
+    async def test_patent_not_found(self, cache: ScholarCache) -> None:
         assert await cache.get_patent("EP.9999999.A1") is None
 
-    async def test_patent_search_roundtrip(self, cache) -> None:
+    async def test_patent_search_roundtrip(self, cache: ScholarCache) -> None:
         data = {"total_count": 5, "references": [{"country": "EP"}]}
         await cache.set_patent_search("ta=solar", data)
         result = await cache.get_patent_search("ta=solar")
         assert result == data
 
-    async def test_patent_claims_roundtrip(self, cache) -> None:
+    async def test_patent_claims_roundtrip(self, cache: ScholarCache) -> None:
         await cache.set_patent_claims("EP.1234567.A1", "Claim 1: A method...")
         result = await cache.get_patent_claims("EP.1234567.A1")
         assert result == "Claim 1: A method..."
 
-    async def test_patent_description_roundtrip(self, cache) -> None:
+    async def test_patent_description_roundtrip(self, cache: ScholarCache) -> None:
         await cache.set_patent_description("EP.1234567.A1", "Description text")
         result = await cache.get_patent_description("EP.1234567.A1")
         assert result == "Description text"
 
-    async def test_patent_family_roundtrip(self, cache) -> None:
+    async def test_patent_family_roundtrip(self, cache: ScholarCache) -> None:
         data = [{"country": "US", "number": "11234567"}]
         await cache.set_patent_family("EP.1234567.A1", data)
         result = await cache.get_patent_family("EP.1234567.A1")
         assert result == data
 
-    async def test_patent_legal_roundtrip(self, cache) -> None:
+    async def test_patent_legal_roundtrip(self, cache: ScholarCache) -> None:
         data = [{"event": "grant", "date": "2020-01-15"}]
         await cache.set_patent_legal("EP.1234567.A1", data)
         result = await cache.get_patent_legal("EP.1234567.A1")
         assert result == data
 
-    async def test_patent_stats(self, cache) -> None:
+    async def test_patent_stats(self, cache: ScholarCache) -> None:
         await cache.set_patent("EP.1234567.A1", {"title": "Test"})
         stats = await cache.stats()
         assert stats["patents"] >= 1
 
 
 class TestCrossRefCache:
-    async def test_crossref_roundtrip(self, cache) -> None:
+    async def test_crossref_roundtrip(self, cache: ScholarCache) -> None:
         data = {"DOI": "10.1234/test", "title": ["Test Paper"]}
         await cache.set_crossref("10.1234/test", data)
         result = await cache.get_crossref("10.1234/test")
         assert result == data
 
-    async def test_crossref_not_found(self, cache) -> None:
+    async def test_crossref_not_found(self, cache: ScholarCache) -> None:
         assert await cache.get_crossref("10.0/missing") is None
 
-    async def test_crossref_ttl_expired(self, cache) -> None:
+    async def test_crossref_ttl_expired(self, cache: ScholarCache) -> None:
         import aiosqlite
 
         data = {"DOI": "10.1234/old", "title": ["Old"]}
@@ -196,7 +209,9 @@ class TestCrossRefCache:
 _TEST_REPAIR = "DELETE FROM patents WHERE json_extract(data, '$.abstract') = ''"
 
 
-async def test_repair_deletes_only_matching_rows(tmp_path, monkeypatch):
+async def test_repair_deletes_only_matching_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A registered repair runs at open() and spares rows it does not match."""
     db_path = tmp_path / "repair.db"
     seed = ScholarCache(db_path)
@@ -215,7 +230,9 @@ async def test_repair_deletes_only_matching_rows(tmp_path, monkeypatch):
         await cache.close()
 
 
-async def test_repair_runs_once_and_is_recorded(tmp_path, monkeypatch):
+async def test_repair_runs_once_and_is_recorded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A repair is one-shot: rows cached after it ran are left alone."""
     import aiosqlite
 
@@ -250,7 +267,7 @@ async def test_repair_runs_once_and_is_recorded(tmp_path, monkeypatch):
     assert row[0] == 1
 
 
-async def test_registered_repairs_drop_what_their_bugs_cached(tmp_path):
+async def test_registered_repairs_drop_what_their_bugs_cached(tmp_path: Path) -> None:
     """The #399 and #405 predicates fire on a database written before the fix.
 
     A fresh database records both repairs on its first open with nothing to
@@ -300,7 +317,9 @@ async def test_registered_repairs_drop_what_their_bugs_cached(tmp_path):
         await upgraded.close()
 
 
-async def test_repair_drops_nist_standards_cached_under_a_foreign_identity(tmp_path):
+async def test_repair_drops_nist_standards_cached_under_a_foreign_identity(
+    tmp_path: Path,
+) -> None:
     """#400: a NIST row whose stored record is a different publication goes.
 
     The substring matcher returned whichever catalogue entry shared a prefix
@@ -348,7 +367,9 @@ async def test_repair_drops_nist_standards_cached_under_a_foreign_identity(tmp_p
         await upgraded.close()
 
 
-async def test_repair_drops_every_patent_section_with_a_lowercase_kind(tmp_path):
+async def test_repair_drops_every_patent_section_with_a_lowercase_kind(
+    tmp_path: Path,
+) -> None:
     """#444: all section caches discard keys the normaliser no longer emits."""
     import aiosqlite
 
@@ -394,7 +415,9 @@ async def test_repair_drops_every_patent_section_with_a_lowercase_kind(tmp_path)
         await upgraded.close()
 
 
-async def test_repair_drops_patent_text_the_broken_parser_cached(tmp_path):
+async def test_repair_drops_patent_text_the_broken_parser_cached(
+    tmp_path: Path,
+) -> None:
     """#701: empty claims and descriptions are dropped; real text is kept."""
     import aiosqlite
 
@@ -424,7 +447,7 @@ async def test_repair_drops_patent_text_the_broken_parser_cached(tmp_path):
         await upgraded.close()
 
 
-async def test_repair_drops_plain_text_claims_and_descriptions(tmp_path):
+async def test_repair_drops_plain_text_claims_and_descriptions(tmp_path: Path) -> None:
     """#44: rows cached as plain text are all fetched again as Markdown."""
     import aiosqlite
 
@@ -451,7 +474,7 @@ async def test_repair_drops_plain_text_claims_and_descriptions(tmp_path):
         await upgraded.close()
 
 
-async def test_repair_drops_biblio_cached_with_repeated_parties(tmp_path):
+async def test_repair_drops_biblio_cached_with_repeated_parties(tmp_path: Path) -> None:
     """#727: every cached biblio row is fetched once more."""
     import aiosqlite
 
@@ -481,7 +504,9 @@ async def test_repair_drops_biblio_cached_with_repeated_parties(tmp_path):
         await upgraded.close()
 
 
-async def test_repair_moves_embedded_standard_text_out_of_the_record(tmp_path):
+async def test_repair_moves_embedded_standard_text_out_of_the_record(
+    tmp_path: Path,
+) -> None:
     """#479: text written into a standards row moves to its own table.
 
     The conversion is kept, so nobody pays for docling twice. The row is left
@@ -545,7 +570,9 @@ async def test_repair_moves_embedded_standard_text_out_of_the_record(tmp_path):
         await upgraded.close()
 
 
-async def test_repair_forces_a_relaton_resync_and_drops_short_titles(tmp_path):
+async def test_repair_forces_a_relaton_resync_and_drops_short_titles(
+    tmp_path: Path,
+) -> None:
     """#480: every Relaton title cached before the fix is replaced.
 
     Synced rows are kept for the next sync to rewrite, and that sync must
@@ -617,7 +644,7 @@ async def test_repair_forces_a_relaton_resync_and_drops_short_titles(tmp_path):
         await upgraded.close()
 
 
-async def test_repair_drops_relaton_rows_fetched_live_from_main(tmp_path):
+async def test_repair_drops_relaton_rows_fetched_live_from_main(tmp_path: Path) -> None:
     """#641: live Relaton rows came from the frozen main branch and go.
 
     Synced rows stay so search keeps answering until sync-standards rewrites
@@ -659,7 +686,9 @@ async def test_repair_drops_relaton_rows_fetched_live_from_main(tmp_path):
         await upgraded.close()
 
 
-async def test_repair_drops_nist_rows_cached_before_csrc_was_read(tmp_path):
+async def test_repair_drops_nist_rows_cached_before_csrc_was_read(
+    tmp_path: Path,
+) -> None:
     """#639: a NIST row cached before CSRC's export was read says "published".
 
     FIPS 186-4 is withdrawn; the row would keep saying otherwise for 90 days.
@@ -695,8 +724,8 @@ async def test_repair_drops_nist_rows_cached_before_csrc_was_read(tmp_path):
 
 
 async def test_repair_drops_ietf_w3c_etsi_rows_cached_before_supersession(
-    tmp_path,
-):
+    tmp_path: Path,
+) -> None:
     """#655: rows cached before #637, #638 and #640 lack status and successors.
 
     RFC 2616 would keep superseded_by: [] for 90 days. Other bodies stay.
@@ -739,7 +768,7 @@ async def test_repair_drops_ietf_w3c_etsi_rows_cached_before_supersession(
         await upgraded.close()
 
 
-async def test_repair_forces_an_iec_resync_for_its_successors(tmp_path):
+async def test_repair_forces_an_iec_resync_for_its_successors(tmp_path: Path) -> None:
     """#644: the next IEC sync reparses an unchanged dump; other bodies do not."""
     import aiosqlite
 
@@ -777,7 +806,9 @@ async def test_repair_forces_an_iec_resync_for_its_successors(tmp_path):
         await upgraded.close()
 
 
-async def test_repair_drops_search_results_cached_before_ranking(tmp_path):
+async def test_repair_drops_search_results_cached_before_ranking(
+    tmp_path: Path,
+) -> None:
     """#487: a cached search keeps storage order; the upgrade empties them."""
     import aiosqlite
 
@@ -799,14 +830,16 @@ async def test_repair_drops_search_results_cached_before_ranking(tmp_path):
         await upgraded.close()
 
 
-async def test_repair_drops_nist_rows_and_sp_aliases_named_the_old_way(tmp_path):
+async def test_repair_drops_nist_rows_and_sp_aliases_named_the_old_way(
+    tmp_path: Path,
+) -> None:
     """#598: NIST SP records are spelled differently; old rows and aliases go."""
     import aiosqlite
 
     db_path = tmp_path / "standards.db"
     old = ScholarCache(db_path)
     await old.open()
-    nist = {"identifier": "NIST SP 800-57pt1 Rev. 4", "body": "NIST"}
+    nist: StandardRecord = {"identifier": "NIST SP 800-57pt1 Rev. 4", "body": "NIST"}
     await old.set_standard("NIST SP 800-57pt1 Rev. 4", nist)
     await old.set_standard("RFC 9000", {"identifier": "RFC 9000", "body": "IETF"})
     await old.set_standard_alias("nist sp 800-63-3", "NIST SP 800-63")
@@ -831,9 +864,11 @@ async def test_repair_drops_nist_rows_and_sp_aliases_named_the_old_way(tmp_path)
         await upgraded.close()
 
 
-async def test_delete_synced_standards_keeps_other_sources_and_live_rows(cache):
+async def test_delete_synced_standards_keeps_other_sources_and_live_rows(
+    cache: ScholarCache,
+) -> None:
     """Only synced rows of the named source go, with the aliases naming them."""
-    record = {"identifier": "X", "body": "ISO", "title": "t"}
+    record: StandardRecord = {"identifier": "X", "body": "ISO", "title": "t"}
     await cache.set_standard("ISO 1:2000", record, source="ISO", synced=True)
     await cache.set_standard("ISO 2:2000", record, source="ISO", synced=True)
     await cache.set_standard("ISO/IEC 3:2000", record, source="IEC", synced=True)
@@ -855,16 +890,20 @@ async def test_delete_synced_standards_keeps_other_sources_and_live_rows(cache):
     assert await cache.delete_synced_standards("ISO", []) == 0
 
 
-async def test_delete_synced_standards_counts_only_its_own_rows(cache):
+async def test_delete_synced_standards_counts_only_its_own_rows(
+    cache: ScholarCache,
+) -> None:
     """Writes interleaved from another loader are not counted as deleted."""
     import asyncio
 
-    record = {"identifier": "X", "body": "ISO", "title": "t"}
+    record: StandardRecord = {"identifier": "X", "body": "ISO", "title": "t"}
     ids = [f"ISO {n}:2000" for n in range(50)]
     await cache.set_standards_batch(
         [(i, record) for i in ids], source="ISO", synced=True
     )
-    other = [(f"IEEE Std {n}-2000", record) for n in range(50)]
+    other: list[tuple[str, StandardRecord]] = [
+        (f"IEEE Std {n}-2000", record) for n in range(50)
+    ]
 
     deleted, _ = await asyncio.gather(
         cache.delete_synced_standards("ISO", ids),
@@ -874,7 +913,7 @@ async def test_delete_synced_standards_counts_only_its_own_rows(cache):
     assert deleted == 50
 
 
-async def test_repair_forces_an_iso_and_iec_resync_for_c1_files(tmp_path):
+async def test_repair_forces_an_iso_and_iec_resync_for_c1_files(tmp_path: Path) -> None:
     """#675: ISO and IEC reparse an unchanged dump; IEEE does not."""
     import aiosqlite
 
@@ -911,7 +950,7 @@ async def test_repair_forces_an_iso_and_iec_resync_for_c1_files(tmp_path):
         await upgraded.close()
 
 
-async def test_repair_resyncs_cc_rows_a_resolve_unsynced(tmp_path):
+async def test_repair_resyncs_cc_rows_a_resolve_unsynced(tmp_path: Path) -> None:
     """#496: a CC row the resolve path rewrote as live is synced again."""
     import aiosqlite
 
@@ -941,7 +980,9 @@ async def test_repair_resyncs_cc_rows_a_resolve_unsynced(tmp_path):
         await upgraded.close()
 
 
-async def test_repair_drops_patents_cached_with_flat_party_lists(tmp_path):
+async def test_repair_drops_patents_cached_with_flat_party_lists(
+    tmp_path: Path,
+) -> None:
     """#483: rows with the old flat lists go; rows in the new shape stay."""
     import aiosqlite
 
@@ -985,7 +1026,7 @@ async def test_repair_drops_patents_cached_with_flat_party_lists(tmp_path):
         await upgraded.close()
 
 
-async def test_every_registered_repair_is_valid_sql(cache):
+async def test_every_registered_repair_is_valid_sql(cache: ScholarCache) -> None:
     """A malformed statement would otherwise only surface on a user's upgrade."""
     assert set(_REPAIRS) == {
         "399_empty_patent_abstract",
@@ -1027,20 +1068,26 @@ async def test_every_registered_repair_is_valid_sql(cache):
         "727_patent_parties_spelled_twice",
     }
     for statement in _REPAIRS.values():
-        await cache._db.execute(f"EXPLAIN {statement}")
+        await _conn(cache).execute(f"EXPLAIN {statement}")
 
 
-async def test_open_provisions_the_repairs_ledger(cache):
+async def test_open_provisions_the_repairs_ledger(cache: ScholarCache) -> None:
     """With no repairs registered, open() still provisions the ledger."""
-    async with cache._db.execute(
+    async with _conn(cache).execute(
         "SELECT name FROM sqlite_master WHERE type='table' AND name='repairs'"
     ) as cur:
         assert await cur.fetchone() is not None
 
 
-async def test_a_live_write_never_replaces_a_synced_standard(cache):
+async def test_a_live_write_never_replaces_a_synced_standard(
+    cache: ScholarCache,
+) -> None:
     """#496: sync owns a synced row; a live write leaves it as it is."""
-    synced = {"identifier": "ISO 9001:2015", "body": "ISO", "title": "QMS"}
+    synced: StandardRecord = {
+        "identifier": "ISO 9001:2015",
+        "body": "ISO",
+        "title": "QMS",
+    }
     await cache.set_standard("ISO 9001:2015", synced, source="ISO", synced=True)
     await cache.set_standard(
         "ISO 9001:2015", {"identifier": "ISO 9001:2015", "body": "ISO", "title": "x"}
@@ -1049,7 +1096,9 @@ async def test_a_live_write_never_replaces_a_synced_standard(cache):
     assert await cache.get_standard("ISO 9001:2015") == synced
 
 
-async def test_live_and_sync_writes_still_replace_what_they_may(cache):
+async def test_live_and_sync_writes_still_replace_what_they_may(
+    cache: ScholarCache,
+) -> None:
     """A live row takes a newer live write, and a sync write replaces anything."""
     await cache.set_standard("RFC 9000", {"identifier": "RFC 9000", "title": "a"})
     await cache.set_standard("RFC 9000", {"identifier": "RFC 9000", "title": "b"})
@@ -1078,9 +1127,15 @@ async def test_live_and_sync_writes_still_replace_what_they_may(cache):
     assert await cache.list_synced_standard_ids("ISO") == {"ISO 1:2022"}
 
 
-async def test_a_live_batch_never_replaces_a_synced_standard(cache):
+async def test_a_live_batch_never_replaces_a_synced_standard(
+    cache: ScholarCache,
+) -> None:
     """The batch writer follows the same rule as set_standard."""
-    synced = {"identifier": "ISO 9001:2015", "body": "ISO", "title": "QMS"}
+    synced: StandardRecord = {
+        "identifier": "ISO 9001:2015",
+        "body": "ISO",
+        "title": "QMS",
+    }
     await cache.set_standard("ISO 9001:2015", synced, source="ISO", synced=True)
     await cache.set_standards_batch(
         [("ISO 9001:2015", {"identifier": "ISO 9001:2015", "title": "x"})]
@@ -1088,12 +1143,16 @@ async def test_a_live_batch_never_replaces_a_synced_standard(cache):
     assert await cache.get_standard("ISO 9001:2015") == synced
 
 
-async def test_set_book_by_work_if_absent_writes_a_missing_row(cache):
+async def test_set_book_by_work_if_absent_writes_a_missing_row(
+    cache: ScholarCache,
+) -> None:
     await cache.set_book_by_work_if_absent("OL1W", {"title": "A", "authors": []})
     assert await cache.get_book_by_work("OL1W") == {"title": "A", "authors": []}
 
 
-async def test_set_book_by_work_if_absent_keeps_a_fresh_row(cache):
+async def test_set_book_by_work_if_absent_keeps_a_fresh_row(
+    cache: ScholarCache,
+) -> None:
     """A fresh row is left alone, whatever the incoming record holds (#451)."""
     await cache.set_book_by_work("OL1W", {"title": "A", "authors": ["Gamma"]})
     await cache.set_book_by_work_if_absent("OL1W", {"title": "A", "authors": []})
@@ -1103,12 +1162,14 @@ async def test_set_book_by_work_if_absent_keeps_a_fresh_row(cache):
     }
 
 
-async def test_set_book_by_work_if_absent_replaces_a_stale_row(cache):
+async def test_set_book_by_work_if_absent_replaces_a_stale_row(
+    cache: ScholarCache,
+) -> None:
     """A row past the work TTL reads as absent, so it is replaced."""
     await cache.set_book_by_work("OL1W", {"title": "old", "authors": ["Gamma"]})
-    await cache._db.execute(  # type: ignore[union-attr]
+    await _conn(cache).execute(
         "UPDATE books_openlibrary SET cached_at = 0 WHERE work_id = 'OL1W'"
     )
-    await cache._db.commit()  # type: ignore[union-attr]
+    await _conn(cache).commit()
     await cache.set_book_by_work_if_absent("OL1W", {"title": "new", "authors": []})
     assert await cache.get_book_by_work("OL1W") == {"title": "new", "authors": []}

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from pathlib import Path
+
 import httpx
 import pytest
 
@@ -192,7 +195,7 @@ class _FetcherB(_FetcherA):
 
 
 @pytest.fixture
-async def client():
+async def client() -> AsyncIterator[StandardsClient]:
     http = httpx.AsyncClient()
     client = StandardsClient(http)
     client._fetchers = {
@@ -232,7 +235,7 @@ async def test_an_unresolved_identifier_lists_the_current_edition_first(
 
 
 async def test_nist_search_ranks_the_whole_catalogue_before_the_limit(
-    tmp_path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The catalogue lists 800-53A Rev. 4 and old revisions before Rev. 5."""
     from unittest.mock import AsyncMock
