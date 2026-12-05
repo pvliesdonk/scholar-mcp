@@ -476,6 +476,271 @@ def test_normalisers() -> None:
     assert normalize_number("RFC  9110") == "rfc 9110"
 
 
+# -- export forms of Zotero and Better BibTeX (#797) ------------------------
+#
+# Each entry is shaped like an exporter's documented output; the page
+# docs/design/reference/bibliography-manager-exports.md says which writes it.
+
+
+def _index_of(tmp_path: Path, bib_text: str) -> LibraryIndex:
+    """Load *bib_text*, with ``@ROOT@`` replaced by *tmp_path*, rooted there."""
+    bib = tmp_path / "refs.bib"
+    bib.write_text(bib_text.replace("@ROOT@", str(tmp_path)), encoding="utf-8")
+    return PersonalLibrary(bib, tmp_path).index()
+
+
+def _indexed(index: LibraryIndex, citekey: str) -> LibraryEntry:
+    entry = index.get(citekey)
+    assert entry is not None, citekey
+    return entry
+
+
+def test_zotero_dollar_escape_is_undone(tmp_path: Path) -> None:
+    """Zotero writes ``$`` in a record's path as ``\\$``; the file is found."""
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "price$list.pdf").write_bytes(PDF_BYTES)
+    index = _index_of(
+        tmp_path,
+        r"@misc{zot, file = {Full Text:docs/price\$list.pdf:application/pdf}}",
+    )
+    entry = _indexed(index, "zot")
+    assert entry.file_path == (tmp_path / "docs" / "price$list.pdf").resolve()
+    assert entry.file_exists is True
+
+
+def test_dollar_escape_is_kept_in_a_bare_path() -> None:
+    """No exporter escapes ``$`` in a bare path, so a backslash before it stays."""
+    field = r"C:\Users\me\$data\a.pdf"
+    assert _library._file_candidates(field) == [(field, "")]
+
+
+@pytest.mark.parametrize(
+    "field",
+    [r"C:\docs\a.pdf", r"C:\Users\me\Smith: A study.pdf"],
+    ids=["drive", "drive-and-colons-in-name"],
+)
+def test_windows_paths_stay_one_plain_path(tmp_path: Path, field: str) -> None:
+    """A drive letter, and colons in a Better BibTeX file name, keep one path."""
+    assert _library._file_candidates(field) == [(field, "")]
+    entry = _indexed(_index_of(tmp_path, "@misc{w, file = {" + field + "}}"), "w")
+    assert entry.file_path == (tmp_path / field).resolve()
+
+
+def test_a_dotted_type_name_is_not_a_record_type() -> None:
+    """The documented limit: ``custom.type`` looks like a file name's end."""
+    field = "Main:papers/c.pdf:custom.type"
+    assert _library._file_candidates(field) == [(field, "")]
+
+
+def test_better_bibtex_escaped_bare_paths(tmp_path: Path) -> None:
+    """Better BibTeX escapes ``\\``, ``{``, ``}``, ``:`` and ``;`` in a ``;`` list."""
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "{draft} x.pdf").write_bytes(PDF_BYTES)
+    field = r"docs/\{draft\} x.pdf;docs/a\:b\;c\\d.pdf"
+    assert _library._file_candidates(field) == [
+        ("docs/{draft} x.pdf", ""),
+        ("docs/a:b;c\\d.pdf", ""),
+    ]
+    entry = _indexed(_index_of(tmp_path, "@misc{b, file = {" + field + "}}"), "b")
+    assert entry.file_path == (tmp_path / "docs" / "{draft} x.pdf").resolve()
+    assert entry.file_exists is True
+
+
+def test_an_escaped_backslash_before_a_brace_keeps_the_brace() -> None:
+    """JabRef writes ``\\`` as ``\\\\`` and leaves braces raw; ``\\\\{`` is ``\\{``."""
+    assert _library._file_candidates(r":docs/back\\{x.pdf:PDF") == [
+        (r"docs/back\{x.pdf", "pdf")
+    ]
+
+
+def test_bare_path_with_colons_is_one_path(tmp_path: Path) -> None:
+    """Better BibTeX writes one attachment as a bare, unescaped path."""
+    folder = tmp_path / "storage" / "ABCD1234"
+    folder.mkdir(parents=True)
+    document = folder / "Smith: A study: part 2.pdf"
+    document.write_bytes(PDF_BYTES)
+    index = _index_of(
+        tmp_path,
+        "@misc{bbt, file = {@ROOT@/storage/ABCD1234/Smith: A study: part 2.pdf}}",
+    )
+    entry = _indexed(index, "bbt")
+    assert entry.file_path == document.resolve()
+    assert entry.file_exists is True
+
+
+def test_bare_path_ending_in_a_type_like_name_reads_as_a_record(
+    tmp_path: Path,
+) -> None:
+    """The documented limit: after the last colon, a name with no extension or
+    folder looks like JabRef's type, so the middle piece is taken as the path."""
+    index = _index_of(tmp_path, "@misc{e, file = {@ROOT@/Smith: notes: draft}}")
+    assert _indexed(index, "e").file_path == (tmp_path / "notes").resolve()
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "Full Text:papers/c.pdf:application/pdf",
+        "Full Text:papers/c.pdf:",
+        ":papers/c.pdf:PDF",
+        "Main text:papers/c.pdf:PDF",
+        ":@ROOT@/papers/c.pdf:pdf",
+        "Scan:papers/c.pdf:Word 2007+",
+        "PDF:papers/c\\:d.pdf:application/pdf;Snapshot:papers/c.html:text/html",
+        "Model:papers/c.pdf:chemical/x-pdb",
+        "Desktop:papers/c.pdf:x-scheme-handler/file",
+        "Desktop:papers/c.pdf:inode/x-empty",
+        "Touch:papers/c.pdf:haptics/ivs",
+    ],
+    ids=[
+        "zotero",
+        "zotero-no-mime",
+        "jabref",
+        "jabref-described",
+        "mendeley",
+        "jabref-type-name",
+        "zotero-escaped-colon",
+        "mime-chemical",
+        "mime-x-top-level",
+        "mime-inode",
+        "mime-haptics",
+    ],
+)
+def test_three_part_file_forms_name_their_middle_part(
+    tmp_path: Path, field: str
+) -> None:
+    """Zotero, JabRef, Mendeley and calibre write ``description:path:type``."""
+    (tmp_path / "papers").mkdir()
+    name = "c:d.pdf" if "c\\:d" in field else "c.pdf"
+    (tmp_path / "papers" / name).write_bytes(PDF_BYTES)
+    entry = _indexed(_index_of(tmp_path, f"@misc{{e, file = {{{field}}}}}"), "e")
+    assert entry.file_path == (tmp_path / "papers" / name).resolve()
+    assert entry.file_exists is True
+
+
+@pytest.mark.parametrize(
+    "number", [r"{ISO} 99020:2015", r"{ISO 99020:2015}", "ISO 99020:2015"]
+)
+def test_braces_in_number_are_grouping_only(tmp_path: Path, number: str) -> None:
+    """Zotero's BibLaTeX export braces ``{ISO}``; the number still matches."""
+    index = _index_of(tmp_path, "@standard{std, number = {" + number + "}}")
+    entry = _indexed(index, "std")
+    assert entry.number == "ISO 99020:2015"
+    assert index.find_by_number("iso 99020:2015") == (entry,)
+
+
+@pytest.mark.parametrize(
+    "eprint",
+    ["2101.00002 [cs.CR]", "2101.00002v2 [cs.CR]", "2101.00002", "2101.00002v2"],
+)
+def test_eprint_class_suffix_is_dropped(tmp_path: Path, eprint: str) -> None:
+    """Zotero's BibLaTeX export can write the class after the identifier."""
+    index = _index_of(
+        tmp_path, "@online{pre, eprinttype = {arxiv}, eprint = {" + eprint + "}}"
+    )
+    assert _indexed(index, "pre").arxiv_id == "2101.00002"
+    assert index.find_by_arxiv("arXiv:2101.00002") is _indexed(index, "pre")
+
+
+@pytest.mark.parametrize(
+    ("url", "arxiv_id"),
+    [
+        ("http://arxiv.org/abs/2101.00003", "2101.00003"),
+        ("https://www.arxiv.org/abs/2101.00003v2", "2101.00003"),
+        ("https://arxiv.org/abs/2101.00003v2/", "2101.00003"),
+        ("http://arxiv.org/abs/hep-th/9901001v1", "hep-th/9901001"),
+        ("https://arxiv.org/abs/math.GT/0309136", "math.gt/0309136"),
+    ],
+)
+def test_arxiv_id_is_read_from_an_arxiv_url(
+    tmp_path: Path, url: str, arxiv_id: str
+) -> None:
+    """Zotero's BibTeX export of a published preprint names arXiv only in ``url``."""
+    index = _index_of(
+        tmp_path,
+        "@article{pub, doi = {10.1234/synth.2021.003}, url = {" + url + "}}",
+    )
+    entry = _indexed(index, "pub")
+    assert entry.arxiv_id == arxiv_id
+    assert index.find_by_arxiv(arxiv_id) is entry
+    assert index.find_by_doi("10.1234/synth.2021.003") is entry
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.org/abs/2101.00003",
+        "https://arxiv.org/list/cs.CR/recent",
+        "https://arxiv.org/abs/",
+        "https://arxiv.org/abs/2101.00003/extra",
+    ],
+)
+def test_other_urls_name_no_arxiv_id(tmp_path: Path, url: str) -> None:
+    index = _index_of(tmp_path, "@misc{web, url = {" + url + "}}")
+    assert _indexed(index, "web").arxiv_id is None
+
+
+def test_eprint_and_datacite_doi_win_over_an_arxiv_url(tmp_path: Path) -> None:
+    """The URL is read only when neither ``eprint`` nor the DOI names an id."""
+    index = _index_of(
+        tmp_path,
+        "@misc{ep, archivePrefix = {arXiv}, eprint = {2101.00001},"
+        " url = {https://arxiv.org/abs/2101.00009}}\n"
+        "@misc{dc, doi = {10.48550/arXiv.2101.00002},"
+        " url = {https://arxiv.org/abs/2101.00009}}\n",
+    )
+    assert _indexed(index, "ep").arxiv_id == "2101.00001"
+    assert _indexed(index, "dc").arxiv_id == "2101.00002"
+
+
+@pytest.mark.parametrize(
+    ("isbn", "expected"),
+    [
+        ("9780306406157 0306406152", "9780306406157"),
+        ("9781861972712 978-0-306-40615-7", "9781861972712"),
+        ("12345 9781861972712", "9781861972712"),
+        ("978 0 306 40615 7", "9780306406157"),
+        ("978-0-306-40615-7", "9780306406157"),
+        ("0-306-40615-2; 9781861972712", "9780306406157"),
+        ("1234; 9781861972712", "9781861972712"),
+        ("12-34; 56", "1234"),
+        ("0 306 40615 2 9781861972712", "9781861972712"),
+    ],
+    ids=[
+        "isbn13-and-its-isbn10",
+        "two-books",
+        "invalid-then-valid",
+        "one-isbn-spaced",
+        "one-isbn-hyphenated",
+        "semicolon-list",
+        "invalid-item-then-valid",
+        "invalid-kept",
+        "spaced-isbn-then-another-book",
+    ],
+)
+def test_isbn_field_with_several_isbns(
+    tmp_path: Path, isbn: str, expected: str
+) -> None:
+    """A Zotero ISBN field can hold several; the first valid one is indexed."""
+    index = _index_of(tmp_path, "@book{b, isbn = {" + isbn + "}}")
+    entry = _indexed(index, "b")
+    assert entry.isbn == expected
+    assert index.find_by_isbn(expected) is entry
+
+
+def test_only_the_first_of_two_books_isbns_is_indexed(tmp_path: Path) -> None:
+    """One ISBN per entry: a second book's ISBN in the same field finds nothing."""
+    index = _index_of(tmp_path, "@book{b, isbn = {9781861972712 9780306406157}}")
+    assert index.find_by_isbn("9781861972712") is _indexed(index, "b")
+    assert index.find_by_isbn("9780306406157") is None
+
+
+def test_jabref_escaped_comma_in_keywords_is_split(tmp_path: Path) -> None:
+    """JabRef may escape a separator as ``\\,``; the loader splits at it anyway."""
+    index = _index_of(tmp_path, r"@misc{k, keywords = {safety\, widgets; preview}}")
+    assert _indexed(index, "k").keywords == ("safety\\", "widgets", "preview")
+
+
 # -- loading, logging and reload -------------------------------------------
 
 

@@ -33,12 +33,12 @@ Before a tool returns a document, it looks at the file once more, so a document 
 
 Each entry names its document in a `file` field. Two forms work:
 
-- A plain path, relative to the root or absolute: `file = {docs/smith2020.pdf}`.
-- Zotero's `description:path:type` form, which Zotero's BibTeX export writes: `file = {Full Text:docs/smith2020.pdf:application/pdf}`.
+- A plain path, relative to the root or absolute: `file = {docs/smith2020.pdf}`. Better BibTeX writes a single attachment this way, and a file name with colons in it, such as `Smith: A study: part 2.pdf`, still works. When Better BibTeX lists several attachments, separated by `;`, it puts a backslash before each `\`, `{`, `}`, `:` and `;` in a path, and the server reads them back.
+- The `description:path:type` form, which Zotero's own BibTeX export, JabRef and Mendeley write: `file = {Full Text:docs/smith2020.pdf:application/pdf}` or `file = {:docs/smith2020.pdf:PDF}`. A `\:`, `\;`, `\\`, `\{`, `\}` or `\$` in the path stands for the character after the backslash. The last part is a MIME type or a type name such as `PDF`; a type name with a full stop in it, such as `custom.type`, makes the whole value read as one plain path unless the description is empty.
 
 When a `file` field lists several files, separated by `;`, the first PDF counts.
 
-From each entry the server keeps the citation key, entry type, title, authors, year, `doi`, the arXiv identifier (`eprint` with `archivePrefix = {arXiv}`, or else a `doi` of the form `10.48550/arXiv.2101.00001`), `isbn`, `number`, `keywords` and `url`. Identifiers match however they are written. Case does not matter for a DOI or an arXiv identifier, nor does a `https://doi.org/` or `arXiv:` prefix, and an arXiv version suffix is ignored. An ISBN-10 matches its ISBN-13.
+From each entry the server keeps the citation key, entry type, title, authors, year, `doi`, the arXiv identifier (`eprint` with `archivePrefix = {arXiv}`, or else a `doi` of the form `10.48550/arXiv.2101.00001`, or else a `url` of the form `https://arxiv.org/abs/2101.00001`), `isbn`, `number`, `keywords` and `url`. Identifiers match however they are written. Case does not matter for a DOI or an arXiv identifier, nor does a `https://doi.org/` or `arXiv:` prefix, and an arXiv version suffix is ignored, as is a subject class after the identifier (`2101.00001 [cs.CR]`). An ISBN-10 matches its ISBN-13. When `isbn` lists several ISBNs, separated by commas, semicolons or spaces, the first valid one counts, and the others don't find the entry. One exception: when the first ISBN has spaces between its groups of digits and another follows it, the second one counts. Put a comma between such ISBNs.
 
 ## Find an entry
 
@@ -98,7 +98,7 @@ A standard you bought, such as an IEC or ISO standard, shows up in `get_standard
 }
 ```
 
-Write the identifier the way `get_standard` reports the standard, edition year included: `IEC 99001-2:2019`, `ISO/IEC 27001:2022`, `RFC 9000`, `NIST SP 800-53 Rev. 5`. Letter case and spacing don't matter, and the usual variants of an identifier match: `rfc9000` matches `RFC 9000`, and `IEC/ISO 27001:2022` matches `ISO/IEC 27001:2022`. The title is never read, and an entry without `number` never attaches to a standard. The `number` has to be the identifier and nothing else; brackets or a full stop around it don't matter. A `number` that isn't a standard identifier, such as a journal's issue number, is ignored here, and so is one with other words or designations before or after the identifier, such as `see RFC 9000` or `NEN-EN-IEC 99001-2:2019`. When `get_standard` looks up a standard, the log names each entry it ignored for such additions, so you can correct its `number`:
+Write the identifier the way `get_standard` reports the standard, edition year included: `IEC 99001-2:2019`, `ISO/IEC 27001:2022`, `RFC 9000`, `NIST SP 800-53 Rev. 5`. Letter case, spacing and BibTeX's grouping braces don't matter, so `{ISO} 9001:2015`, as Zotero's BibLaTeX export writes it, reads as `ISO 9001:2015`. The usual variants of an identifier match too: `rfc9000` matches `RFC 9000`, and `IEC/ISO 27001:2022` matches `ISO/IEC 27001:2022`. The title is never read, and an entry without `number` never attaches to a standard. The `number` has to be the identifier and nothing else; brackets or a full stop around it don't matter. A `number` that isn't a standard identifier, such as a journal's issue number, is ignored here, and so is one with other words or designations before or after the identifier, such as `see RFC 9000` or `NEN-EN-IEC 99001-2:2019`. When `get_standard` looks up a standard, the log names each entry it ignored for such additions, so you can correct its `number`:
 
 ```text
 library_number_not_whole citekey=sprocket2015

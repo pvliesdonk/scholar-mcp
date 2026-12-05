@@ -14,6 +14,12 @@ concurrent callers parse the file once.
 Nothing in the bibliography is a server fault: an unreadable or unparseable
 file leaves the library empty and logs a warning, and the server keeps
 running. The design record is ``docs/design/personal-library.md``.
+
+How Zotero, Better BibTeX, JabRef, Mendeley and other managers write the
+``file``, ``number``, ``eprint``, ``url`` and ``isbn`` fields read here is
+recorded, with sources, in
+``docs/design/reference/bibliography-manager-exports.md``; read it before
+changing how a field is parsed.
 """
 
 from __future__ import annotations
@@ -57,14 +63,41 @@ _PDF_KINDS = frozenset({"application/pdf", "pdf"})
 
 _UNESCAPED_SEMICOLON = re.compile(r"(?<!\\);")
 _UNESCAPED_COLON = re.compile(r"(?<!\\):")
+# The type part of a three-part ``file`` record: Zotero writes a MIME type,
+# JabRef and calibre a type name such as ``PDF``. A MIME type's top level is
+# one IANA registers (registry of 2025-03-18), or ``chemical``, ``inode`` or
+# an ``x-`` type from desktop MIME databases. A file name's last part
+# carries a ``.`` or a ``/``; a type name carries neither.
+_MIME_TYPE = re.compile(
+    r"(?:application|audio|example|font|haptics|image|message|model|multipart"
+    r"|text|video|chemical|inode|x-[\w-]+)/[\w.+-]+",
+    re.IGNORECASE,
+)
+_NOT_A_TYPE_NAME = re.compile(r"[./\\]")
+# Better BibTeX escapes these in a ``;`` list of bare paths, and the record
+# writers escape a subset of them; Zotero's records also escape ``$``.
+_BARE_PATH_ESCAPE = re.compile(r"\\([:;\\{}])")
+_RECORD_PATH_ESCAPE = re.compile(r"\\([:;\\{}$])")
 _DOI_PREFIX = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", re.IGNORECASE)
 _ARXIV_PREFIX = re.compile(
     r"^(?:arxiv:\s*|https?://arxiv\.org/(?:abs|pdf)/)", re.IGNORECASE
 )
 _ARXIV_VERSION = re.compile(r"v\d+$", re.IGNORECASE)
+# Zotero's BibLaTeX export copies Extra's ``arXiv:<id> [cs.CR]`` into eprint.
+_ARXIV_CLASS_SUFFIX = re.compile(r"\s*\[[^\]]*\]$")
+# An arXiv abstract page, new (2101.00001) or old (hep-th/9901001,
+# math.GT/0309136) scheme, with an optional version, slash, query or fragment.
+_ARXIV_ABS_URL = re.compile(
+    r"https?://(?:www\.)?arxiv\.org/abs/"
+    r"(?P<id>\d{4}\.\d{4,5}|[a-z][a-z-]*(?:\.[a-z]{2})?/\d{7})"
+    r"(?:v\d+)?/?(?:[?#].*)?",
+    re.IGNORECASE,
+)
 # normalize_doi lower-cases, so the prefix is compared in lower case.
 _ARXIV_DOI_PREFIX = "10.48550/arxiv."
 _ISBN_SEPARATORS = re.compile(r"[-\s]")
+# A brace not escaped with a backslash is BibTeX grouping, not content.
+_GROUPING_BRACE = re.compile(r"(?<!\\)[{}]")
 _LIST_SEPARATORS = re.compile(r"[,;]")
 
 
@@ -86,10 +119,13 @@ class LibraryEntry:
         doi: The normalised DOI, or ``None``.
         arxiv_id: The normalised arXiv identifier from ``eprint`` when
             ``archivePrefix`` (or biblatex ``eprinttype``) is ``arXiv``,
-            else from a DataCite arXiv DOI (``10.48550/arXiv.<id>``).
-        isbn: The normalised ISBN, or ``None``.
-        number: The ``number`` field as written: a report or standard
-            number, or an issue number.
+            else from a DataCite arXiv DOI (``10.48550/arXiv.<id>``), else
+            from an ``arxiv.org/abs/<id>`` URL in ``url``.
+        isbn: The normalised ISBN, or ``None``; the first one when the
+            field lists several (see :func:`_first_isbn`).
+        number: The ``number`` field as written, less its grouping braces
+            (Zotero's BibLaTeX export writes ``{ISO} 9001:2015``): a report
+            or standard number, or an issue number.
         keywords: The ``keywords`` field split on commas and semicolons.
         url: The ``url`` field, or ``None``.
         file_path: The absolute, resolved path of the entry's document, or
@@ -591,7 +627,7 @@ def _to_entry(block: BibEntry, root: Path) -> LibraryEntry:
         doi=doi,
         arxiv_id=_arxiv_id(fields, doi),
         isbn=_first_isbn(fields.get("isbn")),
-        number=_strip(fields.get("number")),
+        number=_strip(_GROUPING_BRACE.sub("", fields.get("number", ""))),
         keywords=_split_list(fields.get("keywords")),
         url=_strip(fields.get("url")),
         file_path=file_path,
@@ -757,9 +793,18 @@ def _year(fields: Mapping[str, str]) -> str | None:
 def _arxiv_id(fields: Mapping[str, str], doi: str | None) -> str | None:
     """Return the entry's arXiv identifier.
 
-    ``eprint`` counts when ``archivePrefix`` (or biblatex ``eprinttype``) is
-    ``arXiv``. Without one, a DataCite arXiv DOI (``10.48550/arXiv.<id>``)
-    names the identifier just as exactly.
+    The sources are tried in order, most explicit first:
+
+    1. ``eprint``, when ``archivePrefix`` (or biblatex ``eprinttype``) is
+       ``arXiv``; a class suffix such as `` [cs.CR]`` is dropped.
+    2. A DataCite arXiv DOI (``10.48550/arXiv.<id>``), which names the
+       identifier just as exactly.
+    3. An ``arxiv.org/abs/<id>`` URL in ``url``. Zotero's built-in BibTeX
+       export writes no ``eprint``, so for a preprint that has since been
+       published (and carries its journal's DOI) the URL is the only place
+       the identifier is. It comes last because ``url`` is a link the
+       operator may point anywhere, where the other two name the identifier
+       by definition; a journal DOI does not stop it.
 
     Args:
         fields: The entry's fields.
@@ -773,7 +818,21 @@ def _arxiv_id(fields: Mapping[str, str], doi: str | None) -> str | None:
         arxiv_id := normalize_arxiv_id(fields.get("eprint", ""))
     ):
         return arxiv_id
-    return arxiv_id_from_doi(doi) if doi else None
+    from_doi = arxiv_id_from_doi(doi) if doi else None
+    return from_doi or _arxiv_id_from_url(fields.get("url"))
+
+
+def _arxiv_id_from_url(url: str | None) -> str | None:
+    """Return the arXiv identifier an ``arxiv.org/abs/`` URL names.
+
+    Args:
+        url: The entry's ``url`` field.
+
+    Returns:
+        The normalised identifier, or ``None`` for any other URL.
+    """
+    match = _ARXIV_ABS_URL.fullmatch(url.strip()) if url else None
+    return normalize_arxiv_id(match["id"]) if match else None
 
 
 def arxiv_id_from_doi(doi: str) -> str | None:
@@ -795,19 +854,49 @@ def arxiv_id_from_doi(doi: str) -> str | None:
 
 
 def _first_isbn(raw: str | None) -> str | None:
-    """Return the first ISBN an ``isbn`` field lists, normalised.
+    """Return the first valid ISBN an ``isbn`` field lists, normalised.
+
+    Each comma- or semicolon-separated item is read by :func:`_isbn_key`.
+    The first valid ISBN wins, so one ISBN is indexed per entry; when none
+    is valid, the first item's key is kept, so an ISBN with a wrong check
+    digit still matches the same text. "First" has one exception, from
+    :func:`_isbn_key`: an ISBN written in space-separated groups and followed
+    by another book's ISBN in the same item gives the second.
 
     Args:
         raw: The field value; several ISBNs may be comma- or
-            semicolon-separated.
+            semicolon-separated, or space-separated as Zotero keeps them.
 
     Returns:
         The normalised ISBN, or ``None``.
     """
-    for candidate in _split_list(raw):
-        if key := normalize_isbn(candidate):
-            return key
-    return None
+    keys = [key for item in _split_list(raw) if (key := _isbn_key(item))]
+    return next((key for key in keys if checked_isbn13(key)), keys[0] if keys else None)
+
+
+def _isbn_key(item: str) -> str | None:
+    """Return the ISBN one item of an ``isbn`` field names, normalised.
+
+    The whole item is tried first, spaces and hyphens removed, because one
+    ISBN may be written with spaces between its parts (``978 0 306 40615
+    7``). Only when that is not a valid ISBN is the item read as several,
+    split on whitespace (a Zotero ISBN field can hold several): the first
+    valid token wins. When none is valid the whole item is kept, normalised,
+    as before. A space-grouped ISBN followed by another book's ISBN
+    (``0 306 40615 2 9781861972712``) is neither one valid ISBN nor made of
+    valid tokens until the second, so the second book's ISBN is returned.
+
+    Args:
+        item: One item of the field.
+
+    Returns:
+        The normalised ISBN, or ``None`` when the item is empty.
+    """
+    whole = normalize_isbn(item)
+    if whole is None or checked_isbn13(whole):
+        return whole
+    tokens = (checked_isbn13(token) for token in item.split())
+    return next((token for token in tokens if token), whole)
 
 
 def _split_list(raw: str | None) -> tuple[str, ...]:
@@ -829,9 +918,9 @@ def _resolve_file(raw: str | None, root: Path) -> Path | None:
     """Resolve an entry's ``file`` field to an absolute path.
 
     Args:
-        raw: The field value: a plain path, or Zotero's
-            ``description:path:mime`` form, possibly several separated by
-            semicolons.
+        raw: The field value: a plain path, or the ``description:path:type``
+            form Zotero, JabRef and Mendeley write, possibly several
+            separated by semicolons.
         root: The folder a relative path resolves against.
 
     Returns:
@@ -859,10 +948,14 @@ def _resolve_file(raw: str | None, root: Path) -> Path | None:
 def _file_candidates(raw: str) -> list[tuple[str, str]]:
     """Split a ``file`` field into ``(path, kind)`` pairs.
 
-    A part with at least two unescaped colons is Zotero's
-    ``description:path:mime`` form; any other part is a plain path, which is
-    what keeps a Windows drive letter (``C:\\docs\\a.pdf``) whole. Zotero
-    escapes a literal colon and backslash with a backslash.
+    Each ``;``-separated part is a ``description:path:type`` record (see
+    :func:`_is_record`) or a plain path. A plain path may hold colons: one
+    keeps a Windows drive letter (``C:\\docs\\a.pdf``) whole, and Better
+    BibTeX writes a lone attachment as a bare, unescaped path, colons and
+    all. Better BibTeX escapes ``\\``, ``{``, ``}``, ``:`` and ``;`` with a
+    backslash when it lists several bare paths, and the exporters that write
+    records escape a subset of these plus, Zotero, ``$``; see
+    :func:`_unescape`.
 
     Args:
         raw: The field value.
@@ -874,26 +967,78 @@ def _file_candidates(raw: str) -> list[tuple[str, str]]:
     candidates: list[tuple[str, str]] = []
     for part in _UNESCAPED_SEMICOLON.split(raw):
         pieces = _UNESCAPED_COLON.split(part.strip())
-        if len(pieces) >= 3:
+        record = _is_record(pieces)
+        if record:
             path, kind = ":".join(pieces[1:-1]), pieces[-1].strip().lower()
         else:
             path, kind = part.strip(), ""
-        path = _unescape(path).strip()
+        path = _unescape(path, record=record).strip()
         if path:
             candidates.append((path, kind))
     return candidates
 
 
-def _unescape(path: str) -> str:
-    """Undo Zotero's backslash escapes for ``:``, ``;`` and ``\\``.
+def _is_record(pieces: list[str]) -> bool:
+    """Say whether a ``file`` part, split at unescaped colons, is a record.
+
+    The record forms the exporters write are told from a bare path with
+    colons by their ends, since the description may be anything: Zotero
+    writes ``title:path:mime`` (the MIME type possibly empty), JabRef
+    ``description:path:type`` with a type name such as ``PDF``, and
+    Mendeley and calibre ``:path:type`` with no description. A part is a
+    record when it has at least three pieces and its description is empty,
+    or its last piece is empty, a MIME type (an IANA top-level type, or
+    ``chemical``, ``inode`` or ``x-...``), or a name with no ``.``, ``/`` or
+    ``\\``. A bare path's last piece is the end of a file name, which
+    normally carries an extension, so ``/a/Smith: A study: part 2.pdf`` is
+    one path. Two limits follow, since no exporter's output tells the cases
+    apart: a bare path with two or more colons whose last colon is followed
+    by a name without an extension or folder (``/a/Smith: notes: draft``),
+    or by a folder named like a MIME top-level type
+    (``/a/Show: S1: x-files/ep.pdf``), reads as a record, naming the middle
+    piece; and a described record whose type name holds a ``.``
+    (``Main:a/c.pdf:custom.type``) reads as one bare path.
+
+    Args:
+        pieces: The part split at unescaped colons.
+
+    Returns:
+        True for a record, false for a plain path.
+    """
+    if len(pieces) < 3:
+        return False
+    kind = pieces[-1].strip()
+    return (
+        not pieces[0].strip()
+        or _MIME_TYPE.fullmatch(kind) is not None
+        or _NOT_A_TYPE_NAME.search(kind) is None
+    )
+
+
+def _unescape(path: str, *, record: bool) -> str:
+    """Undo the backslash escapes the exporter that wrote *path* applies.
+
+    A backslash before ``:``, ``;``, ``\\``, ``{`` or ``}`` is undone in
+    every path: Better BibTeX escapes all five in a list of bare paths, and
+    a record writer that escapes only some (JabRef: ``;``, ``:``, ``\\``)
+    writes a literal backslash as ``\\\\``, so ``\\\\{`` still reads as
+    ``\\{``. ``\\$`` is undone in a record only, where Zotero writes it; no
+    exporter escapes ``$`` in a bare path, so there it is a backslash and a
+    dollar sign. Better BibTeX writes a lone bare path unescaped, so a
+    backslash in it before one of the five characters is lost; only a
+    Windows path can hold one, and a Windows path is not found on a POSIX
+    host anyway.
 
     Args:
         path: An escaped path.
+        record: Whether the path came from a ``description:path:type``
+            record.
 
     Returns:
         The path as the file system names it.
     """
-    return re.sub(r"\\([:;\\])", r"\1", path)
+    pattern = _RECORD_PATH_ESCAPE if record else _BARE_PATH_ESCAPE
+    return pattern.sub(r"\1", path)
 
 
 def _looks_like_pdf(path: str, kind: str) -> bool:
@@ -930,13 +1075,15 @@ def normalize_arxiv_id(arxiv_id: str) -> str | None:
 
     Args:
         arxiv_id: An identifier, with or without an ``arXiv:`` prefix, an
-            ``arxiv.org`` URL, or a version suffix.
+            ``arxiv.org`` URL, a version suffix, or a class suffix such as
+            `` [cs.CR]``.
 
     Returns:
-        The identifier lower-cased without prefix or version, or ``None``
-        when empty.
+        The identifier lower-cased without prefix, class or version, or
+        ``None`` when empty.
     """
     stripped = _ARXIV_PREFIX.sub("", arxiv_id.strip()).strip()
+    stripped = _ARXIV_CLASS_SUFFIX.sub("", stripped)
     return _ARXIV_VERSION.sub("", stripped).lower() or None
 
 

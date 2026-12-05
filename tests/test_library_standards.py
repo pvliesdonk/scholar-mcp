@@ -428,6 +428,18 @@ def test_a_number_that_names_no_standard_never_attaches() -> None:
     assert _names_standard("rfc 4", "RFC 4")
 
 
+def test_a_number_braced_by_zotero_attaches(tmp_path: Path) -> None:
+    """Zotero's BibLaTeX export braces ``{IEC}``; the grouping is not content."""
+    bib = tmp_path / "library.bib"
+    bib.write_text(
+        "@standard{braced, number = {{IEC} 99019-1:2020}}\n", encoding="utf-8"
+    )
+    copies = LibraryCopies(PersonalLibrary(bib).index())
+    entry = copies.standard_entry("IEC 99019-1:2020")
+    assert entry is not None
+    assert entry.citekey == "braced"
+
+
 def test_a_non_preview_entry_wins_over_an_earlier_preview(
     library_service: Service,
 ) -> None:

@@ -94,13 +94,44 @@ whether it is a PDF.
   `eprinttype`) is `arXiv`. Without one, a DataCite arXiv DOI
   (`10.48550/arXiv.<id>`, any case) names the identifier: that is arXiv's
   own registration, a fixed mapping rather than a guess, so the entry is
-  indexed under both the DOI and the identifier.
+  indexed under both the DOI and the identifier. Without either, an
+  `arxiv.org/abs/<id>` URL in `url` (`http` or `https`, `www.` or not, a
+  version, both identifier schemes) names it (#797): Zotero's built-in
+  BibTeX export writes no `eprint`, so a preprint since published, carrying
+  its journal's DOI, has the identifier only there. The URL comes last
+  because it is a link the operator may point anywhere, while `eprint` and
+  the DataCite DOI name the identifier by definition; a journal DOI does
+  not stop it. Only the abstract page counts: `/pdf/` and listing URLs do
+  not. A class suffix after the identifier, as Zotero's BibLaTeX export
+  writes it (`eprint = {2101.00001 [cs.CR]}`), is dropped. An old-scheme
+  identifier keeps its subject class (`math.gt/0309136`), so it does not
+  match `math/0309136`: arXiv's identifier help says the class is optional
+  but not that the canonical form drops it (see the reference page).
 - **Normalised identifiers.** A DOI is lower-cased without a `doi:` or
   `https://doi.org/` prefix; an arXiv identifier without prefix, URL or
   version suffix (both identifier schemes); an ISBN as its ISBN-13 when the
   check digit is valid, so an ISBN-10 and its ISBN-13 match. Lookups
   normalise the query the same way.
-- **`number`** is kept as written. It is an issue number as often as a
+- **One ISBN per entry**: the first valid ISBN of an `isbn` field split on
+  `,` and `;`. A Zotero ISBN field can hold several separated by spaces
+  (#797), yet one ISBN may itself be written with spaces between its parts,
+  so a plain whitespace split would break it: an item is read whole first,
+  spaces and hyphens removed, and only when that is not a valid ISBN is it
+  split on whitespace. When no ISBN in the field is valid, the first item
+  is kept, normalised, so it still matches the same text. The other ISBNs
+  are not indexed. Limit: an ISBN written in space-separated groups and
+  followed by another book's ISBN in the same item
+  (`0 306 40615 2 9781861972712`) indexes the second book's, because the
+  groups are not valid tokens on their own. Joining leading groups to 10 or
+  13 characters would fix it; it is left documented, since how Zotero
+  separates ISBNs was not read in its code (see the reference page).
+- **`number`** is kept as written, less its grouping braces: Zotero's
+  BibLaTeX export protects a word with an inner capital, writing
+  `{ISO} 9001:2015`, and a brace inside the identifier keeps it from
+  resolving (#797). Only unescaped `{` and `}` go; the text between them
+  stays. Removing them where the entry is built means the index key and the
+  standards match (`_names_standard`) both see `ISO 9001:2015`, and so does
+  the `number` a tool reports. It is an issue number as often as a
   report or standard number, so it is indexed to every entry that carries
   it. Its lookup key goes through `resolve_identifier_local`, the standards
   client's identifier normalisation, when that recognises a standard, and is
@@ -108,11 +139,47 @@ whether it is a PDF.
 
 ### The `file` field
 
-A plain relative or absolute path, or Zotero's `description:path:mime` form;
-several files are separated by `;`. A part with at least two unescaped
-colons is the Zotero form, which keeps a Windows drive letter in a plain
-path whole; Zotero's `\:`, `\;` and `\\` escapes are undone. The first file
-declared `application/pdf` or named `*.pdf` wins; otherwise the first file.
+A plain relative or absolute path, or the `description:path:type` record
+Zotero, JabRef and Mendeley write; several files are separated by `;`.
+
+Escapes are undone by form (#797). In every path, a backslash before `:`,
+`;`, `\`, `{` or `}` is undone: Better BibTeX escapes all five when it
+lists several bare paths, and a record writer that escapes only some
+(JabRef: `;`, `:`, `\`) writes a literal backslash as `\\`, so `\\{` still
+reads as `\{`. `\$` is undone in a record only, where Zotero writes it. No
+exporter escapes `$` in a bare path, and Better BibTeX writes a lone path
+unescaped, so there `\$` stays a backslash and a dollar sign (a Windows
+`C:\Users\me\$data\a.pdf` keeps its separator).
+
+A part with fewer than two unescaped colons is a plain path, which keeps a
+Windows drive letter whole. A part with two or more is a record only when
+its ends say so (#797): the description is empty (JabRef, Mendeley,
+calibre: `:path:PDF`), or the last piece is empty, a MIME type (Zotero:
+`application/pdf`) or a type name (JabRef: `PDF`). A MIME type here has a
+top level IANA registers (`application`, `audio`, `example`, `font`,
+`haptics`, `image`, `message`, `model`, `multipart`, `text`, `video`; the
+registry as of 2025-03-18) or one desktop MIME databases add (`chemical`,
+`inode`, `x-...`). A type name is any text with no `.`, `/` or `\`.
+Otherwise the part is one bare path: Better BibTeX writes a lone
+attachment unescaped, so `/home/me/Smith: A study: part 2.pdf` reaches the
+loader with its colons, and the last piece of a file name normally has an
+extension. The description cannot decide it, since Mendeley's is empty and
+Zotero's is any title.
+
+Two limits follow, because no exporter's output separates the cases:
+
+- A bare path with two or more colons whose last colon precedes a name with
+  no extension or folder (`/a/Smith: notes: draft`), or a folder named like
+  a MIME top-level type (`/a/Show: S1: x-files/ep.pdf`), reads as a record,
+  naming the middle piece.
+- A described record whose type name holds a `.` (a JabRef custom type
+  `custom.type`) reads as one bare path. Rejecting dotted names is what
+  keeps a file name's end, such as ` part 2.pdf`, from passing as a type.
+  An undescribed record (`:path:custom.type`) is still read, by its empty
+  description.
+
+The first file declared `application/pdf` or named `*.pdf` wins; otherwise
+the first file.
 
 "Is a PDF" is judged by content: `%PDF-` in the first KiB. The PDF format
 lets a header follow some leading bytes, and real producers write such
@@ -162,7 +229,37 @@ first entry in file order wins a shared identifier), and `find_by_number` (a
 tuple). `entries`, or iterating the snapshot, gives every entry in file
 order, for search. `bib_path` and `root` are absolute.
 
-## The fetch tools (#783)
+### Export forms (#797)
+
+The `.bib` usually comes from a reference manager, and each writes these
+fields its own way. How each one writes them, with the evidence, is in the
+reference page [Bibliography manager BibTeX exports](reference/bibliography-manager-exports.md).
+[#797](https://github.com/pvliesdonk/scholar-mcp/issues/797) made the loader
+read the forms Zotero's built-in exporters and Better BibTeX write, the pair
+the operator guide (#795) recommends; each is described above where the
+field is:
+
+- `\$` in a `file` path ("The `file` field");
+- a bare path with two or more colons ("The `file` field");
+- `{ISO} 9001:2015` in `number` ("Fields kept per entry");
+- a class suffix in `eprint`, and an arXiv identifier given only in an
+  `arxiv.org/abs/` `url` ("Fields kept per entry");
+- several ISBNs in one `isbn` field ("Fields kept per entry").
+
+Deliberately not read, with no fix planned (see the reference page's
+departures):
+
+- KBibTeX's `localfile`, which its BibTeX mode writes; its BibLaTeX mode
+  writes `file`, which is read.
+- calibre's list of formats joined with `, `, and its `tags` field. A
+  single format reads as the `:path:EXT` record.
+- Mendeley Desktop's Windows drive form `C$\backslash$:/...`; its POSIX
+  paths are read.
+- BibDesk's `Bdsk-File-N` fields, plain or Base64-encoded.
+- CSL-JSON, whose schema has no file field. Zotero's CSL JSON export writes
+  a standalone attachment as an entry of its own, with a title and URL but
+  no file path, and writes no child attachment; Better CSL JSON was not
+  found to write attachments. #796 tracks reading it.
 
 [#783](https://github.com/pvliesdonk/scholar-mcp/issues/783) makes
 `fetch_paper_pdf` and `fetch_and_convert` serve the library's copy of a
