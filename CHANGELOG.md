@@ -2,6 +2,22 @@
 
 <!-- version list -->
 
+## 3.6.0-rc.1 (2026-12-05)
+
+### Features
+
+- read a BibTeX library of hand-obtained documents (#786)
+- serve the library copy from the paper fetch tools (#787)
+- find a library entry by citekey or words (#790)
+- mark paper and book records the personal library holds (#791)
+- mint download links for PDFs the server holds (#793)
+- a standard record uses the library copy of its text (#794)
+
+### Bug Fixes
+
+- resolve the lock only for Python 3.11.5 and later (#799)
+- read the file, number, arXiv and ISBN forms Zotero and Better BibTeX write (#801)
+
 ## 3.6.0-rc.0 (2026-12-05)
 
 ### Features
