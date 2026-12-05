@@ -306,6 +306,18 @@ class ProjectConfig:
             self.epo_consumer_key is not None and self.epo_consumer_secret is not None
         )
 
+    @staticmethod
+    def _optional_path(value: str | None) -> Path | None:
+        """Return *value* as a path, or ``None`` when it is unset or empty.
+
+        Args:
+            value: The raw env value.
+
+        Returns:
+            The path, or ``None`` for an unset or empty value.
+        """
+        return Path(value) if value else None
+
     # CONFIG-FIELDS-END
 
     def __post_init__(self) -> None:
@@ -383,10 +395,8 @@ class ProjectConfig:
             pdf_fetch_allow_private=parse_bool(
                 env(_ENV_PREFIX, "PDF_FETCH_ALLOW_PRIVATE", "false")
             ),
-            library_bib=Path(bib) if (bib := env(_ENV_PREFIX, "LIBRARY_BIB")) else None,
-            library_root=(
-                Path(root) if (root := env(_ENV_PREFIX, "LIBRARY_ROOT")) else None
-            ),
+            library_bib=cls._optional_path(env(_ENV_PREFIX, "LIBRARY_BIB")),
+            library_root=cls._optional_path(env(_ENV_PREFIX, "LIBRARY_ROOT")),
             # SCHOLAR_GITHUB_TOKEN — see the github_token field comment above.
             github_token=os.environ.get("SCHOLAR_GITHUB_TOKEN") or None,
             # CONFIG-FROM-ENV-END
