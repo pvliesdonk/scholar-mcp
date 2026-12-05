@@ -772,8 +772,9 @@ a stricter form of `resolve_identifier_local` added to the standards client:
    joint publications with a second body (`ISO/SAE 21434:2021`, `ISO/ASTM`,
    `ISO/ASME`, `ISO/IEEE`, `ISO/CIE`, `IEC/ASTM 62885-6:2018`). The list
    follows a count of the dated identifiers in a synced catalogue
-   (2026-12-05); forms with fewer than ten records and one-off spellings
-   (`ISO/DATA`, `IEC HANDB`, `ISO/OECD`) were left out. No Tier 1 rule
+   (2026-12-05). Left out: series that name no deliverable type, each a
+   handful of records (`ISO/DATA`, `IEC HANDB`, `IEC ACEE`, `IEC CA`,
+   `IEC WT`), and co-publishers seen once (`ISO/OECD`, `ISO/UNDP`). No Tier 1 rule
    matched these, so the record's own identifier
    failed the whole-identifier check and no entry could attach, however its
    `number` was written: thousands of synced records were out of reach.
