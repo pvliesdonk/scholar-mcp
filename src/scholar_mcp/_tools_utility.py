@@ -16,6 +16,7 @@ from ._book_enrichment import resolve_book_by_isbn
 from ._chapter_parser import hint_to_dict, parse_chapter_hint
 from ._epo_client import EPO_REPORTED_ERRORS, epo_error_payload, with_epo_retry
 from ._epo_xml import biblio_has_data
+from ._library_copies import LibraryCopies
 from ._openalex_client import (
     OpenAlexRefusedError,
     openalex_refusal_payload,
@@ -284,6 +285,12 @@ async def batch_resolve(
     and is then handed back as a job handle to poll with ``get_job_result``
     rather than the records themselves.
 
+    When the server's personal library (documents the operator obtained by
+    hand) holds a paper or book, its record carries ``library``: the entry's
+    ``citekey`` plus a ``file_exists`` flag checked when the call is made.
+    Papers match by the DOI or arXiv ID in their ``externalIds``, which the
+    ``compact`` field set leaves out; books match by ISBN.
+
     Args:
         identifiers: List of S2 IDs, DOIs (prefixed ``DOI:``), plain DOIs,
             patent numbers (such as ``EP1234567A1`` or ``US11234567B2``),
@@ -296,6 +303,9 @@ async def batch_resolve(
         have a ``paper`` key, patent entries a ``patent`` key and
         ``source_type: "patent"``, book entries a ``book`` key and
         ``source_type: "book"``. Unresolved entries have an ``error`` key.
+        A paper or book record the personal library holds also carries
+        ``library``, ``{"citekey", "file_exists"}``; any other
+        record has no such key.
     """
     groups = _classify(identifiers)
 
@@ -333,7 +343,36 @@ async def batch_resolve(
     )
 
     result_map: dict[int, dict[str, Any]] = dict(resolved)
-    return {"results": [result_map[i] for i in range(len(identifiers))]}
+    results = [result_map[i] for i in range(len(identifiers))]
+    await _mark_library_copies(results, service)
+    return {"results": results}
+
+
+async def _mark_library_copies(results: list[dict[str, Any]], service: Service) -> None:
+    """Give each paper and book record the personal library holds a marker.
+
+    One library snapshot serves the whole batch, and each matched document is
+    checked once. The record is replaced by a copy carrying ``library``,
+    never changed in place: it may be the cache's own object. Each entry is
+    a mapping this call built, so it is updated in place.
+
+    Args:
+        results: The batch's entries, in the caller's order.
+        service: Injected service.
+    """
+    copies = await LibraryCopies.open(service.library)
+    slots = [
+        (entry, kind)
+        for entry in results
+        for kind in ("paper", "book")
+        if kind in entry
+    ]
+    holdings = await copies.holdings(
+        copies.entry_for(kind, entry[kind]) for entry, kind in slots
+    )
+    for (entry, kind), holding in zip(slots, holdings, strict=True):
+        if holding is not None:
+            entry[kind] = {**entry[kind], "library": holding}
 
 
 def _select_enrichment_fields(

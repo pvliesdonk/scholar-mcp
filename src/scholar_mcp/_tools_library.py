@@ -19,7 +19,7 @@ from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
 from fastmcp_pvl_core import tool_boundary
 
-from ._library_copies import document_problem, entry_fields
+from ._library_copies import document_state, entry_fields
 from ._server_deps import get_service
 from .domain import Service
 
@@ -31,15 +31,6 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _MAX_LIMIT = 50
-
-# What document_problem's answer means for the two flags a result reports.
-# An unreachable document counts as absent, as it does at load.
-_STATE_BY_PROBLEM: dict[str | None, tuple[bool, bool]] = {
-    None: (True, True),
-    "not_pdf": (True, False),
-    "missing": (False, False),
-    "unreadable": (False, False),
-}
 
 
 async def search_library(
@@ -177,10 +168,7 @@ async def _describe(entry: LibraryEntry) -> dict[str, Any]:
         The entry's fields, its keywords, ``file_path``, ``file_exists`` and
         ``is_pdf``.
     """
-    file_exists = is_pdf = False
-    if entry.file_path is not None:
-        problem = await asyncio.to_thread(document_problem, entry.file_path)
-        file_exists, is_pdf = _STATE_BY_PROBLEM[problem]
+    file_exists, is_pdf = await document_state(entry.file_path)
     result = entry_fields(entry)
     if entry.keywords:
         result["keywords"] = list(entry.keywords)
