@@ -277,13 +277,17 @@ def _build_docling(
     Returns:
         The ``(http_client, docling_client)`` pair, or ``(None, None)`` when
         ``SCHOLAR_MCP_DOCLING_URL`` is unset.  The raw HTTP client is
-        returned alongside so the service can close it on shutdown.
+        returned alongside so the service can close it on shutdown.  It
+        carries ``SCHOLAR_MCP_DOCLING_API_KEY`` as ``X-Api-Key`` when set.
     """
     if not config.docling_url:
         logger.info("docling_not_configured pdf_tools=disabled")
         return None, None
 
-    http = httpx.AsyncClient(base_url=config.docling_url, timeout=300.0)
+    headers = {"X-Api-Key": config.docling_api_key} if config.docling_api_key else {}
+    http = httpx.AsyncClient(
+        base_url=config.docling_url, headers=headers, timeout=300.0
+    )
     docling = DoclingClient(
         http_client=http,
         vlm_api_url=config.vlm_api_url,
@@ -292,8 +296,9 @@ def _build_docling(
         vlm_params=parse_vlm_params(config.vlm_params),
     )
     logger.info(
-        "docling_configured url=%s vlm_available=%s vlm_model=%s",
+        "docling_configured url=%s api_key=%s vlm_available=%s vlm_model=%s",
         config.docling_url,
+        "set" if config.docling_api_key else "unset",
         docling.vlm_available,
         config.vlm_model if docling.vlm_available else "(n/a)",
     )

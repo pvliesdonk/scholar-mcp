@@ -31,12 +31,18 @@ export SCHOLAR_MCP_DOCLING_URL=http://localhost:5001
 export SCHOLAR_MCP_READ_ONLY=false
 ```
 
+If your docling-serve requires an API key (its `DOCLING_SERVE_API_KEY`), give scholar-mcp the same value. It is sent as the `X-Api-Key` header on every request to docling-serve:
+
+```bash
+export SCHOLAR_MCP_DOCLING_API_KEY=your-docling-key
+```
+
 ### 3. Verify
 
 Start the server and check the logs. You should see:
 
 ```
-INFO scholar_mcp.domain: docling_configured url=http://localhost:5001
+INFO scholar_mcp.domain: docling_configured url=http://localhost:5001 api_key=unset
 ```
 
 ## Tools

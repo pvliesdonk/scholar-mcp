@@ -89,6 +89,11 @@
           "description": "Base URL of a running docling-serve instance for PDF conversion (e.g. http://localhost:5001). When unset, PDF conversion tools return an error."
         },
         {
+          "name": "SCHOLAR_MCP_DOCLING_API_KEY",
+          "description": "API key for a docling-serve instance that requires one (its DOCLING_SERVE_API_KEY), sent as the X-Api-Key header on every request to it. Leave unset for an instance without a key.",
+          "isSecret": true
+        },
+        {
           "name": "SCHOLAR_MCP_VLM_API_URL",
           "description": "OpenAI-compatible VLM endpoint for formula and figure enrichment during PDF conversion."
         },
@@ -395,6 +400,11 @@
         {
           "name": "SCHOLAR_MCP_DOCLING_URL",
           "description": "Base URL of a running docling-serve instance for PDF conversion (e.g. http://localhost:5001). When unset, PDF conversion tools return an error."
+        },
+        {
+          "name": "SCHOLAR_MCP_DOCLING_API_KEY",
+          "description": "API key for a docling-serve instance that requires one (its DOCLING_SERVE_API_KEY), sent as the X-Api-Key header on every request to it. Leave unset for an instance without a key.",
+          "isSecret": true
         },
         {
           "name": "SCHOLAR_MCP_VLM_API_URL",

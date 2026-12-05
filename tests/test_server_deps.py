@@ -205,3 +205,36 @@ async def test_build_docling_passes_vlm_params(monkeypatch: pytest.MonkeyPatch) 
     assert docling.vlm_params == {"temperature": 1}
     assert http is not None
     await http.aclose()
+
+
+async def test_build_docling_sends_api_key_header(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """SCHOLAR_MCP_DOCLING_API_KEY rides every docling request, unlogged (#809)."""
+    monkeypatch.setenv("SCHOLAR_MCP_DOCLING_URL", "http://docling.invalid")
+    monkeypatch.setenv("SCHOLAR_MCP_DOCLING_API_KEY", "docling-secret")
+
+    with caplog.at_level("INFO", logger="scholar_mcp.domain"):
+        http, _ = _build_docling(ProjectConfig.from_env())
+
+    assert http is not None
+    assert http.headers["X-Api-Key"] == "docling-secret"
+    assert "api_key=set" in caplog.text
+    assert "docling-secret" not in caplog.text
+    await http.aclose()
+
+
+async def test_build_docling_sends_no_api_key_header_when_unset(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Without a key the docling client sends no X-Api-Key header (#809)."""
+    monkeypatch.setenv("SCHOLAR_MCP_DOCLING_URL", "http://docling.invalid")
+    monkeypatch.delenv("SCHOLAR_MCP_DOCLING_API_KEY", raising=False)
+
+    with caplog.at_level("INFO", logger="scholar_mcp.domain"):
+        http, _ = _build_docling(ProjectConfig.from_env())
+
+    assert http is not None
+    assert "X-Api-Key" not in http.headers
+    assert "api_key=unset" in caplog.text
+    await http.aclose()

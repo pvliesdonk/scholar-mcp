@@ -58,7 +58,9 @@ keep what they fetch in a local cache.
   `SCHOLAR_MCP_READ_ONLY=true`, the default, hides them along with the other
   conversion tools.
 - **PDF conversion.** When `SCHOLAR_MCP_DOCLING_URL` is set, conversion tools
-  send downloaded PDFs to that docling-serve instance. When
+  send downloaded PDFs to that docling-serve instance, with
+  `SCHOLAR_MCP_DOCLING_API_KEY` as an `X-Api-Key` header when that is set;
+  the key goes to no other host. When
   `SCHOLAR_MCP_VLM_API_URL` is set, the server passes that URL and
   `SCHOLAR_MCP_VLM_API_KEY` to docling-serve, which sends page images to the
   VLM endpoint.
