@@ -744,7 +744,10 @@ async def _convert(app: FastMCP, file_path: Path) -> dict[str, Any]:
 
 
 async def test_convert_keys_library_documents_by_citekey(
-    docling_service: Service, library_base: Path, slow_jobs: Jobs
+    docling_service: Service,
+    library_base: Path,
+    slow_jobs: Jobs,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """convert_pdf_to_markdown keeps same-named library documents apart (#789).
 
@@ -755,7 +758,7 @@ async def test_convert_keys_library_documents_by_citekey(
     async def convert(pdf_bytes: bytes, name: str, **kwargs: Any) -> str:  # noqa: ARG001
         return "# other" if b"%other" in pdf_bytes else "# smith"
 
-    docling_service.docling.convert = convert  # type: ignore[union-attr,assignment]
+    monkeypatch.setattr(docling_service.docling, "convert", convert)
     app = pdf_app(docling_service, slow_jobs)
     # An unresolved form of the path still finds the entry.
     smith = library_base / "bib" / ".." / "docs" / "smith2020.pdf"
@@ -774,7 +777,10 @@ async def test_convert_keys_library_documents_by_citekey(
 
 
 async def test_convert_replaced_library_document_is_converted_again(
-    docling_service: Service, library_base: Path, slow_jobs: Jobs
+    docling_service: Service,
+    library_base: Path,
+    slow_jobs: Jobs,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A library document replaced under its citekey yields the new text.
 
@@ -787,7 +793,7 @@ async def test_convert_replaced_library_document_is_converted_again(
         return "# replaced" if b"%replaced" in pdf_bytes else "# original"
 
     mock = AsyncMock(side_effect=convert)
-    docling_service.docling.convert = mock  # type: ignore[union-attr]
+    monkeypatch.setattr(docling_service.docling, "convert", mock)
     app = pdf_app(docling_service, slow_jobs)
     document = library_base / "docs" / "smith2020.pdf"
     with respx.mock() as router:
@@ -805,11 +811,14 @@ async def test_convert_replaced_library_document_is_converted_again(
 
 
 async def test_convert_shares_the_library_markdown_with_fetch_and_convert(
-    docling_service: Service, library_base: Path, slow_jobs: Jobs
+    docling_service: Service,
+    library_base: Path,
+    slow_jobs: Jobs,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A conversion fetch_and_convert cached is served, not converted again."""
     convert = AsyncMock(return_value="# Secure Widgets")
-    docling_service.docling.convert = convert  # type: ignore[union-attr]
+    monkeypatch.setattr(docling_service.docling, "convert", convert)
     app = pdf_app(docling_service, slow_jobs)
     with respx.mock() as router:
         router.get(**_PAPER_ROUTE).mock(return_value=httpx.Response(404))
@@ -821,11 +830,14 @@ async def test_convert_shares_the_library_markdown_with_fetch_and_convert(
 
 
 async def test_convert_keeps_the_file_stem_outside_the_library(
-    docling_service: Service, tmp_path: Path, slow_jobs: Jobs
+    docling_service: Service,
+    tmp_path: Path,
+    slow_jobs: Jobs,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A PDF no library entry names is keyed by its file stem, as before."""
-    docling_service.docling.convert = AsyncMock(  # type: ignore[union-attr]
-        return_value="# loose"
+    monkeypatch.setattr(
+        docling_service.docling, "convert", AsyncMock(return_value="# loose")
     )
     loose = tmp_path / "elsewhere" / "smith2020.pdf"
     loose.parent.mkdir()
