@@ -8,7 +8,7 @@ import pytest
 from scholar_mcp._cache import ScholarCache
 from scholar_mcp._enrichment import EnrichmentPipeline
 from scholar_mcp._s2_client import KeepaliveStatus, S2Client
-from scholar_mcp._server_deps import server_lifespan
+from scholar_mcp._server_deps import bind_config, server_lifespan
 from scholar_mcp.config import ProjectConfig
 from scholar_mcp.domain import (
     Service,
@@ -53,6 +53,7 @@ async def test_lifespan_starts_and_cancels_keepalive_with_key(
     monkeypatch.setenv("SCHOLAR_MCP_S2_API_KEY", "fake-key")
     monkeypatch.setenv("SCHOLAR_MCP_CACHE_DIR", str(tmp_path))
     app = tasks_server(name="test")
+    bind_config(app, ProjectConfig.from_env())
 
     with caplog.at_level("INFO", logger="scholar_mcp.domain"):
         async with server_lifespan(app) as ctx:
@@ -79,6 +80,7 @@ async def test_lifespan_does_not_start_keepalive_without_key(
     monkeypatch.delenv("SCHOLAR_MCP_S2_API_KEY", raising=False)
     monkeypatch.setenv("SCHOLAR_MCP_CACHE_DIR", str(tmp_path))
     app = tasks_server(name="test")
+    bind_config(app, ProjectConfig.from_env())
 
     with caplog.at_level("INFO", logger="scholar_mcp.domain"):
         async with server_lifespan(app) as ctx:
@@ -104,6 +106,7 @@ async def test_lifespan_builds_and_closes_docling_when_configured(
     monkeypatch.setenv("SCHOLAR_MCP_VLM_API_KEY", "fake-key")
     monkeypatch.setenv("SCHOLAR_MCP_VLM_MODEL", "gpt-4o")
     app = tasks_server(name="test")
+    bind_config(app, ProjectConfig.from_env())
 
     with caplog.at_level("INFO", logger="scholar_mcp.domain"):
         async with server_lifespan(app) as ctx:
@@ -139,7 +142,7 @@ async def test_start_failure_closes_what_was_already_built(
     exit stack closes earlier resources instead of stranding them (#230).
     """
     monkeypatch.setenv("SCHOLAR_MCP_CACHE_DIR", str(tmp_path))
-    service = Service()
+    service = Service(ProjectConfig.from_env())
 
     async def boom(self: object) -> None:  # noqa: ARG001
         raise RuntimeError("cache unavailable")
@@ -158,7 +161,7 @@ async def test_stop_is_idempotent(
 ) -> None:
     """A second ``stop`` after a clean shutdown is a no-op."""
     monkeypatch.setenv("SCHOLAR_MCP_CACHE_DIR", str(tmp_path))
-    service = Service()
+    service = Service(ProjectConfig.from_env())
     await service.start()
     await service.stop()
     await service.stop()
@@ -187,7 +190,7 @@ async def test_start_failure_closes_a_partially_opened_cache(
     monkeypatch.setattr("scholar_mcp.domain.ScholarCache", RecordingCache)
     monkeypatch.setattr("scholar_mcp._cache._apply_migrations", failing_migrations)
 
-    service = Service()
+    service = Service(ProjectConfig.from_env())
     with pytest.raises(RuntimeError, match="migration failed"):
         await service.start()
 

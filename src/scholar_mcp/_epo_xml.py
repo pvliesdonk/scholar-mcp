@@ -200,7 +200,7 @@ def _member_name_and_format(member: etree._Element, party: str) -> tuple[str, st
     if holder is None:
         return "", member.get("data-format", "")
     name = _text(holder.find(f"{{{_EXCH}}}name"))
-    return name, member.get("data-format") or holder.get("data-format", "")
+    return name, member.get("data-format") or holder.get("data-format") or ""
 
 
 def _name_key(name: str) -> str:
