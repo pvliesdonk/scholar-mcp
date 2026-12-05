@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import os
 from pathlib import Path
 from typing import Any
@@ -19,8 +20,9 @@ import httpx
 import pytest
 from fastmcp import FastMCP
 from fastmcp.client import Client
+from fastmcp.exceptions import ToolError
 
-from scholar_mcp._tools_download import DOWNLOAD_TOOL, served_roots
+from scholar_mcp._tools_download import DOWNLOAD_TOOL, _check_ttl, served_roots
 from scholar_mcp.config import ProjectConfig
 from scholar_mcp.server import make_server
 from tests.fixtures.library import PDF_BYTES, write_library
@@ -321,12 +323,30 @@ async def test_bib_file_beside_the_documents_refused(
     assert "not a PDF" in message
 
 
-async def test_non_positive_ttl_refused(http_server: FastMCP, pdf_dir: Path) -> None:
+@pytest.mark.parametrize("ttl_s", [0, -5], ids=["zero", "negative"])
+async def test_non_positive_ttl_refused(
+    http_server: FastMCP, pdf_dir: Path, ttl_s: float
+) -> None:
     (pdf_dir / "p1.pdf").write_bytes(PDF_BYTES)
     message = await _call_error(
-        http_server, {"path": str(pdf_dir / "p1.pdf"), "ttl_s": 0}
+        http_server, {"path": str(pdf_dir / "p1.pdf"), "ttl_s": ttl_s}
     )
     assert "ttl_s" in message
+
+
+@pytest.mark.parametrize(
+    "ttl_s", [math.nan, 0.0, -5.0], ids=["nan", "zero", "negative"]
+)
+def test_ttl_check_refuses_nan_and_non_positive(ttl_s: float) -> None:
+    # Checked directly: a client's JSON encoding may turn NaN into null
+    # before it reaches the tool.
+    with pytest.raises(ToolError, match="ttl_s must be greater than 0"):
+        _check_ttl(ttl_s)
+
+
+@pytest.mark.parametrize("ttl_s", [None, 0.5, math.inf], ids=["unset", "small", "inf"])
+def test_ttl_check_lets_positive_and_unset_through(ttl_s: float | None) -> None:
+    _check_ttl(ttl_s)
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root reads any file")

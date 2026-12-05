@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 from pathlib import Path
 from stat import S_ISREG
@@ -251,6 +252,28 @@ class PdfTransferSink:
         return TransferReadResult(body, "application/pdf", Path(handle).name)
 
 
+def _check_ttl(ttl_s: float | None) -> None:
+    """Refuse a link lifetime that is not a number above 0.
+
+    NaN is named apart because it compares false with everything, so
+    ``ttl_s <= 0`` alone would let it through.
+
+    Args:
+        ttl_s: The lifetime the caller passed; ``None`` means the default.
+
+    Raises:
+        ToolError: At INFO for NaN, 0 or a negative lifetime.
+    """
+    if ttl_s is None:
+        return
+    if math.isnan(ttl_s) or ttl_s <= 0:
+        raise ToolError(
+            f"ttl_s must be greater than 0, got {ttl_s}; omit it to use "
+            "the server's default link lifetime.",
+            log_level=logging.INFO,
+        )
+
+
 def register_download_tool(
     mcp: FastMCP, links: TransferLinks, roots: tuple[Path, ...]
 ) -> None:
@@ -291,13 +314,7 @@ def register_download_tool(
             ``url``, ``expires_in_s`` and ``filename``, the name the file is
             served under.
         """
-        # "not > 0" also refuses NaN, which "<= 0" would let through.
-        if ttl_s is not None and not ttl_s > 0:
-            raise ToolError(
-                f"ttl_s must be greater than 0, got {ttl_s}; omit it to use "
-                "the server's default link lifetime.",
-                log_level=logging.INFO,
-            )
+        _check_ttl(ttl_s)
         target = await asyncio.to_thread(_servable, path, roots)
         link = await links.mint_download(str(target), ttl_s)
         logger.info("pdf_download_link_minted path=%s", target)
