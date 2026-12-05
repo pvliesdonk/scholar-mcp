@@ -735,7 +735,8 @@ def test_markdown_stem_is_safe_and_distinct(
     assert one.casefold() != two.casefold()
     for stem in (one, two):
         assert stem.startswith("library_")
-        assert "/" not in stem and ":" not in stem
+        assert "/" not in stem
+        assert ":" not in stem
 
 
 def test_markdown_stem_follows_the_document(tmp_path: Path) -> None:
