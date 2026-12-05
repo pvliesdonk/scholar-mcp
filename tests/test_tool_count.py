@@ -9,7 +9,8 @@ the documents its assertions.
 The count is taken with every tool visible: EPO credentials present and
 read-only off. A read-only instance exposes fewer, and the documents describe
 the full surface. That surface depends on the transport: `create_upload_link`
-exists only over HTTP with a public base URL (#546), so the README and the
+and `create_download_link` exist only over HTTP with a public base URL (#546,
+#356), so the README and the
 landing page count an HTTP server, and the plugin README, whose server runs
 over stdio, counts a stdio one.
 """
@@ -35,7 +36,7 @@ _DOCUMENTED_COUNTS: dict[str, tuple[str, str]] = {
 }
 
 # The configuration that unhides everything.  BASE_URL only matters over HTTP,
-# where it is what wires create_upload_link.
+# where it is what wires create_upload_link and create_download_link.
 _EVERYTHING_VISIBLE = {
     "SCHOLAR_MCP_READ_ONLY": "false",
     "SCHOLAR_MCP_EPO_CONSUMER_KEY": "k",

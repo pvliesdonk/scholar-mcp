@@ -9,7 +9,7 @@ kind: reference
 
 <!-- DOMAIN-INTRO-START -->
 <!-- A short orientation for this page; task guidance belongs under Use. Kept across regeneration. -->
-These tools write to the local cache, so they're hidden when `SCHOLAR_MCP_READ_ONLY=true` (the default). Converted Markdown comes back in pages of 20,000 characters by default; see [Background jobs](../../use/background-jobs.md) for why conversions usually answer with a job handle.
+These tools are hidden when `SCHOLAR_MCP_READ_ONLY=true` (the default). All but `create_download_link` write to the local cache; that one hands out a PDF the server already holds, and is hidden with `create_upload_link`, whose link route it shares. Converted Markdown comes back in pages of 20,000 characters by default; see [Background jobs](../../use/background-jobs.md) for why conversions usually answer with a job handle.
 <!-- DOMAIN-INTRO-END -->
 
 ## `fetch_paper_pdf`
@@ -302,3 +302,47 @@ curl -X PUT --data-binary @paper.pdf "https://mcp.example.com/transfer/<token>"
 
 After that, `fetch_and_convert` with the same identifier returns the paged Markdown.
 <!-- DOMAIN-EXAMPLE-create_upload_link-END -->
+
+## `create_download_link`
+
+**Create PDF Download Link.** Read-only. Tags: `write`.
+
+Create a one-time link for downloading a PDF this server holds.
+
+Use it when the user, or a program on another machine, needs the
+file itself rather than its text. The file travels by one HTTP GET
+to the returned URL, outside the conversation; never read it into
+the conversation. It serves PDFs in this server's PDF cache and
+personal library.
+
+**Parameters**
+
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `path` | `string` | required | Path of a PDF on this server, exactly as returned: path from `fetch_paper_pdf`; `pdf_path` from `fetch_and_convert`, `fetch_pdf_by_url` or `create_upload_link`; `file_path` from `search_library`. |
+| `ttl_s` | `number \| null` | `null` | Link lifetime in seconds. Omit it for the server default. Values above the server's maximum are capped. |
+
+**Returns**
+
+``url``, ``expires_in_s`` and ``filename``, the name the file is
+served under.
+
+<!-- DOMAIN-EXAMPLE-create_download_link-START -->
+The tool exists only on an HTTP deployment with `SCHOLAR_MCP_BASE_URL` set. Given the `path` that `fetch_paper_pdf` returned, a response looks like:
+
+```json
+{
+  "url": "https://mcp.example.com/transfer/<token>",
+  "expires_in_s": 3600.0,
+  "filename": "649def34f8be52c8b66281af98ae884c09aef38b.pdf"
+}
+```
+
+Whoever needs the file fetches it with one request:
+
+```bash
+curl -o paper.pdf "https://mcp.example.com/transfer/<token>"
+```
+
+It serves PDFs in the PDF cache and under the personal library's root only, and checks the file again when the link is fetched.
+<!-- DOMAIN-EXAMPLE-create_download_link-END -->

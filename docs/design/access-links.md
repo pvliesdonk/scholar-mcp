@@ -123,7 +123,9 @@ upload done outside the conversation, and an ordinary conversion call.
 - **`create_upload_link` mints upload links only.** It is path 2 of the
   transfer recipe: `build_transfer_links` plus one domain tool. The generic
   `create_download_link` would have nothing to serve, since conversion
-  results come back in pages.
+  results come back in pages. [#356](https://github.com/pvliesdonk/scholar-mcp/issues/356)
+  later added a domain `create_download_link` for the PDFs themselves, on
+  the same route and sink; its record is in `personal-library.md`.
 - **The upload stores, it does not convert.** docling takes minutes and the
   sink holds the body in memory inside the HTTP request, so the sink only
   checks the `%PDF-` header and writes the file. Conversion stays with
@@ -148,7 +150,8 @@ upload done outside the conversation, and an ordinary conversion call.
   conversions when the link is minted. If the right file never arrives, the
   wrong content is gone anyway, so there is no separate remove tool.
 - **No public URL, no tool.** Upload links need `SCHOLAR_MCP_BASE_URL`. A
-  server without it starts as before and logs `pdf_upload_disabled`, rather
+  server without it starts as before and logs `pdf_transfer_disabled` (named
+  `pdf_upload_disabled` before download links, #356), rather
   than refusing to start as the template recipe suggests, which would break
   existing HTTP deployments on upgrade.
 - **The failure payload names the tool only when it is callable.**

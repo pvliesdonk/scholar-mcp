@@ -17,11 +17,7 @@ from typing import TYPE_CHECKING, Any
 import httpx
 from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
-from fastmcp_pvl_core import (
-    TransferReadResult,
-    TransferSinkError,
-    add_transfer_workflow,
-)
+from fastmcp_pvl_core import TransferSinkError
 
 from ._paper_cache import resolve_paper
 from ._s2_client import s2_error_payload
@@ -52,7 +48,9 @@ logger = logging.getLogger(__name__)
 class PdfUploadSink:
     """Store an uploaded PDF in the PDF cache under the stem its link names.
 
-    The handle is the file stem fixed when the link was minted: a paper's
+    The upload half of the transfer route's sink, which
+    :class:`scholar_mcp._tools_download.PdfTransferSink` delegates to. The
+    handle is the file stem fixed when the link was minted: a paper's
     cache stem, or a server-chosen name for an anonymous upload. The bytes
     must be a PDF, and a valid PDF already at the target is never replaced;
     a correction goes through ``create_upload_link(replace=true)``, which
@@ -101,15 +99,6 @@ class PdfUploadSink:
         logger.info("pdf_upload_stored path=%s bytes=%d", target, len(body))
         return {"pdf_path": str(target), "bytes": len(body)}
 
-    async def read(self, handle: str) -> TransferReadResult:
-        """Refuse every download: this server mints upload links only.
-
-        Raises:
-            TransferSinkError: Always, with status 404.
-        """
-        logger.info("pdf_upload_download_refused handle=%s", handle)
-        raise TransferSinkError(404, "this server serves no downloads")
-
 
 def _drop_cached(cache_dir: Path, stem: str) -> None:
     """Delete a stem's cached PDF and both of its Markdown conversions."""
@@ -137,9 +126,11 @@ async def _paper_stem(service: Service, identifier: str) -> str | dict[str, Any]
 def register_upload_tool(mcp: FastMCP, links: TransferLinks) -> None:
     """Register ``create_upload_link`` on *mcp*, minting through *links*.
 
-    Called from ``make_server``'s wiring only on an HTTP transport with a
-    public base URL, after :func:`scholar_mcp.tools.register_tools`, whose
-    ``Jobs`` the tool shares.
+    Called from :func:`scholar_mcp._tools_download.wire_transfer_links`,
+    which ``make_server``'s wiring runs after
+    :func:`scholar_mcp.tools.register_tools`, whose ``Jobs`` the tool
+    shares; it registers the tool only on an HTTP transport with a public
+    base URL.
 
     Args:
         mcp: The server to register on.
@@ -239,4 +230,3 @@ def register_upload_tool(mcp: FastMCP, links: TransferLinks) -> None:
             "openWorldHint": True,
         },
     )(create_upload_link)
-    add_transfer_workflow(mcp, upload_tool=UPLOAD_TOOL)

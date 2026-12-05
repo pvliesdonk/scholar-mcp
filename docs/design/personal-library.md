@@ -489,3 +489,116 @@ optional annotation would help no one. The cost is the ambiguity
 held" while the library is in fact unreadable. `search_library` still
 refuses in that state, so a caller that asks it learns the truth. Nothing new is logged: the result
 reports the document's state, and nothing is served.
+
+## Download links (#356)
+
+[#356](https://github.com/pvliesdonk/scholar-mcp/issues/356) lets a client
+on another machine fetch a PDF the server holds. Its "Decisions
+(2026-12-04)" comment settles the behaviour: links on request, never on
+every result; only files inside the cache's `pdfs` folder or the library
+root; the identifier or citekey stays the stable pointer and a link is
+minted each time it is needed. Library paths sit outside the cache, which is
+why this builds on the fetch tools (#783).
+
+### Name, gating and registration
+
+`create_download_link(path, ttl_s=None)` in `_tools_download.py`, the name
+the rest of the fleet and pvl-core's generic pair use. It is a path-2 tool
+(`build_transfer_links` plus a domain tool), because pvl-core's generic
+`create_download_link` takes an opaque `ref` and could not say which paths
+this server accepts.
+
+pvl-core mounts one `/transfer/{token}` route with one sink per server, so
+upload and download share it: `PdfTransferSink` delegates `write` to the
+existing `PdfUploadSink` and implements `read` itself. The token store
+matches a link's kind on claim, so `read` only sees download handles and
+`write` only upload handles; the two handle forms (a resolved path, a file
+stem) never meet. `PdfUploadSink.read`, which refused every download, is
+gone.
+
+The tool is registered with the upload tool, under the same condition: an
+HTTP transport with `SCHOLAR_MCP_BASE_URL` set. `wire_transfer_links` in
+`_tools_download.py` holds that gate and the whole transfer wiring, and
+`server.py`'s `DOMAIN-WIRING` calls it in one statement, which keeps
+`make_server` under ruff's statement limit (PLR0915). It carries the `write` tag,
+so read-only mode hides it with the upload tool. That follows the task's
+ruling to gate it as the upload tool is gated; its annotation is still
+`readOnlyHint: true`, as pvl-core's generic download tool's is, since it
+changes no file. Minting checks one file, so it cannot run long and is
+registered directly through `tool_boundary`, not the jobs layer.
+
+The two tools share one `add_transfer_workflow` snippet, added by
+`wire_transfer_links` after both are registered. They are shown and hidden together,
+and the joint wording is shorter than two single-tool snippets: with a
+library configured, two snippets pushed the generated instructions past
+pvl-core's 1,536-unit budget warning. An operator who denies one of the two
+through `SCHOLAR_MCP_TOOLS_DENY` loses the snippet for both.
+
+### What is served
+
+`served_roots(config)` returns the resolved cache `pdfs` folder and, when
+`SCHOLAR_MCP_LIBRARY_BIB` is set, `PersonalLibrary(bib, root).root`, so the
+library's default (the `.bib`'s folder) comes from the class that defines
+it. The wiring computes the tuple once and hands the same one to the tool
+and the sink, so the check at minting and the one at download cannot
+disagree. Resolving the roots matters: a cache folder on a symlinked volume
+would otherwise refuse every path in it.
+
+A path is served when all of these hold:
+
+- `Path(path).resolve()` lies inside a root (`is_relative_to`). Symlinks and
+  `..` are resolved first, so neither can lead out; a symlink from one root
+  into another stays allowed.
+- It is a regular file with the PDF marker in its first KiB
+  (`document_problem`, the library's one call-time probe). The library root
+  may be a whole working tree with the `.bib` and notes beside the
+  documents, so a regular file is not enough; only PDFs leave the server.
+
+The library's own index plays no part: any PDF under the root is servable,
+including one no entry names, and an entry whose `file` points outside the
+root is not. Containment is the decisions' rule; matching entries would
+make the tool depend on a `.bib` that loaded.
+
+### Checked again at download
+
+The file may change between minting and the `GET`. The sink resolves the
+stored path again against the same roots, opens it once with `O_NOFOLLOW`
+and `O_NONBLOCK`, checks `fstat` for a regular file on the descriptor, and
+tests the PDF marker on the bytes it is about to return, so what is checked
+is what is served. A path that now resolves outside the roots answers `403`
+(`TransferForbiddenError`); a file that is gone, is no longer a regular
+file, or is no longer a PDF answers `410` (`TransferResourceGoneError`).
+A file the open or read fails on otherwise also answers `403`: `ELOOP`,
+a final symbolic link swapped in after the resolve that `O_NOFOLLOW`
+refuses, logs `reason=symlink` at INFO; any other `OSError` (a permission
+or I/O error) logs `reason=unreadable` with the error's class at WARNING,
+as the mint-time check does, since only the operator can fix it. Without
+this mapping such an error reached pvl-core's generic failure path.
+pvl-core releases the link on every refusal and logs only the status and
+class, so the sink logs its own `pdf_download_refused reason=… path=…`
+line, at INFO unless stated above.
+`O_NONBLOCK` keeps a FIFO swapped in from blocking the open.
+
+A swap of an intermediate folder between the resolve and the open is not
+caught; only someone who can already write inside the served folders can
+make one.
+
+### Outcomes
+
+| Case | Outcome |
+|---|---|
+| A PDF inside a root | `{url, expires_in_s, filename}` |
+| Outside both roots, by `..`, a symlink or an unusable path | `ToolError` at INFO naming the path, pointing at `path` / `pdf_path` / `file_path` |
+| No file there (or a folder) | `ToolError` at INFO: call the returning tool again |
+| Not a PDF | `ToolError` at INFO: tell the user |
+| `ttl_s` not above 0 | `ToolError` at INFO naming `ttl_s` |
+| Unreadable (permissions) | WARNING log with the path, then a `ToolError` at ERROR: the operator fixes it |
+
+The refusal for a path outside the roots does not say whether the file
+exists, so the tool is no oracle for the rest of the disk.
+
+### Memory
+
+pvl-core's sink contract is byte-oriented: `read` holds the whole PDF in
+memory and pvl-core has no download size cap. Library documents are the
+largest files the server serves; no cap is added here.

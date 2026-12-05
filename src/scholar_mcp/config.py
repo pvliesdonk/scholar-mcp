@@ -85,7 +85,8 @@ class ProjectConfig:
     # generator: `server_config_surface()` covers ServerConfig only.
     jobs: JobsConfig = field(default_factory=JobsConfig)
     # The transfer subsystem's knobs (link TTL default/max, post-success grace,
-    # crashed-handler lease, per-upload cap) behind create_upload_link (#546).
+    # crashed-handler lease, per-upload cap) behind create_upload_link (#546)
+    # and create_download_link (#356).
     # Composed as one field like `jobs`: the config-surface generator finds
     # the SCHOLAR_MCP_TRANSFER_* vars by AST-walking TransferConfig.from_env
     # and documents them from core's own field metadata.

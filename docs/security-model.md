@@ -72,6 +72,16 @@ keep what they fetch in a local cache.
   read-only mode. An uploaded PDF is trusted as-is. It joins the shared
   cache and is served to every client that asks for the paper, with
   `pdf_source` `"cache"` and nothing to mark it as an upload.
+- **Download links.** Where upload links exist, `create_download_link`
+  mints a one-time URL under `/transfer/` for a PDF the server holds.
+  Whoever holds the URL can fetch that one file without authentication until
+  it is used or expires. The tool serves any PDF under the cache's `pdfs`
+  folder or `SCHOLAR_MCP_LIBRARY_ROOT` (the BibTeX file's folder when that
+  is unset), including one no library entry names; files there that are not
+  PDFs, such as the BibTeX file itself, are refused. Paths are resolved,
+  symbolic links and `..` included, before the check, both when the link is
+  minted and when it is fetched. A library document outside that folder
+  cannot be downloaded this way. The tool is hidden in read-only mode.
 - **Local data.** Tools read and write the SQLite cache, downloaded PDFs,
   converted Markdown and book covers under `SCHOLAR_MCP_CACHE_DIR`, and write
   nothing outside it. When `SCHOLAR_MCP_LIBRARY_BIB` is set, the server also
@@ -85,7 +95,8 @@ keep what they fetch in a local cache.
   first KiB of that entry's document. `fetch_and_convert`, and
   `convert_pdf_to_markdown` given a `file_path` that `search_library`
   returned, read the whole document, send it to docling-serve and cache its
-  Markdown with the rest of the cache. An
+  Markdown with the rest of the cache. A download link reads the whole file
+  and serves it to whoever holds the link (see Download links above). An
   entry's `file` may name a path outside `SCHOLAR_MCP_LIBRARY_ROOT`, so the
   `.bib` decides which PDFs on the server these tools can return.
 - **Credentials.** Upstream calls use the server's own keys, never the

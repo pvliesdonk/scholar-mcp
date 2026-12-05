@@ -14,7 +14,7 @@ Scholarly papers, patents, books, standards and PDF conversion
 
 <!-- DOMAIN-README-PITCH-START -->
 
-31 tools, organised by scholarly source type.
+32 tools, organised by scholarly source type.
 
 ### Source domains
 
@@ -28,6 +28,7 @@ Scholarly papers, patents, books, standards and PDF conversion
 - **Enrichment pipeline**: phased enrichment from multiple sources: OpenAlex (OA status, affiliations, funders, concepts), CrossRef (publisher, page ranges, container titles, and chapter metadata with the parent book's title and editors for book chapters), Google Books (preview links, excerpts), and Open Library (book metadata). Runs automatically on paper and book results.
 - **PDF conversion**: download open-access PDFs and convert to Markdown via [docling-serve](https://github.com/DS4SD/docling-serve), with optional VLM enrichment for formulas and figures; automatic fallback to ArXiv, PubMed Central, and Unpaywall when Semantic Scholar has no OA link; direct URL download for PDFs found elsewhere; converted text is paged so large documents fit in MCP responses.
 - **Uploads**: a one-time upload link brings a PDF you downloaded yourself into the server's cache over HTTP.
+- **Downloads**: a one-time download link lets a client on another machine fetch a PDF from the server's cache or your personal library.
 - **Personal library**: a setting naming a BibTeX file that describes documents you obtained yourself. `fetch_paper_pdf` and `fetch_and_convert` return your copy of a paper, matched by DOI or arXiv ID, before trying any network source, and also when Semantic Scholar doesn't know the paper or can't be reached. `search_library` finds an entry by its citation key or by words such as an author's name; the result gives the document's path and says whether it is a PDF, which `convert_pdf_to_markdown` can then read. `get_paper`, `batch_resolve` and `get_book` mark a paper or book you hold with a `library` object: its citation key and whether its document is there. The server reads the file where it lies when a tool first uses it and again whenever it changes; a document it names that is missing gets a log line (see [docs/use/personal-library.md](docs/use/personal-library.md)).
 - **Intelligent caching**: SQLite-backed cache with per-table TTLs (30 days for papers/authors, 7 days for citations/references) and identifier aliasing.
 
