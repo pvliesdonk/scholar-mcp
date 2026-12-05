@@ -974,6 +974,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Image tags">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#superseded-images" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Superseded images
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2573,6 +2590,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Image tags">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#superseded-images" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Superseded images
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2903,8 +2937,13 @@ nothing, and <code>/etc/scholar-mcp/env</code> carries the choice.</p>
 </tr>
 <tr>
 <td><code>vX.Y.Z</code></td>
-<td>That exact release (pre-releases included, as <code>vX.Y.Z-rc.N</code>)</td>
+<td>That exact stable release</td>
 <td>Never (immutable)</td>
+</tr>
+<tr>
+<td><code>vX.Y.Z-rc.N</code></td>
+<td>That exact release candidate</td>
+<td>Never changed; deleted once a stable release at <code>vX.Y.Z</code> or above ships</td>
 </tr>
 <tr>
 <td><code>vX.Y</code>, <code>vX</code></td>
@@ -2928,6 +2967,8 @@ nothing, and <code>/etc/scholar-mcp/env</code> carries the choice.</p>
 <div class="highlight"><pre><span></span><code>docker<span class="w"> </span>inspect<span class="w"> </span>--format<span class="w"> </span><span class="s1">'{{ index .Config.Labels "org.opencontainers.image.revision" }}'</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>ghcr.io/pvliesdonk/scholar-mcp:edge
 </code></pre></div>
+<h3 id="superseded-images">Superseded images<a class="headerlink" href="#superseded-images" title="Permanent link">&para;</a></h3>
+<p>A weekly <strong>Container cleanup</strong> workflow deletes what the newest stable release has superseded: the <code>vX.Y.Z-rc.N</code> tags of that version and older, and the untagged images that earlier <code>edge</code> builds left behind before that release. Everything built after the newest stable stays, so you can still pull any <code>edge</code> build since then by its digest. Pin a stable tag or its digest for anything you need to keep.</p>
 <h2 id="environment-variables">Environment variables<a class="headerlink" href="#environment-variables" title="Permanent link">&para;</a></h2>
 <table>
 <thead>

@@ -1870,6 +1870,28 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#scholar-mcp-cache-stats" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        scholar-mcp cache stats
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#scholar-mcp-cache-clear" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        scholar-mcp cache clear
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2291,6 +2313,28 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#scholar-mcp-cache-stats" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        scholar-mcp cache stats
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#scholar-mcp-cache-clear" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        scholar-mcp cache clear
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2396,6 +2440,54 @@
 </table>
 <h2 id="scholar-mcp-cache"><code>scholar-mcp cache</code><a class="headerlink" href="#scholar-mcp-cache" title="Permanent link">&para;</a></h2>
 <p>Manage the Scholar MCP local cache.</p>
+<h2 id="scholar-mcp-cache-stats"><code>scholar-mcp cache stats</code><a class="headerlink" href="#scholar-mcp-cache-stats" title="Permanent link">&para;</a></h2>
+<p>Show cache statistics (row counts, file size).</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Env var</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--cache-dir</code></td>
+<td></td>
+<td></td>
+<td>Override cache directory.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="scholar-mcp-cache-clear"><code>scholar-mcp cache clear</code><a class="headerlink" href="#scholar-mcp-cache-clear" title="Permanent link">&para;</a></h2>
+<p>Clear cache entries.</p>
+<p>Without <code>--older-than</code>, wipes all cached data (preserves <code>id_aliases</code>).
+With <code>--older-than N</code>, removes only entries older than N days.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Env var</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--older-than</code></td>
+<td></td>
+<td></td>
+<td>Only remove entries older than this many days.</td>
+</tr>
+<tr>
+<td><code>--cache-dir</code></td>
+<td></td>
+<td></td>
+<td>Override cache directory.</td>
+</tr>
+</tbody>
+</table>
 
 
 

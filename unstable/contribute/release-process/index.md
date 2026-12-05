@@ -33,6 +33,8 @@ Candidates need PyPI because the `.mcpb` bundle points there rather than carryin
 
 Rolling pointers are ordering-aware. The Docker `latest`, `vX`, and `vX.Y` tags, the GitHub latest-release pointer, the docs `latest` alias, and the marketplace and registry entries follow a release only when it is the newest in the relevant series, so a patch release cut from an old `release/X.Y` branch never moves them back to older content. The Docker `rc` tag follows the same rule on the pre-release side: it moves only while the candidate's version is still ahead of the newest stable. This holds even when two releases overlap: each rolling channel checks the tag ordering again inside its own publish job. See [Image tags](https://pvliesdonk.github.io/scholar-mcp/unstable/deploy/docker/#image-tags) for the Docker tag list.
 
+The **Container cleanup** workflow prunes the registry every Monday. The newest stable tag by version is its cut-off: it deletes the untagged images built before that release, which are mostly earlier `edge` builds, and the `vX.Y.Z-rc.N` tags whose `X.Y.Z` is that version or lower. Stable tags, the rolling tags, and anything built after the cut-off stay. Dispatch it by hand to see the list first: a dispatched run is a dry run unless you clear its box.
+
 ## Testing a candidate's Claude Code plugin
 
 Every release attaches `scholar-mcp-plugin-<version>.zip`, and every merge to `main` produces the same archive as the `plugin-zip-edge` workflow artifact. Load one without installing anything:

@@ -2552,6 +2552,13 @@ while the candidate's version is still ahead of the newest stable. This holds
 even when two releases overlap: each rolling channel checks the tag
 ordering again inside its own publish job. See
 <a href="../../deploy/docker/#image-tags">Image tags</a> for the Docker tag list.</p>
+<p>The <strong>Container cleanup</strong> workflow prunes the registry every Monday. The
+newest stable tag by version is its cut-off: it deletes the untagged images
+built before that release, which are mostly earlier <code>edge</code> builds, and the
+<code>vX.Y.Z-rc.N</code> tags whose <code>X.Y.Z</code> is that version or lower. Stable tags, the
+rolling tags, and anything built after the cut-off stay. Dispatch it by hand
+to see the list first: a dispatched run is a dry run unless you clear its
+box.</p>
 <h2 id="testing-a-candidates-claude-code-plugin">Testing a candidate's Claude Code plugin<a class="headerlink" href="#testing-a-candidates-claude-code-plugin" title="Permanent link">&para;</a></h2>
 <p>Every release attaches <code>scholar-mcp-plugin-&lt;version&gt;.zip</code>, and every
 merge to <code>main</code> produces the same archive as the <code>plugin-zip-edge</code> workflow

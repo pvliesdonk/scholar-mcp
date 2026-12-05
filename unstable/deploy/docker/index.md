@@ -229,13 +229,14 @@ Records then render one `event key=value` line each. The packaged Debian and RPM
 
 ## Image tags
 
-| Tag          | Contents                                                     | Updated by                                           |
-| ------------ | ------------------------------------------------------------ | ---------------------------------------------------- |
-| `latest`     | Newest stable release                                        | Each stable release that is newest across all series |
-| `vX.Y.Z`     | That exact release (pre-releases included, as `vX.Y.Z-rc.N`) | Never (immutable)                                    |
-| `vX.Y`, `vX` | Newest stable release in that series                         | Each stable release that is newest in its series     |
-| `rc`         | Newest release candidate                                     | Each pre-release still ahead of `latest`             |
-| `edge`       | Newest commit on `main`                                      | Every merge to `main`                                |
+| Tag           | Contents                             | Updated by                                                              |
+| ------------- | ------------------------------------ | ----------------------------------------------------------------------- |
+| `latest`      | Newest stable release                | Each stable release that is newest across all series                    |
+| `vX.Y.Z`      | That exact stable release            | Never (immutable)                                                       |
+| `vX.Y.Z-rc.N` | That exact release candidate         | Never changed; deleted once a stable release at `vX.Y.Z` or above ships |
+| `vX.Y`, `vX`  | Newest stable release in that series | Each stable release that is newest in its series                        |
+| `rc`          | Newest release candidate             | Each pre-release still ahead of `latest`                                |
+| `edge`        | Newest commit on `main`              | Every merge to `main`                                                   |
 
 Rolling tags are ordering-aware: a patch release cut from an old `release/X.Y` branch after a newer stable has shipped updates its own series tags but never `latest`. The same rule governs `rc`: a candidate only moves the tag while its version is still ahead of the newest stable, so a candidate for an already-released version never pulls `rc` behind `latest`.
 
@@ -245,6 +246,10 @@ The three rolling tags answer different questions. Use `latest` to run released 
 docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' \
   ghcr.io/pvliesdonk/scholar-mcp:edge
 ```
+
+### Superseded images
+
+A weekly **Container cleanup** workflow deletes what the newest stable release has superseded: the `vX.Y.Z-rc.N` tags of that version and older, and the untagged images that earlier `edge` builds left behind before that release. Everything built after the newest stable stays, so you can still pull any `edge` build since then by its digest. Pin a stable tag or its digest for anything you need to keep.
 
 ## Environment variables
 

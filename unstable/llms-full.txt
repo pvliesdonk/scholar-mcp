@@ -767,13 +767,14 @@ Records then render one `event key=value` line each. The packaged Debian and RPM
 
 ## Image tags
 
-| Tag          | Contents                                                     | Updated by                                           |
-| ------------ | ------------------------------------------------------------ | ---------------------------------------------------- |
-| `latest`     | Newest stable release                                        | Each stable release that is newest across all series |
-| `vX.Y.Z`     | That exact release (pre-releases included, as `vX.Y.Z-rc.N`) | Never (immutable)                                    |
-| `vX.Y`, `vX` | Newest stable release in that series                         | Each stable release that is newest in its series     |
-| `rc`         | Newest release candidate                                     | Each pre-release still ahead of `latest`             |
-| `edge`       | Newest commit on `main`                                      | Every merge to `main`                                |
+| Tag           | Contents                             | Updated by                                                              |
+| ------------- | ------------------------------------ | ----------------------------------------------------------------------- |
+| `latest`      | Newest stable release                | Each stable release that is newest across all series                    |
+| `vX.Y.Z`      | That exact stable release            | Never (immutable)                                                       |
+| `vX.Y.Z-rc.N` | That exact release candidate         | Never changed; deleted once a stable release at `vX.Y.Z` or above ships |
+| `vX.Y`, `vX`  | Newest stable release in that series | Each stable release that is newest in its series                        |
+| `rc`          | Newest release candidate             | Each pre-release still ahead of `latest`                                |
+| `edge`        | Newest commit on `main`              | Every merge to `main`                                                   |
 
 Rolling tags are ordering-aware: a patch release cut from an old `release/X.Y` branch after a newer stable has shipped updates its own series tags but never `latest`. The same rule governs `rc`: a candidate only moves the tag while its version is still ahead of the newest stable, so a candidate for an already-released version never pulls `rc` behind `latest`.
 
@@ -783,6 +784,10 @@ The three rolling tags answer different questions. Use `latest` to run released 
 docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' \
   ghcr.io/pvliesdonk/scholar-mcp:edge
 ```
+
+### Superseded images
+
+A weekly **Container cleanup** workflow deletes what the newest stable release has superseded: the `vX.Y.Z-rc.N` tags of that version and older, and the untagged images that earlier `edge` builds left behind before that release. Everything built after the newest stable stays, so you can still pull any `edge` build since then by its digest. Pin a stable tag or its digest for anything you need to keep.
 
 ## Environment variables
 
@@ -3973,6 +3978,25 @@ Exit codes: 0: no changes, or synced with updates 1: hard failure (no body synce
 ## `scholar-mcp cache`
 
 Manage the Scholar MCP local cache.
+
+## `scholar-mcp cache stats`
+
+Show cache statistics (row counts, file size).
+
+| Option        | Env var | Default | Description               |
+| ------------- | ------- | ------- | ------------------------- |
+| `--cache-dir` |         |         | Override cache directory. |
+
+## `scholar-mcp cache clear`
+
+Clear cache entries.
+
+Without `--older-than`, wipes all cached data (preserves `id_aliases`). With `--older-than N`, removes only entries older than N days.
+
+| Option         | Env var | Default | Description                                    |
+| -------------- | ------- | ------- | ---------------------------------------------- |
+| `--older-than` |         |         | Only remove entries older than this many days. |
+| `--cache-dir`  |         |         | Override cache directory.                      |
 # Upgrade
 
 # Upgrade
@@ -4790,7 +4814,7 @@ gh secret set SONAR_TOKEN
 gh secret set CLAUDE_CODE_OAUTH_TOKEN
 ```
 
-`GITHUB_TOKEN` is provided by GitHub; nothing to configure. Dependency updates come from Renovate (`renovate.yml`), which reuses `RELEASE_TOKEN`, maintains `uv.lock` and merges patch and minor bumps once `CI Success` is green. `bootstrap.yml` enables auto-merge, applies the rulesets under `.github/rulesets/`, turns on private vulnerability reporting and Dependabot alerts, and fills the repository's About block from `pyproject.toml` on the first push; [repository protection](https://pvliesdonk.github.io/scholar-mcp/unstable/contribute/repository-protection/index.md) has the per-branch posture. GitHub Actions versions are updated in the template and arrive through template updates, not per repository.
+`GITHUB_TOKEN` is provided by GitHub; nothing to configure. Dependency updates come from Renovate (`renovate.yml`), which reuses `RELEASE_TOKEN`, maintains `uv.lock` and merges patch and minor bumps once `CI Success` is green. `bootstrap.yml` enables auto-merge, applies the rulesets under `.github/rulesets/`, turns on private vulnerability reporting and Dependabot alerts, and fills the repository's About block from `pyproject.toml` on the first push; [repository protection](https://pvliesdonk.github.io/scholar-mcp/unstable/contribute/repository-protection/index.md) has the per-branch posture. GitHub Actions versions and the `hatchling` build-backend bound in `pyproject.toml` are updated in the template and arrive through template updates, not per repository.
 
 ## The other pages here
 
@@ -4869,7 +4893,7 @@ A place that departs from this table counts as a decision only when an issue, a 
 
 ## Generated reference
 
-The Reference section is written from the code. `scripts/gen_reference.py` builds the server once and reads what it registers: every tool with its title, annotations, parameter schema and docstring; every resource and prompt; and the command line's commands and options. It writes `docs/reference/tools/<group>.md` (one page per group), `docs/reference/tools/index.md` (the jump table), `docs/reference/resources.md`, `docs/reference/prompts.md` and `docs/reference/cli.md`, and keeps the `GENERATED-NAV-TOOLS` region of `nav:` in step. The configuration pages are generated by `scripts/gen_config_surface.py` as before.
+The Reference section is written from the code. `scripts/gen_reference.py` builds the server once and reads what it registers: every tool with its title, annotations, parameter schema and docstring; every resource and prompt; and the command line's commands and options, descending into each command group so a sub-command gets its own section under its full path. It writes `docs/reference/tools/<group>.md` (one page per group), `docs/reference/tools/index.md` (the jump table), `docs/reference/resources.md`, `docs/reference/prompts.md` and `docs/reference/cli.md`, and keeps the `GENERATED-NAV-TOOLS` region of `nav:` in step. The configuration pages are generated by `scripts/gen_config_surface.py` as before.
 
 A fact on these pages changes at its source. The description a page shows is the description the server sends to clients, so the two cannot disagree; the `Returns:` and `Raises:` sections of a tool's docstring are published too, so they are held to site quality (Vale lints them). A tool's group is its `group:<slug>` tag when it has one, else the module that registers it, or that module's package when the module is called `register` (so the library's `_jobs.register` gives `jobs`). Each page has a `DOMAIN-INTRO` slot, and each tool and prompt a `DOMAIN-EXAMPLE-<name>` slot; those survive regeneration, and a slot whose tool no longer exists fails the run. Run `uv run python scripts/gen_reference.py` after changing a tool, resource, prompt or CLI option; pre-commit and CI fail while a page is stale.
 
@@ -4948,6 +4972,8 @@ Note the spelling. Tags and the changelog use SemVer (`vX.Y.Z-rc.N`); PyPI uses 
 Candidates need PyPI because the `.mcpb` bundle points there rather than carrying the code. Its manifest launches `uvx --from pvliesdonk-scholar-mcp[all]==<version>`, so a candidate absent from PyPI ships a bundle that fails on the tester's machine at install time. `edge` still publishes nothing to PyPI: it has no version identity to publish under.
 
 Rolling pointers are ordering-aware. The Docker `latest`, `vX`, and `vX.Y` tags, the GitHub latest-release pointer, the docs `latest` alias, and the marketplace and registry entries follow a release only when it is the newest in the relevant series, so a patch release cut from an old `release/X.Y` branch never moves them back to older content. The Docker `rc` tag follows the same rule on the pre-release side: it moves only while the candidate's version is still ahead of the newest stable. This holds even when two releases overlap: each rolling channel checks the tag ordering again inside its own publish job. See [Image tags](https://pvliesdonk.github.io/scholar-mcp/unstable/deploy/docker/#image-tags) for the Docker tag list.
+
+The **Container cleanup** workflow prunes the registry every Monday. The newest stable tag by version is its cut-off: it deletes the untagged images built before that release, which are mostly earlier `edge` builds, and the `vX.Y.Z-rc.N` tags whose `X.Y.Z` is that version or lower. Stable tags, the rolling tags, and anything built after the cut-off stay. Dispatch it by hand to see the list first: a dispatched run is a dry run unless you clear its box.
 
 ## Testing a candidate's Claude Code plugin
 

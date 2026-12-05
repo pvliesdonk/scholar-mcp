@@ -62,7 +62,8 @@
           "items": { "$ref": "#/$defs/option" }
         },
         "dockerVolume": { "type": "string", "pattern": "^/" },
-        "dockerPath": { "type": "string", "pattern": "^/" }
+        "dockerPath": { "type": "string", "pattern": "^/" },
+        "dockerVolumeReadOnly": { "type": "boolean" }
       },
       "allOf": [
         {
@@ -77,6 +78,11 @@
         {
           "if": { "required": ["dockerPath"] },
           "then": { "required": ["var"] }
+        },
+        {
+          "$comment": "dockerVolumeReadOnly marks the dockerVolume bind mount :ro (generators.js dockerVolumes). Without dockerVolume there is no mount to mark.",
+          "if": { "required": ["dockerVolumeReadOnly"] },
+          "then": { "required": ["dockerVolume"] }
         }
       ],
       "not": { "required": ["dockerVolume", "dockerPath"] }
