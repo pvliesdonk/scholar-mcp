@@ -634,6 +634,39 @@ def test_eprint_and_datacite_doi_win_over_an_arxiv_url(tmp_path: Path) -> None:
     assert _indexed(index, "dc").arxiv_id == "2101.00002"
 
 
+@pytest.mark.parametrize(
+    ("isbn", "expected"),
+    [
+        ("9780306406157 0306406152", "9780306406157"),
+        ("9781861972712 978-0-306-40615-7", "9781861972712"),
+        ("12345 9781861972712", "9781861972712"),
+        ("978 0 306 40615 7", "9780306406157"),
+        ("978-0-306-40615-7", "9780306406157"),
+        ("0-306-40615-2; 9781861972712", "9780306406157"),
+        ("1234; 9781861972712", "9781861972712"),
+        ("12-34; 56", "1234"),
+    ],
+    ids=[
+        "isbn13-and-its-isbn10",
+        "two-books",
+        "invalid-then-valid",
+        "one-isbn-spaced",
+        "one-isbn-hyphenated",
+        "semicolon-list",
+        "invalid-item-then-valid",
+        "invalid-kept",
+    ],
+)
+def test_isbn_field_with_several_isbns(
+    tmp_path: Path, isbn: str, expected: str
+) -> None:
+    """A Zotero ISBN field can hold several; the first valid one is indexed."""
+    index = _index_of(tmp_path, "@book{b, isbn = {" + isbn + "}}")
+    entry = _indexed(index, "b")
+    assert entry.isbn == expected
+    assert index.find_by_isbn(expected) is entry
+
+
 # -- loading, logging and reload -------------------------------------------
 
 

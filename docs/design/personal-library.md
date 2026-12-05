@@ -109,6 +109,14 @@ whether it is a PDF.
   version suffix (both identifier schemes); an ISBN as its ISBN-13 when the
   check digit is valid, so an ISBN-10 and its ISBN-13 match. Lookups
   normalise the query the same way.
+- **One ISBN per entry**: the first valid ISBN of an `isbn` field split on
+  `,` and `;`. A Zotero ISBN field can hold several separated by spaces
+  (#797), yet one ISBN may itself be written with spaces between its parts,
+  so a plain whitespace split would break it: an item is read whole first,
+  spaces and hyphens removed, and only when that is not a valid ISBN is it
+  split on whitespace. When no ISBN in the field is valid, the first item
+  is kept, normalised, so it still matches the same text. The other ISBNs
+  are not indexed.
 - **`number`** is kept as written, less its grouping braces: Zotero's
   BibLaTeX export protects a word with an inner capital, writing
   `{ISO} 9001:2015`, and a brace inside the identifier keeps it from

@@ -38,7 +38,7 @@ Each entry names its document in a `file` field. Two forms work:
 
 When a `file` field lists several files, separated by `;`, the first PDF counts.
 
-From each entry the server keeps the citation key, entry type, title, authors, year, `doi`, the arXiv identifier (`eprint` with `archivePrefix = {arXiv}`, or else a `doi` of the form `10.48550/arXiv.2101.00001`, or else a `url` of the form `https://arxiv.org/abs/2101.00001`), `isbn`, `number`, `keywords` and `url`. Identifiers match however they are written. Case does not matter for a DOI or an arXiv identifier, nor does a `https://doi.org/` or `arXiv:` prefix, and an arXiv version suffix is ignored, as is a subject class after the identifier (`2101.00001 [cs.CR]`). An ISBN-10 matches its ISBN-13.
+From each entry the server keeps the citation key, entry type, title, authors, year, `doi`, the arXiv identifier (`eprint` with `archivePrefix = {arXiv}`, or else a `doi` of the form `10.48550/arXiv.2101.00001`, or else a `url` of the form `https://arxiv.org/abs/2101.00001`), `isbn`, `number`, `keywords` and `url`. Identifiers match however they are written. Case does not matter for a DOI or an arXiv identifier, nor does a `https://doi.org/` or `arXiv:` prefix, and an arXiv version suffix is ignored, as is a subject class after the identifier (`2101.00001 [cs.CR]`). An ISBN-10 matches its ISBN-13. When `isbn` lists several ISBNs, separated by commas, semicolons or spaces, the first valid one counts.
 
 ## Find an entry
 

@@ -108,7 +108,8 @@ class LibraryEntry:
             ``archivePrefix`` (or biblatex ``eprinttype``) is ``arXiv``,
             else from a DataCite arXiv DOI (``10.48550/arXiv.<id>``), else
             from an ``arxiv.org/abs/<id>`` URL in ``url``.
-        isbn: The normalised ISBN, or ``None``.
+        isbn: The normalised ISBN, or ``None``; the first one when the
+            field lists several (see :func:`_first_isbn`).
         number: The ``number`` field as written, less its grouping braces
             (Zotero's BibLaTeX export writes ``{ISO} 9001:2015``): a report
             or standard number, or an issue number.
@@ -842,17 +843,43 @@ def arxiv_id_from_doi(doi: str) -> str | None:
 def _first_isbn(raw: str | None) -> str | None:
     """Return the first ISBN an ``isbn`` field lists, normalised.
 
+    Each comma- or semicolon-separated item is read by :func:`_isbn_key`.
+    The first valid ISBN wins, so one ISBN is indexed per entry; when none
+    is valid, the first item's key is kept, so an ISBN with a wrong check
+    digit still matches the same text.
+
     Args:
         raw: The field value; several ISBNs may be comma- or
-            semicolon-separated.
+            semicolon-separated, or space-separated as Zotero keeps them.
 
     Returns:
         The normalised ISBN, or ``None``.
     """
-    for candidate in _split_list(raw):
-        if key := normalize_isbn(candidate):
-            return key
-    return None
+    keys = [key for item in _split_list(raw) if (key := _isbn_key(item))]
+    return next((key for key in keys if checked_isbn13(key)), keys[0] if keys else None)
+
+
+def _isbn_key(item: str) -> str | None:
+    """Return the ISBN one item of an ``isbn`` field names, normalised.
+
+    The whole item is tried first, spaces and hyphens removed, because one
+    ISBN may be written with spaces between its parts (``978 0 306 40615
+    7``). Only when that is not a valid ISBN is the item read as several,
+    split on whitespace (a Zotero ISBN field can hold several): the first
+    valid one wins. When none is valid the whole item is kept, normalised,
+    as before.
+
+    Args:
+        item: One item of the field.
+
+    Returns:
+        The normalised ISBN, or ``None`` when the item is empty.
+    """
+    whole = normalize_isbn(item)
+    if whole is None or checked_isbn13(whole):
+        return whole
+    tokens = (checked_isbn13(token) for token in item.split())
+    return next((token for token in tokens if token), whole)
 
 
 def _split_list(raw: str | None) -> tuple[str, ...]:
