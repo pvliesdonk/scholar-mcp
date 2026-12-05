@@ -11,6 +11,7 @@
     "SCHOLAR_MCP_OIDC_JWT_SIGNING_KEY",
     "SCHOLAR_GITHUB_TOKEN",
     "SCHOLAR_MCP_S2_API_KEY",
+    "SCHOLAR_MCP_DOCLING_API_KEY",
     "SCHOLAR_MCP_VLM_API_KEY",
     "SCHOLAR_MCP_OPENALEX_API_KEY",
     "SCHOLAR_MCP_EPO_CONSUMER_SECRET",
@@ -487,6 +488,14 @@
       "type": "text",
       "var": "SCHOLAR_MCP_DOCLING_URL",
       "help": "Base URL of a running docling-serve instance for PDF conversion (e.g. http://localhost:5001). When unset, PDF conversion tools return an error.",
+      "advancedGroup": "PDF conversion"
+    },
+    {
+      "id": "docling_api_key",
+      "label": "Docling Api Key",
+      "type": "text",
+      "var": "SCHOLAR_MCP_DOCLING_API_KEY",
+      "help": "API key for a docling-serve instance that requires one (its DOCLING_SERVE_API_KEY), sent as the X-Api-Key header on every request to it. Leave unset for an instance without a key.",
       "advancedGroup": "PDF conversion"
     },
     {

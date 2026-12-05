@@ -3574,6 +3574,12 @@ the keepalive. Do not rely on it alone.</p>
 <td>Base URL of a running docling-serve instance for PDF conversion (such as http://localhost:5001). When unset, PDF conversion tools return an error.</td>
 </tr>
 <tr>
+<td><code>SCHOLAR_MCP_DOCLING_API_KEY</code></td>
+<td>(none)</td>
+<td>No</td>
+<td>API key for a docling-serve instance that requires one (its DOCLING_SERVE_API_KEY), sent as the X-Api-Key header on every request to it. Leave unset for an instance without a key.</td>
+</tr>
+<tr>
 <td><code>SCHOLAR_MCP_VLM_API_URL</code></td>
 <td>(none)</td>
 <td>No</td>

@@ -2719,9 +2719,12 @@
 <div class="highlight"><pre><span></span><code><span class="nb">export</span><span class="w"> </span><span class="nv">SCHOLAR_MCP_DOCLING_URL</span><span class="o">=</span>http://localhost:5001
 <span class="nb">export</span><span class="w"> </span><span class="nv">SCHOLAR_MCP_READ_ONLY</span><span class="o">=</span><span class="nb">false</span>
 </code></pre></div>
+<p>If your docling-serve requires an API key (its <code>DOCLING_SERVE_API_KEY</code>), give scholar-mcp the same value. It is sent as the <code>X-Api-Key</code> header on every request to docling-serve:</p>
+<div class="highlight"><pre><span></span><code><span class="nb">export</span><span class="w"> </span><span class="nv">SCHOLAR_MCP_DOCLING_API_KEY</span><span class="o">=</span>your-docling-key
+</code></pre></div>
 <h3 id="3-verify">3. Verify<a class="headerlink" href="#3-verify" title="Permanent link">&para;</a></h3>
 <p>Start the server and check the logs. You should see:</p>
-<div class="highlight"><pre><span></span><code>INFO scholar_mcp.domain: docling_configured url=http://localhost:5001
+<div class="highlight"><pre><span></span><code>INFO scholar_mcp.domain: docling_configured url=http://localhost:5001 api_key=unset
 </code></pre></div>
 <h2 id="tools">Tools<a class="headerlink" href="#tools" title="Permanent link">&para;</a></h2>
 <p>Four tools are available once configured:</p>
