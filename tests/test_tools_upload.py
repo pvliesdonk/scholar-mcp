@@ -6,7 +6,7 @@ import asyncio
 import json
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlparse
 
 import httpx
@@ -164,14 +164,14 @@ def _mock_paper(router: respx.MockRouter, record: dict[str, Any]) -> None:
 async def _call(mcp: FastMCP, args: dict[str, Any]) -> dict[str, Any]:
     async with Client(mcp) as client:
         result = await client.call_tool(UPLOAD_TOOL, args)
-    return json.loads(result.content[0].text)
+    return cast("dict[str, Any]", json.loads(result.content[0].text))
 
 
 async def _call_error(mcp: FastMCP, args: dict[str, Any]) -> str:
     async with Client(mcp) as client:
         result = await client.call_tool(UPLOAD_TOOL, args, raise_on_error=False)
     assert result.is_error, result
-    return result.content[0].text
+    return cast("str", result.content[0].text)
 
 
 async def _put(mcp: FastMCP, url: str, body: bytes) -> int:
@@ -301,7 +301,7 @@ async def _fetch_without_pdf(mcp: FastMCP) -> dict[str, Any]:
         _mock_paper(router, {"paperId": "p9", "openAccessPdf": None, "externalIds": {}})
         async with Client(mcp) as client:
             result = await client.call_tool("fetch_and_convert", {"identifier": "p9"})
-    return json.loads(result.content[0].text)
+    return cast("dict[str, Any]", json.loads(result.content[0].text))
 
 
 async def test_no_pdf_payload_mentions_upload_on_http(http_server: FastMCP) -> None:

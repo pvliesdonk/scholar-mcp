@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from typing import Any, cast
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MCPB_DIR = REPO_ROOT / "packaging" / "mcpb"
@@ -35,7 +36,7 @@ def test_mcpb_server_shim_calls_main_serve() -> None:
     assert "sys.argv" in content
 
 
-def _load_manifest_template() -> dict:  # type: ignore[type-arg]
+def _load_manifest_template() -> dict[str, Any]:
     """Load the mcpb manifest template with ${VERSION} replaced by a literal."""
     template = (MCPB_DIR / "manifest.json.in").read_text(encoding="utf-8")
     # Guard: ${DOCUMENTS} is a runtime placeholder for the host's document
@@ -53,7 +54,7 @@ def _load_manifest_template() -> dict:  # type: ignore[type-arg]
         "${DOCUMENTS} was lost during template rendering — "
         "envsubst must be called with '${VERSION}' argument to restrict substitution"
     )
-    return json.loads(rendered)
+    return cast("dict[str, Any]", json.loads(rendered))
 
 
 def test_mcpb_manifest_template_valid_and_complete() -> None:
@@ -99,10 +100,10 @@ def test_mcpb_pyproject_template_pins_versioned_package() -> None:
     assert 'requires-python = ">=3.11"' in template
 
 
-def _load_plugin_json() -> dict:  # type: ignore[type-arg]
+def _load_plugin_json() -> dict[str, Any]:
     """Load the Claude Code plugin.json metadata file."""
     path = PLUGIN_DIR / ".claude-plugin" / "plugin.json"
-    return json.loads(path.read_text(encoding="utf-8"))
+    return cast("dict[str, Any]", json.loads(path.read_text(encoding="utf-8")))
 
 
 def test_claude_code_plugin_json_shape() -> None:
@@ -120,10 +121,10 @@ def test_claude_code_plugin_json_shape() -> None:
     assert all(p.isdigit() for p in parts), f"expected X.Y.Z semver, got {version!r}"
 
 
-def _load_plugin_mcp_json() -> dict:  # type: ignore[type-arg]
+def _load_plugin_mcp_json() -> dict[str, Any]:
     """Load the Claude Code .mcp.json server launch config."""
     path = PLUGIN_DIR / ".mcp.json"
-    return json.loads(path.read_text(encoding="utf-8"))
+    return cast("dict[str, Any]", json.loads(path.read_text(encoding="utf-8")))
 
 
 def test_plugin_mcp_json_pinned_and_matches_plugin_version() -> None:

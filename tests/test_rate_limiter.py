@@ -2,6 +2,7 @@ import asyncio
 
 import httpx
 import pytest
+import respx
 
 from scholar_mcp._rate_limiter import (
     RateLimitedError,
@@ -11,7 +12,7 @@ from scholar_mcp._rate_limiter import (
 )
 
 
-async def test_delay_between_requests():
+async def test_delay_between_requests() -> None:
     limiter = RateLimiter(delay=0.05)
     t0 = asyncio.get_event_loop().time()
     await limiter.acquire()
@@ -20,11 +21,11 @@ async def test_delay_between_requests():
     assert elapsed >= 0.04  # at least one delay cycle
 
 
-async def test_retry_on_429(respx_mock):  # noqa: ARG001
+async def test_retry_on_429(respx_mock: respx.MockRouter) -> None:  # noqa: ARG001
     limiter = RateLimiter(delay=0.0)
     call_count = 0
 
-    async def flaky():
+    async def flaky() -> str:
         nonlocal call_count
         call_count += 1
         if call_count < 3:
@@ -40,10 +41,10 @@ async def test_retry_on_429(respx_mock):  # noqa: ARG001
     assert call_count == 3
 
 
-async def test_retry_exhausted():
+async def test_retry_exhausted() -> None:
     limiter = RateLimiter(delay=0.0)
 
-    async def always_429():
+    async def always_429() -> None:
         raise httpx.HTTPStatusError(
             "rate limited",
             request=httpx.Request("GET", "http://x"),

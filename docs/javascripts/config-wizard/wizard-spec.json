@@ -350,7 +350,8 @@
           "both"
         ]
       },
-      "dockerVolume": "/etc/scholar-mcp/tokens.toml"
+      "dockerVolume": "/etc/scholar-mcp/tokens.toml",
+      "dockerVolumeReadOnly": true
     },
     {
       "id": "bearer_default_subject",

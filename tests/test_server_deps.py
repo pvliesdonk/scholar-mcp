@@ -2,13 +2,14 @@
 
 import asyncio
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from scholar_mcp._cache import ScholarCache
 from scholar_mcp._enrichment import EnrichmentPipeline
 from scholar_mcp._s2_client import KeepaliveStatus, S2Client
-from scholar_mcp._server_deps import server_lifespan
+from scholar_mcp._server_deps import bind_config, server_lifespan
 from scholar_mcp.config import ProjectConfig
 from scholar_mcp.domain import (
     Service,
@@ -19,6 +20,11 @@ from scholar_mcp.domain import (
 from tests.conftest import tasks_server
 
 
+def _runs_keepalive(task: asyncio.Task[Any]) -> bool:
+    """Whether *task* is running the S2 keepalive coroutine."""
+    return getattr(task.get_coro(), "__qualname__", None) == "run_keepalive"
+
+
 def test_build_enrichment_pipeline() -> None:
     """Pipeline builder returns an EnrichmentPipeline with registered enrichers."""
     pipeline = _build_enrichment_pipeline()
@@ -27,14 +33,14 @@ def test_build_enrichment_pipeline() -> None:
     assert len(pipeline._phases) >= 2
 
 
-async def test_start_s2_keepalive_returns_none_without_key():
+async def test_start_s2_keepalive_returns_none_without_key() -> None:
     """No keepalive task is created when no S2 API key is configured."""
     client = S2Client(api_key=None, delay=0.0)
     task = _start_s2_keepalive(client, api_key=None, status=KeepaliveStatus())
     assert task is None
 
 
-async def test_start_s2_keepalive_creates_task_with_key():
+async def test_start_s2_keepalive_creates_task_with_key() -> None:
     """A keepalive task is created and cancellable when an S2 API key is configured."""
     client = S2Client(api_key="fake-key", delay=0.0)
     task = _start_s2_keepalive(client, api_key="fake-key", status=KeepaliveStatus())
@@ -53,21 +59,16 @@ async def test_lifespan_starts_and_cancels_keepalive_with_key(
     monkeypatch.setenv("SCHOLAR_MCP_S2_API_KEY", "fake-key")
     monkeypatch.setenv("SCHOLAR_MCP_CACHE_DIR", str(tmp_path))
     app = tasks_server(name="test")
+    bind_config(app, ProjectConfig.from_env())
 
     with caplog.at_level("INFO", logger="scholar_mcp.domain"):
         async with server_lifespan(app) as ctx:
             assert ctx["service"].s2 is not None
-            tasks_while_open = {
-                t
-                for t in asyncio.all_tasks()
-                if t.get_coro().__qualname__ == "run_keepalive"
-            }
+            tasks_while_open = {t for t in asyncio.all_tasks() if _runs_keepalive(t)}
             assert len(tasks_while_open) == 1
 
     assert "s2_keepalive_started interval_days=7" in caplog.text
-    tasks_after_close = {
-        t for t in asyncio.all_tasks() if t.get_coro().__qualname__ == "run_keepalive"
-    }
+    tasks_after_close = {t for t in asyncio.all_tasks() if _runs_keepalive(t)}
     assert not tasks_after_close
 
 
@@ -79,15 +80,12 @@ async def test_lifespan_does_not_start_keepalive_without_key(
     monkeypatch.delenv("SCHOLAR_MCP_S2_API_KEY", raising=False)
     monkeypatch.setenv("SCHOLAR_MCP_CACHE_DIR", str(tmp_path))
     app = tasks_server(name="test")
+    bind_config(app, ProjectConfig.from_env())
 
     with caplog.at_level("INFO", logger="scholar_mcp.domain"):
         async with server_lifespan(app) as ctx:
             assert ctx["service"].s2 is not None
-            tasks_while_open = {
-                t
-                for t in asyncio.all_tasks()
-                if t.get_coro().__qualname__ == "run_keepalive"
-            }
+            tasks_while_open = {t for t in asyncio.all_tasks() if _runs_keepalive(t)}
             assert not tasks_while_open
 
     assert "s2_keepalive_not_started reason=no_api_key" in caplog.text
@@ -104,6 +102,7 @@ async def test_lifespan_builds_and_closes_docling_when_configured(
     monkeypatch.setenv("SCHOLAR_MCP_VLM_API_KEY", "fake-key")
     monkeypatch.setenv("SCHOLAR_MCP_VLM_MODEL", "gpt-4o")
     app = tasks_server(name="test")
+    bind_config(app, ProjectConfig.from_env())
 
     with caplog.at_level("INFO", logger="scholar_mcp.domain"):
         async with server_lifespan(app) as ctx:
@@ -139,7 +138,7 @@ async def test_start_failure_closes_what_was_already_built(
     exit stack closes earlier resources instead of stranding them (#230).
     """
     monkeypatch.setenv("SCHOLAR_MCP_CACHE_DIR", str(tmp_path))
-    service = Service()
+    service = Service(ProjectConfig.from_env())
 
     async def boom(self: object) -> None:  # noqa: ARG001
         raise RuntimeError("cache unavailable")
@@ -158,7 +157,7 @@ async def test_stop_is_idempotent(
 ) -> None:
     """A second ``stop`` after a clean shutdown is a no-op."""
     monkeypatch.setenv("SCHOLAR_MCP_CACHE_DIR", str(tmp_path))
-    service = Service()
+    service = Service(ProjectConfig.from_env())
     await service.start()
     await service.stop()
     await service.stop()
@@ -187,7 +186,7 @@ async def test_start_failure_closes_a_partially_opened_cache(
     monkeypatch.setattr("scholar_mcp.domain.ScholarCache", RecordingCache)
     monkeypatch.setattr("scholar_mcp._cache._apply_migrations", failing_migrations)
 
-    service = Service()
+    service = Service(ProjectConfig.from_env())
     with pytest.raises(RuntimeError, match="migration failed"):
         await service.start()
 

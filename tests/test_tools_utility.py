@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
@@ -24,6 +26,7 @@ from scholar_mcp._epo_client import EpoClient
 from scholar_mcp._tools_utility import enrich_paper, register_utility_tools
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
+from tests.fixtures.mocks import install
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 OA_BASE = "https://api.openalex.org"
@@ -45,23 +48,27 @@ _BIBLIO_RESULT = {
 
 def _make_epo_client(
     *,
-    biblio_result: dict | None = None,
+    biblio_result: dict[str, Any] | None = None,
     raise_on_biblio: Exception | None = None,
 ) -> EpoClient:
     """Return a mock EpoClient with configurable responses."""
     mock_ops = MagicMock()
     client = EpoClient(consumer_key="k", consumer_secret="s", _client=mock_ops)
     if raise_on_biblio is not None:
-        client.get_biblio = AsyncMock(side_effect=raise_on_biblio)
+        install(client, "get_biblio", AsyncMock(side_effect=raise_on_biblio))
     else:
-        client.get_biblio = AsyncMock(return_value=biblio_result or _BIBLIO_RESULT)
+        install(
+            client,
+            "get_biblio",
+            AsyncMock(return_value=biblio_result or _BIBLIO_RESULT),
+        )
     return client
 
 
 @pytest.fixture
 def mcp(service: Service, slow_jobs: Jobs) -> FastMCP:
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -75,7 +82,7 @@ def mcp_with_epo(service: Service, slow_jobs: Jobs) -> FastMCP:
     service.epo = _make_epo_client()
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -212,7 +219,7 @@ async def test_batch_resolve_retries_on_429(
         respx.post(f"{S2_BASE}/paper/batch").mock(side_effect=_side_effect)
 
         @asynccontextmanager
-        async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+        async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
             yield {"service": service}
 
         app = tasks_server("test", lifespan=lifespan)
@@ -385,7 +392,7 @@ async def test_enrich_paper_retries_on_429(
         )
 
         @asynccontextmanager
-        async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+        async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
             yield {"service": service}
 
         app = tasks_server("test", lifespan=lifespan)
@@ -477,7 +484,7 @@ async def test_batch_resolve_patent_resolve_failed(
     service.epo = _make_epo_client(raise_on_biblio=RuntimeError("EPO down"))
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -504,7 +511,7 @@ async def test_batch_resolve_patent_not_found_empty_biblio(
     )
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -566,7 +573,7 @@ async def test_batch_resolve_patent_throttled_degrades_that_entry(
     service.epo = _make_epo_client(raise_on_biblio=EpoRateLimitedError("red"))
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -753,7 +760,7 @@ async def test_batch_resolve_promotes_when_slow(
     respx_mock.post("/paper/batch").mock(side_effect=slow)
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -804,7 +811,7 @@ async def test_batch_resolve_reports_quota_exhaustion_per_entry(
         )
 
         @asynccontextmanager
-        async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+        async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
             yield {"service": service}
 
         app = tasks_server("test", lifespan=lifespan)
@@ -831,7 +838,7 @@ async def test_enrich_paper_reports_a_sustained_rate_limit_as_retryable(
         respx.get(f"{S2_BASE}/paper/p1").mock(return_value=httpx.Response(429))
 
         @asynccontextmanager
-        async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+        async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
             yield {"service": service}
 
         app = tasks_server("test", lifespan=lifespan)
@@ -907,8 +914,8 @@ _OA_WORK = {
 
 
 async def _resolve_via_openalex(
-    mcp: FastMCP, work: dict, fields: str, doi: str = "10.1038/nature14539"
-) -> dict:
+    mcp: FastMCP, work: dict[str, Any], fields: str, doi: str = "10.1038/nature14539"
+) -> dict[str, Any]:
     with respx.mock:
         respx.post(f"{S2_BASE}/paper/batch").mock(
             return_value=httpx.Response(200, json=[None])
@@ -922,7 +929,7 @@ async def _resolve_via_openalex(
             )
     entry = json.loads(result.content[0].text)["results"][0]
     assert entry["source"] == "openalex"
-    return entry["paper"]
+    return cast("dict[str, Any]", entry["paper"])
 
 
 async def test_openalex_fallback_compact_has_exactly_the_compact_keys(
@@ -1107,7 +1114,7 @@ async def test_batch_resolve_patent_404_is_not_found(
     service.epo = _make_epo_client(raise_on_biblio=_ops_404())
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)

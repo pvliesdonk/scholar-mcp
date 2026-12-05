@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -19,6 +21,7 @@ from scholar_mcp._epo_client import (
     EpoQuotaExhaustedError,
     EpoRateLimitedError,
 )
+from scholar_mcp._record_types import PatentRecord
 from scholar_mcp._tools_patent import (
     _build_cql,
     _fetch_patent_sections,
@@ -26,6 +29,7 @@ from scholar_mcp._tools_patent import (
 )
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
+from tests.fixtures.mocks import install, mocked
 
 # ---------------------------------------------------------------------------
 # Inline fixtures
@@ -201,13 +205,13 @@ def test_build_cql_no_criteria_raises() -> None:
 
 def _make_epo_client(
     *,
-    search_result: dict | None = None,
-    biblio_result: dict | None = None,
+    search_result: dict[str, Any] | None = None,
+    biblio_result: dict[str, Any] | None = None,
     claims_result: str = "1. A method for testing.",
     description_result: str = "Test description text.",
     family_result: list[dict[str, str]] | None = None,
     legal_result: list[dict[str, str]] | None = None,
-    citations_result: dict | None = None,
+    citations_result: dict[str, Any] | None = None,
     raise_on_search: Exception | None = None,
     raise_on_biblio: Exception | None = None,
 ) -> EpoClient:
@@ -215,25 +219,48 @@ def _make_epo_client(
     mock_ops = MagicMock()
     client = EpoClient(consumer_key="k", consumer_secret="s", _client=mock_ops)
     if raise_on_search is not None:
-        client.search = AsyncMock(side_effect=raise_on_search)
+        install(client, "search", AsyncMock(side_effect=raise_on_search))
     else:
-        client.search = AsyncMock(return_value=search_result or _SEARCH_RESULT)
+        install(
+            client, "search", AsyncMock(return_value=search_result or _SEARCH_RESULT)
+        )
     if raise_on_biblio is not None:
-        client.get_biblio = AsyncMock(side_effect=raise_on_biblio)
+        install(client, "get_biblio", AsyncMock(side_effect=raise_on_biblio))
     else:
-        client.get_biblio = AsyncMock(return_value=biblio_result or _BIBLIO_RESULT)
-    client.get_claims = AsyncMock(return_value=claims_result)
-    client.get_description = AsyncMock(return_value=description_result)
-    client.get_family = AsyncMock(
-        return_value=family_result
-        or [{"country": "EP", "number": "1234567", "kind": "A1", "date": "2020-01-15"}]
+        install(
+            client,
+            "get_biblio",
+            AsyncMock(return_value=biblio_result or _BIBLIO_RESULT),
+        )
+    install(client, "get_claims", AsyncMock(return_value=claims_result))
+    install(client, "get_description", AsyncMock(return_value=description_result))
+    install(
+        client,
+        "get_family",
+        AsyncMock(
+            return_value=family_result
+            or [
+                {
+                    "country": "EP",
+                    "number": "1234567",
+                    "kind": "A1",
+                    "date": "2020-01-15",
+                }
+            ]
+        ),
     )
-    client.get_legal = AsyncMock(
-        return_value=legal_result
-        or [{"date": "2020-01-15", "code": "PUB", "description": "Published"}]
+    install(
+        client,
+        "get_legal",
+        AsyncMock(
+            return_value=legal_result
+            or [{"date": "2020-01-15", "code": "PUB", "description": "Published"}]
+        ),
     )
-    client.get_citations = AsyncMock(
-        return_value=citations_result or {"patent_refs": [], "npl_refs": []}
+    install(
+        client,
+        "get_citations",
+        AsyncMock(return_value=citations_result or {"patent_refs": [], "npl_refs": []}),
     )
     return client
 
@@ -250,7 +277,7 @@ def mcp_with_epo(service: Service, epo_client: EpoClient, slow_jobs: Jobs) -> Fa
     service.epo = epo_client
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -297,7 +324,7 @@ async def test_search_patents_uses_cache(
     service.epo = epo_client
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -308,7 +335,7 @@ async def test_search_patents_uses_cache(
     data = json.loads(result.content[0].text)
     assert data["total_count"] == 99
     # EPO API should not have been called
-    epo_client.search.assert_not_called()  # type: ignore[union-attr]
+    mocked(epo_client.search).assert_not_called()
 
 
 async def test_search_patents_different_offsets_different_cache_entries(
@@ -356,7 +383,7 @@ async def test_search_patents_retries_when_throttled(
     service.epo = epo
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -377,7 +404,7 @@ async def test_search_patents_with_filters(
     service.epo = epo_client
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -394,7 +421,7 @@ async def test_search_patents_with_filters(
             },
         )
     # Verify that the CQL passed to the EPO client contains the expected clauses
-    call_args = epo_client.search.call_args  # type: ignore[union-attr]
+    call_args = mocked(epo_client.search).call_args
     cql_used = (
         call_args.args[0] if call_args.args else call_args.kwargs.get("cql_query", "")
     )
@@ -411,7 +438,7 @@ async def test_search_patents_range_from_limit_offset(
     service.epo = epo_client
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -421,7 +448,7 @@ async def test_search_patents_range_from_limit_offset(
         await client.call_tool(
             "search_patents", {"query": "test", "limit": 5, "offset": 10}
         )
-    call_args = epo_client.search.call_args  # type: ignore[union-attr]
+    call_args = mocked(epo_client.search).call_args
     assert call_args.kwargs.get("range_begin") == 11  # offset+1 (1-based)
     assert call_args.kwargs.get("range_end") == 15  # offset+limit
 
@@ -449,7 +476,7 @@ async def test_get_patent_caches_result(
     service.epo = epo_client
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -467,7 +494,7 @@ async def test_get_patent_cache_hit_skips_api(
     service: Service, epo_client: EpoClient, slow_jobs: Jobs
 ) -> None:
     """get_patent returns cached biblio without calling EPO API."""
-    cached_biblio = {
+    cached_biblio: PatentRecord = {
         "title": "Cached Patent",
         "applicants": {"original": [], "standardised": ["CACHED CORP"]},
         "publication_number": "EP.9999999.B1",
@@ -477,7 +504,7 @@ async def test_get_patent_cache_hit_skips_api(
     service.epo = epo_client
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -487,7 +514,7 @@ async def test_get_patent_cache_hit_skips_api(
         result = await client.call_tool("get_patent", {"patent_number": "EP9999999B1"})
     data = json.loads(result.content[0].text)
     assert data["biblio"]["title"] == "Cached Patent"
-    epo_client.get_biblio.assert_not_called()  # type: ignore[union-attr]
+    mocked(epo_client.get_biblio).assert_not_called()
 
 
 async def test_get_patent_invalid_number_returns_error(
@@ -508,7 +535,7 @@ async def test_get_patent_default_sections_biblio_only(
     service.epo = epo_client
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -589,7 +616,7 @@ async def test_get_patent_empty_biblio_returns_error(
     service.epo = epo
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -627,7 +654,7 @@ async def test_get_patent_not_found_without_biblio_section(
     service.epo = epo
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -661,7 +688,7 @@ async def test_get_patent_retries_when_throttled(
     service.epo = epo
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -683,7 +710,7 @@ async def test_get_patent_no_epo_client_returns_error(
     service.epo = None
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -703,7 +730,7 @@ async def test_search_patents_no_epo_client_returns_error(
     service.epo = None
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -754,7 +781,7 @@ async def test_fetch_sections_uses_cache(service: Service) -> None:
         cache=service.cache,
     )
     assert result["claims"] == "Cached claims"
-    epo.get_claims.assert_not_called()  # type: ignore[union-attr]
+    mocked(epo.get_claims).assert_not_called()
 
 
 async def test_fetch_sections_caches_results(service: Service) -> None:
@@ -784,7 +811,7 @@ async def test_get_patent_all_sections_via_tool(
     service.epo = epo
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -814,6 +841,7 @@ async def test_get_patent_all_sections_via_tool(
 async def test_get_patent_citations_section(
     service: Service,
     slow_jobs: Jobs,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """get_patent with sections=['citations'] returns citation data."""
     citations_data = {
@@ -828,10 +856,10 @@ async def test_get_patent_citations_section(
     # S2 knows no paper for the DOI. Stubbed so the NPL path never reaches the
     # live API: an anonymous, throttled call here once cost CI minutes (#548).
     batch_resolve = AsyncMock(return_value=[None])
-    service.s2.batch_resolve = batch_resolve  # type: ignore[assignment]
+    monkeypatch.setattr(service.s2, "batch_resolve", batch_resolve)
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -848,6 +876,7 @@ async def test_get_patent_citations_section(
     assert len(data["citations"]["npl_refs"]) == 2
     # Only the reference with a DOI is sent to S2; it resolves to nothing, so
     # the entry keeps its DOI and has no paper.
+    assert batch_resolve.await_args is not None
     assert batch_resolve.await_args.args[0] == ["DOI:10.1234/test"]
     first = data["citations"]["npl_refs"][0]
     assert first["confidence"] is None
@@ -858,6 +887,7 @@ async def test_get_patent_citations_section(
 async def test_citations_npl_resolution_with_s2(
     service: Service,
     slow_jobs: Jobs,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """NPL references with DOIs are resolved via S2 when available."""
     citations_data = {
@@ -871,12 +901,13 @@ async def test_citations_npl_resolution_with_s2(
     service.epo = epo
 
     # Mock S2 batch_resolve to return a paper for the DOI
-    service.s2.batch_resolve = AsyncMock(  # type: ignore[assignment]
+    batch_resolve = AsyncMock(
         return_value=[{"paperId": "abc123", "title": "Smith Paper"}]
     )
+    monkeypatch.setattr(service.s2, "batch_resolve", batch_resolve)
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -900,6 +931,7 @@ async def test_citations_npl_resolution_with_s2(
 async def test_get_patent_npl_resolution_reads_the_doi_from_raw_text(
     service: Service,
     slow_jobs: Jobs,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A DOI in https://doi.org/ or "DOI 10." form is resolved (#482).
 
@@ -918,12 +950,13 @@ async def test_get_patent_npl_resolution_reads_the_doi_from_raw_text(
         ],
     }
     service.epo = _make_epo_client(citations_result=citations_data)
-    service.s2.batch_resolve = AsyncMock(  # type: ignore[assignment]
+    batch_resolve = AsyncMock(
         return_value=[{"paperId": "p1", "title": "Deep learning"}, None]
     )
+    monkeypatch.setattr(service.s2, "batch_resolve", batch_resolve)
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -935,8 +968,9 @@ async def test_get_patent_npl_resolution_reads_the_doi_from_raw_text(
             {"patent_number": "EP1234567A1", "sections": ["citations"]},
         )
     npl = json.loads(result.content[0].text)["citations"]["npl_refs"]
-    service.s2.batch_resolve.assert_awaited_once()
-    assert service.s2.batch_resolve.await_args.args[0] == [
+    batch_resolve.assert_awaited_once()
+    assert batch_resolve.await_args is not None
+    assert batch_resolve.await_args.args[0] == [
         "DOI:10.1038/nature14539",
         "DOI:10.1109/TSM.2017.2676245",
     ]
@@ -965,7 +999,7 @@ async def test_get_citing_patents_returns_results(
     service.epo = epo
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -995,7 +1029,7 @@ async def test_get_citing_patents_empty_results(
     service.epo = epo
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -1019,7 +1053,7 @@ async def test_get_citing_patents_no_epo_returns_error(
     service.epo = None
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -1043,7 +1077,7 @@ async def test_get_citing_patents_throttle_survives_retries(
     service.epo = epo
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -1083,7 +1117,7 @@ async def test_npl_chapter_info_parsed(
     service.s2.match_title = AsyncMock(return_value=None)  # type: ignore[method-assign]
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -1121,7 +1155,7 @@ async def test_npl_no_chapter_info(
     service.epo = epo
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -1141,6 +1175,7 @@ async def test_npl_no_chapter_info(
 async def test_npl_chapter_info_with_s2_resolution(
     service: Service,
     slow_jobs: Jobs,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """NPL chapter_info is attached even when S2 resolution succeeds."""
     citations_data = {
@@ -1156,12 +1191,13 @@ async def test_npl_chapter_info_with_s2_resolution(
     service.epo = epo
 
     # Mock S2 batch_resolve to return a paper for the DOI
-    service.s2.batch_resolve = AsyncMock(  # type: ignore[assignment]
+    batch_resolve = AsyncMock(
         return_value=[{"paperId": "abc123", "title": "Smith Paper"}]
     )
+    monkeypatch.setattr(service.s2, "batch_resolve", batch_resolve)
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -1253,18 +1289,18 @@ def test_fetch_patent_pdf_no_epo_client(service: Service, slow_jobs: Jobs) -> No
     """Returns error when EPO is not configured."""
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
     register_patent_tools(app, slow_jobs)
 
-    async def run() -> dict:
+    async def run() -> dict[str, Any]:
         async with Client(app) as client:
             result = await client.call_tool(
                 "fetch_patent_pdf", {"patent_number": "EP3491801B1"}
             )
-        return json.loads(result.content[0].text)
+        return cast("dict[str, Any]", json.loads(result.content[0].text))
 
     data = asyncio.run(run())
     assert "error" in data
@@ -1276,18 +1312,18 @@ def test_fetch_patent_pdf_invalid_number(service: Service, slow_jobs: Jobs) -> N
     service.epo = _make_epo_client()
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
     register_patent_tools(app, slow_jobs)
 
-    async def run() -> dict:
+    async def run() -> dict[str, Any]:
         async with Client(app) as client:
             result = await client.call_tool(
                 "fetch_patent_pdf", {"patent_number": "NOTAPATENT"}
             )
-        return json.loads(result.content[0].text)
+        return cast("dict[str, Any]", json.loads(result.content[0].text))
 
     data = asyncio.run(run())
     assert "error" in data
@@ -1305,7 +1341,7 @@ def test_fetch_patent_pdf_promotes_when_slow(service: Service, jobs: Jobs) -> No
     service.epo = epo
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -1314,7 +1350,7 @@ def test_fetch_patent_pdf_promotes_when_slow(service: Service, jobs: Jobs) -> No
     )
     register_job_tools(app, jobs)
 
-    async def run() -> dict:
+    async def run() -> dict[str, Any]:
         async with PlainClient(app) as client:
             result = await client.call_tool(
                 "fetch_patent_pdf", {"patent_number": "EP3491801B1"}
@@ -1330,7 +1366,7 @@ def test_fetch_patent_pdf_promotes_when_slow(service: Service, jobs: Jobs) -> No
                 )
                 data = json.loads(polled.content[0].text)
                 if data["status"] != "working":
-                    return data
+                    return cast("dict[str, Any]", data)
                 await asyncio.sleep(0.05)
         raise TimeoutError("job did not settle")
 
@@ -1351,13 +1387,13 @@ def test_fetch_patent_pdf_cache_hit_returns_pdf_path(
     pdf_dir.mkdir(parents=True, exist_ok=True)
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
     register_patent_tools(app, slow_jobs)
 
-    async def run() -> dict:
+    async def run() -> dict[str, Any]:
         # #402: the file was cached under one spelling; ask for it by
         # another the tool advertises. Both must reach the same stem.
         patent_number = "EP 3491801 B1"
@@ -1368,7 +1404,7 @@ def test_fetch_patent_pdf_cache_hit_returns_pdf_path(
             result = await client.call_tool(
                 "fetch_patent_pdf", {"patent_number": patent_number}
             )
-        return json.loads(result.content[0].text)
+        return cast("dict[str, Any]", json.loads(result.content[0].text))
 
     data = asyncio.run(run())
     assert "pdf_path" in data
@@ -1386,22 +1422,22 @@ def test_fetch_patent_pdf_execute_downloads_pdf(
     service.epo = epo
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
     register_patent_tools(app, slow_jobs)
 
-    async def run() -> dict:
+    async def run() -> dict[str, Any]:
         async with Client(app) as client:
             result = await client.call_tool(
                 "fetch_patent_pdf", {"patent_number": "EP3491801B1"}
             )
-        return json.loads(result.content[0].text)
+        return cast("dict[str, Any]", json.loads(result.content[0].text))
 
     result = asyncio.run(run())
     assert "pdf_path" in result
-    epo.get_pdf.assert_called_once()  # type: ignore[attr-defined]
+    epo.get_pdf.assert_called_once()
 
 
 def test_fetch_patent_pdf_execute_pdf_not_available(
@@ -1413,18 +1449,18 @@ def test_fetch_patent_pdf_execute_pdf_not_available(
     service.epo = epo
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
     register_patent_tools(app, slow_jobs)
 
-    async def run() -> dict:
+    async def run() -> dict[str, Any]:
         async with Client(app) as client:
             result = await client.call_tool(
                 "fetch_patent_pdf", {"patent_number": "EP3491801B1"}
             )
-        return json.loads(result.content[0].text)
+        return cast("dict[str, Any]", json.loads(result.content[0].text))
 
     result = asyncio.run(run())
     assert result.get("error") == "pdf_not_available"
@@ -1450,7 +1486,7 @@ def test_fetch_patent_pdf_cache_hit_with_docling_and_cached_md(
     """Cache hit returns markdown inline when both PDF and MD are already cached."""
     epo = _make_epo_client()
     service.epo = epo
-    service.docling = _make_mock_docling()  # type: ignore[assignment]
+    service.docling = _make_mock_docling()
 
     pdf_dir = service.config.cache_dir / "pdfs"
     pdf_dir.mkdir(parents=True, exist_ok=True)
@@ -1458,13 +1494,13 @@ def test_fetch_patent_pdf_cache_hit_with_docling_and_cached_md(
     md_dir.mkdir(parents=True, exist_ok=True)
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
     register_patent_tools(app, slow_jobs)
 
-    async def run() -> dict:
+    async def run() -> dict[str, Any]:
         patent_number = "EP3491801B1"
         stem = "patent_EP3491801B1"
 
@@ -1480,7 +1516,7 @@ def test_fetch_patent_pdf_cache_hit_with_docling_and_cached_md(
                     "max_chars": 6,
                 },
             )
-        return json.loads(result.content[0].text)
+        return cast("dict[str, Any]", json.loads(result.content[0].text))
 
     data = asyncio.run(run())
     assert "pdf_path" in data
@@ -1490,7 +1526,7 @@ def test_fetch_patent_pdf_cache_hit_with_docling_and_cached_md(
     assert data.get("vlm_used") is False
     assert data.get("queued") is not True
     # No EPO call and no docling conversion — both were cached
-    service.docling.convert.assert_not_called()  # type: ignore[union-attr]
+    service.docling.convert.assert_not_called()
 
 
 def test_fetch_patent_pdf_execute_with_docling_converts_to_markdown(
@@ -1501,27 +1537,27 @@ def test_fetch_patent_pdf_execute_with_docling_converts_to_markdown(
     epo = _make_epo_client()
     epo.get_pdf = AsyncMock(return_value=b"%PDF-1.4 fresh")  # type: ignore[method-assign]
     service.epo = epo
-    service.docling = _make_mock_docling(convert_result="# Patent Markdown")  # type: ignore[assignment]
+    service.docling = _make_mock_docling(convert_result="# Patent Markdown")
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
     register_patent_tools(app, slow_jobs)
 
-    async def run() -> dict:
+    async def run() -> dict[str, Any]:
         async with Client(app) as client:
             result = await client.call_tool(
                 "fetch_patent_pdf", {"patent_number": "EP3491801B1"}
             )
-        return json.loads(result.content[0].text)
+        return cast("dict[str, Any]", json.loads(result.content[0].text))
 
     result = asyncio.run(run())
     assert "pdf_path" in result
     assert result.get("markdown") == "# Patent Markdown"
     assert result.get("vlm_used") is False
-    service.docling.convert.assert_called_once()  # type: ignore[union-attr]
+    service.docling.convert.assert_called_once()
 
 
 def test_fetch_patent_pdf_cache_hit_docling_no_md_converts(
@@ -1532,19 +1568,19 @@ def test_fetch_patent_pdf_cache_hit_docling_no_md_converts(
     epo = _make_epo_client()
     epo.get_pdf = AsyncMock(return_value=b"%PDF-1.4 fresh")  # type: ignore[method-assign]
     service.epo = epo
-    service.docling = _make_mock_docling(convert_result="# Freshly Converted")  # type: ignore[assignment]
+    service.docling = _make_mock_docling(convert_result="# Freshly Converted")
 
     pdf_dir = service.config.cache_dir / "pdfs"
     pdf_dir.mkdir(parents=True, exist_ok=True)
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
     register_patent_tools(app, slow_jobs)
 
-    async def run() -> dict:
+    async def run() -> dict[str, Any]:
         patent_number = "EP3491801B1"
         stem = "patent_EP3491801B1"
 
@@ -1555,13 +1591,13 @@ def test_fetch_patent_pdf_cache_hit_docling_no_md_converts(
             result = await client.call_tool(
                 "fetch_patent_pdf", {"patent_number": patent_number}
             )
-        return json.loads(result.content[0].text)
+        return cast("dict[str, Any]", json.loads(result.content[0].text))
 
     result = asyncio.run(run())
     assert result.get("markdown") == "# Freshly Converted"
     # PDF was not re-downloaded (already existed); docling was called
-    epo.get_pdf.assert_not_called()  # type: ignore[attr-defined]
-    service.docling.convert.assert_called_once()  # type: ignore[union-attr]
+    epo.get_pdf.assert_not_called()
+    service.docling.convert.assert_called_once()
 
 
 def test_fetch_patent_pdf_cache_hit_with_vlm_skip_reason(
@@ -1573,7 +1609,7 @@ def test_fetch_patent_pdf_cache_hit_with_vlm_skip_reason(
     service.epo = epo
     mock_docling = _make_mock_docling()
     mock_docling.vlm_skip_reason = MagicMock(return_value="VLM not configured")
-    service.docling = mock_docling  # type: ignore[assignment]
+    service.docling = mock_docling
 
     pdf_dir = service.config.cache_dir / "pdfs"
     pdf_dir.mkdir(parents=True, exist_ok=True)
@@ -1581,13 +1617,13 @@ def test_fetch_patent_pdf_cache_hit_with_vlm_skip_reason(
     md_dir.mkdir(parents=True, exist_ok=True)
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
     register_patent_tools(app, slow_jobs)
 
-    async def run() -> dict:
+    async def run() -> dict[str, Any]:
         patent_number = "EP3491801B1"
         stem = "patent_EP3491801B1"
 
@@ -1598,7 +1634,7 @@ def test_fetch_patent_pdf_cache_hit_with_vlm_skip_reason(
             result = await client.call_tool(
                 "fetch_patent_pdf", {"patent_number": patent_number}
             )
-        return json.loads(result.content[0].text)
+        return cast("dict[str, Any]", json.loads(result.content[0].text))
 
     data = asyncio.run(run())
     assert data.get("vlm_skip_reason") == "VLM not configured"
@@ -1614,21 +1650,21 @@ def test_fetch_patent_pdf_execute_docling_convert_exception(
     service.epo = epo
     mock_docling = _make_mock_docling()
     mock_docling.convert = AsyncMock(side_effect=RuntimeError("docling timeout"))
-    service.docling = mock_docling  # type: ignore[assignment]
+    service.docling = mock_docling
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
     register_patent_tools(app, slow_jobs)
 
-    async def run() -> dict:
+    async def run() -> dict[str, Any]:
         async with Client(app) as client:
             result = await client.call_tool(
                 "fetch_patent_pdf", {"patent_number": "EP3491801B1"}
             )
-        return json.loads(result.content[0].text)
+        return cast("dict[str, Any]", json.loads(result.content[0].text))
 
     result = asyncio.run(run())
     # Falls back to just pdf_path when docling fails
@@ -1646,21 +1682,21 @@ def test_fetch_patent_pdf_execute_with_vlm_skip_reason(
     service.epo = epo
     mock_docling = _make_mock_docling(convert_result="# Patent content")
     mock_docling.vlm_skip_reason = MagicMock(return_value="VLM not configured")
-    service.docling = mock_docling  # type: ignore[assignment]
+    service.docling = mock_docling
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
     register_patent_tools(app, slow_jobs)
 
-    async def run() -> dict:
+    async def run() -> dict[str, Any]:
         async with Client(app) as client:
             result = await client.call_tool(
                 "fetch_patent_pdf", {"patent_number": "EP3491801B1"}
             )
-        return json.loads(result.content[0].text)
+        return cast("dict[str, Any]", json.loads(result.content[0].text))
 
     result = asyncio.run(run())
     assert result.get("vlm_skip_reason") == "VLM not configured"
@@ -1675,16 +1711,16 @@ def test_fetch_patent_pdf_execute_with_docling_cached_md(
     epo = _make_epo_client()
     epo.get_pdf = AsyncMock(return_value=b"%PDF-1.4 fresh")  # type: ignore[method-assign]
     service.epo = epo
-    service.docling = _make_mock_docling()  # type: ignore[assignment]
+    service.docling = _make_mock_docling()
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
     register_patent_tools(app, slow_jobs)
 
-    async def run() -> dict:
+    async def run() -> dict[str, Any]:
         patent_number = "EP3491801B1"
         stem = "patent_EP3491801B1"
 
@@ -1696,12 +1732,12 @@ def test_fetch_patent_pdf_execute_with_docling_cached_md(
             result = await client.call_tool(
                 "fetch_patent_pdf", {"patent_number": patent_number}
             )
-        return json.loads(result.content[0].text)
+        return cast("dict[str, Any]", json.loads(result.content[0].text))
 
     result = asyncio.run(run())
     assert result.get("markdown") == "# Pre-cached MD"
     # convert should not be called since md was already cached
-    service.docling.convert.assert_not_called()  # type: ignore[union-attr]
+    service.docling.convert.assert_not_called()
 
 
 def test_fetch_patent_pdf_throttled_returns_retryable_guidance(
@@ -1719,18 +1755,18 @@ def test_fetch_patent_pdf_throttled_returns_retryable_guidance(
     service.epo = epo
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
     register_patent_tools(app, slow_jobs)
 
-    async def run() -> dict:
+    async def run() -> dict[str, Any]:
         async with Client(app) as client:
             result = await client.call_tool(
                 "fetch_patent_pdf", {"patent_number": "EP3491801B1"}
             )
-        return json.loads(result.content[0].text)
+        return cast("dict[str, Any]", json.loads(result.content[0].text))
 
     data = asyncio.run(run())
     assert data["error"] == "rate_limited"
@@ -1751,18 +1787,18 @@ def test_fetch_patent_pdf_quota_exhausted_is_not_retryable(
     service.epo = epo
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
     register_patent_tools(app, slow_jobs)
 
-    async def run() -> dict:
+    async def run() -> dict[str, Any]:
         async with Client(app) as client:
             result = await client.call_tool(
                 "fetch_patent_pdf", {"patent_number": "EP3491801B1"}
             )
-        return json.loads(result.content[0].text)
+        return cast("dict[str, Any]", json.loads(result.content[0].text))
 
     data = asyncio.run(run())
     assert data["error"] == "epo_unavailable"
@@ -1784,7 +1820,7 @@ def _citing_app(service: Service, jobs: Jobs, epo: EpoClient) -> FastMCP:
     service.epo = epo
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -1999,7 +2035,7 @@ async def test_search_patents_clamps_limit_to_the_ops_range(
     """A limit outside 1..100 is clamped before it becomes the OPS range (#488)."""
     async with Client(_citing_app(service, slow_jobs, epo_client)) as client:
         await client.call_tool("search_patents", {"query": "battery", "limit": limit})
-    call_args = epo_client.search.call_args  # type: ignore[union-attr]
+    call_args = mocked(epo_client.search).call_args
     assert call_args.kwargs["range_begin"] == 1
     assert call_args.kwargs["range_end"] == expected_end
 

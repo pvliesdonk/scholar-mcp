@@ -350,7 +350,7 @@ async def client(server: FastMCP) -> AsyncIterator[Client[Any]]:
 
 
 @pytest.fixture
-async def cache(tmp_path: Path) -> ScholarCache:
+async def cache(tmp_path: Path) -> AsyncIterator[ScholarCache]:
     """Provide an open ScholarCache backed by a temp SQLite file."""
     c = ScholarCache(tmp_path / "test.db")
     await c.open()
@@ -365,7 +365,9 @@ def test_config(tmp_path: Path) -> ProjectConfig:
 
 
 @pytest.fixture
-async def service(cache: ScholarCache, test_config: ProjectConfig) -> Service:
+async def service(
+    cache: ScholarCache, test_config: ProjectConfig
+) -> AsyncIterator[Service]:
     """Provide a Service wired to in-memory/temp test services."""
     s2 = S2Client(api_key=None, delay=0.0)
     openalex_http = httpx.AsyncClient(base_url="https://api.openalex.org")

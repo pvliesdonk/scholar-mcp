@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -16,6 +17,7 @@ from fastmcp.client import Client
 from fastmcp_pvl_core import Jobs
 
 from scholar_mcp._docling_client import DoclingClient
+from scholar_mcp._record_types import StandardRecord
 from scholar_mcp._standards_client import StandardsClient
 from scholar_mcp._tools_standards import register_standards_tools
 from scholar_mcp.domain import Service
@@ -57,7 +59,7 @@ SAMPLE_RFC_DOC = {
 @pytest.fixture
 def mcp(service: Service, slow_jobs: Jobs) -> FastMCP:
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -450,7 +452,7 @@ async def test_get_standard_cache_hit_skips_network(
     mcp: FastMCP, service: Service
 ) -> None:
     """get_standard returns cached record without a network call."""
-    cached_record = {
+    cached_record: StandardRecord = {
         "identifier": "RFC 9000",
         "title": "QUIC",
         "body": "IETF",
@@ -499,7 +501,7 @@ async def test_get_standard_fetch_full_text_after_fresh_fetch(
     )
     mock_docling = MagicMock(spec=DoclingClient)
     mock_docling.convert = AsyncMock(return_value="# RFC 9000\n...")
-    service.docling = mock_docling  # type: ignore[assignment]
+    service.docling = mock_docling
 
     with respx.mock(assert_all_called=False) as mock:
         mock.get("https://www.rfc-editor.org/rfc/rfc9000.html").mock(
@@ -583,7 +585,7 @@ async def test_handle_full_text_already_converted(
     mcp: FastMCP, service: Service
 ) -> None:
     """_handle_full_text serves cached text, paged, without converting again."""
-    record = {
+    record: StandardRecord = {
         "identifier": "RFC 9000",
         "title": "QUIC",
         "body": "IETF",
@@ -597,7 +599,7 @@ async def test_handle_full_text_already_converted(
     )
     mock_docling = MagicMock(spec=DoclingClient)
     mock_docling.convert = AsyncMock(return_value="# should not be called")
-    service.docling = mock_docling  # type: ignore[assignment]
+    service.docling = mock_docling
 
     async with Client(mcp) as client:
         result = await client.call_tool(
@@ -620,7 +622,7 @@ async def test_handle_full_text_download_error_returns_record(
     mcp: FastMCP, service: Service
 ) -> None:
     """_handle_full_text returns the plain record when the download raises."""
-    record = {
+    record: StandardRecord = {
         "identifier": "RFC 9000",
         "title": "QUIC",
         "body": "IETF",
@@ -631,7 +633,7 @@ async def test_handle_full_text_download_error_returns_record(
     await service.cache.set_standard("RFC 9000", record)
     mock_docling = MagicMock(spec=DoclingClient)
     mock_docling.convert = AsyncMock(side_effect=RuntimeError("timeout"))
-    service.docling = mock_docling  # type: ignore[assignment]
+    service.docling = mock_docling
 
     with respx.mock(assert_all_called=False) as mock:
         mock.get("https://www.rfc-editor.org/rfc/rfc9000.html").mock(
@@ -658,7 +660,7 @@ async def test_get_standard_fetch_full_text_with_docling(
     mock_docling = MagicMock(spec=DoclingClient)
     mock_docling.convert = AsyncMock(return_value="# RFC 9000\n...")
 
-    record = {
+    record: StandardRecord = {
         "identifier": "RFC 9000",
         "title": "QUIC",
         "body": "IETF",
@@ -667,7 +669,7 @@ async def test_get_standard_fetch_full_text_with_docling(
         "url": "https://www.rfc-editor.org/info/rfc9000",
     }
     await service.cache.set_standard("RFC 9000", record)
-    service.docling = mock_docling  # type: ignore[assignment]
+    service.docling = mock_docling
 
     with respx.mock(assert_all_called=False) as mock:
         mock.get("https://www.rfc-editor.org/rfc/rfc9000.html").mock(
@@ -686,7 +688,7 @@ async def test_get_standard_fetch_full_text_no_docling(
     mcp: FastMCP, service: Service
 ) -> None:
     """get_standard with fetch_full_text=True but no docling returns record only."""
-    record = {
+    record: StandardRecord = {
         "identifier": "RFC 9000",
         "title": "QUIC",
         "body": "IETF",
@@ -759,7 +761,7 @@ async def test_handle_full_text_conversion_failure_keeps_the_record(
     hop, which fired on a ``RateLimitedError`` the docling path never raised.
     """
 
-    record = {
+    record: StandardRecord = {
         "identifier": "RFC 9000",
         "title": "QUIC",
         "body": "IETF",
@@ -770,7 +772,7 @@ async def test_handle_full_text_conversion_failure_keeps_the_record(
     await service.cache.set_standard("RFC 9000", record)
     mock_docling = MagicMock(spec=DoclingClient)
     mock_docling.convert = AsyncMock(side_effect=RuntimeError("docling exploded"))
-    service.docling = mock_docling  # type: ignore[assignment]
+    service.docling = mock_docling
 
     with respx.mock(assert_all_called=False) as mock:
         mock.get("https://www.rfc-editor.org/rfc/rfc9000.html").mock(
@@ -844,7 +846,7 @@ async def test_handle_full_text_marks_the_failure(
     record, and a conversion that actually failed. Only the last is worth
     retrying, so the caller needs to tell them apart.
     """
-    record = {
+    record: StandardRecord = {
         "identifier": "RFC 9000",
         "title": "QUIC",
         "body": "IETF",
@@ -855,7 +857,7 @@ async def test_handle_full_text_marks_the_failure(
     await service.cache.set_standard("RFC 9000", record)
     mock_docling = MagicMock(spec=DoclingClient)
     mock_docling.convert = AsyncMock(side_effect=RuntimeError("converter exploded"))
-    service.docling = mock_docling  # type: ignore[assignment]
+    service.docling = mock_docling
 
     with respx.mock(assert_all_called=False) as mock:
         mock.get("https://www.rfc-editor.org/rfc/rfc9000.html").mock(
@@ -880,7 +882,7 @@ async def test_handle_full_text_survives_a_cache_write_failure(
     expensive part -- minutes of docling. Letting a locked or full SQLite
     propagate would cost the caller both the text and the record.
     """
-    record = {
+    record: StandardRecord = {
         "identifier": "RFC 9000",
         "title": "QUIC",
         "body": "IETF",
@@ -891,9 +893,8 @@ async def test_handle_full_text_survives_a_cache_write_failure(
     await service.cache.set_standard("RFC 9000", record)
     mock_docling = MagicMock(spec=DoclingClient)
     mock_docling.convert = AsyncMock(return_value="# QUIC\n\nConverted.")
-    service.docling = mock_docling  # type: ignore[assignment]
+    service.docling = mock_docling
 
-    original_set = service.cache.set_standard_full_text
     calls = {"n": 0}
 
     async def failing_set(*args: object, **kwargs: object) -> None:  # noqa: ARG001
@@ -904,14 +905,11 @@ async def test_handle_full_text_survives_a_cache_write_failure(
         mock.get("https://www.rfc-editor.org/rfc/rfc9000.html").mock(
             return_value=httpx.Response(200, content=b"<html>content</html>")
         )
-        service.cache.set_standard_full_text = failing_set  # type: ignore[assignment]
-        try:
+        with patch.object(service.cache, "set_standard_full_text", failing_set):
             async with Client(mcp) as client:
                 result = await client.call_tool(
                     "get_standard", {"identifier": "RFC 9000", "fetch_full_text": True}
                 )
-        finally:
-            service.cache.set_standard_full_text = original_set  # type: ignore[assignment]
 
     data = json.loads(result.content[0].text)
     assert calls["n"] == 1, "the write must have been attempted"
@@ -925,7 +923,7 @@ async def test_handle_full_text_survives_a_cache_write_failure(
 _RFC_URL = "https://www.rfc-editor.org/rfc/rfc9000.html"
 
 
-def _rfc_record() -> dict:
+def _rfc_record() -> dict[str, Any]:
     return {
         "identifier": "RFC 9000",
         "title": "QUIC",
@@ -941,7 +939,7 @@ async def _fetch_full_text_once(mcp: FastMCP, service: Service) -> MagicMock:
     await service.cache.set_standard("RFC 9000", _rfc_record())  # type: ignore[arg-type]
     docling = MagicMock(spec=DoclingClient)
     docling.convert = AsyncMock(return_value="# RFC 9000\n\nconverted text")
-    service.docling = docling  # type: ignore[assignment]
+    service.docling = docling
     with respx.mock(assert_all_called=False) as mock:
         mock.get(_RFC_URL).mock(return_value=httpx.Response(200, content=b"<html/>"))
         async with Client(mcp) as client:
@@ -1004,7 +1002,7 @@ async def test_fetching_full_text_keeps_a_synced_row_synced(
     mcp: FastMCP, service: Service
 ) -> None:
     """Converting a synced CC standard's text must not unsync its row."""
-    record = {
+    record: StandardRecord = {
         "identifier": "CC:2022 Part 1",
         "title": "Common Criteria Part 1",
         "body": "CC",
@@ -1014,13 +1012,13 @@ async def test_fetching_full_text_keeps_a_synced_row_synced(
     }
     await service.cache.set_standard(
         "CC:2022 Part 1",
-        record,  # type: ignore[arg-type]
+        record,
         source="CC",
         synced=True,
     )
     docling = MagicMock(spec=DoclingClient)
     docling.convert = AsyncMock(return_value="# CC Part 1")
-    service.docling = docling  # type: ignore[assignment]
+    service.docling = docling
     with respx.mock(assert_all_called=False) as mock:
         mock.get(record["full_text_url"]).mock(
             return_value=httpx.Response(200, content=b"%PDF")
@@ -1041,7 +1039,7 @@ async def test_full_text_request_for_a_paywalled_standard_returns_the_record(
     await service.cache.set_standard("RFC 9000", record)  # type: ignore[arg-type]
     docling = MagicMock(spec=DoclingClient)
     docling.convert = AsyncMock()
-    service.docling = docling  # type: ignore[assignment]
+    service.docling = docling
     async with Client(mcp) as client:
         result = await client.call_tool(
             "get_standard", {"identifier": "RFC 9000", "fetch_full_text": True}
@@ -1061,7 +1059,7 @@ async def test_resolve_keeps_a_synced_row_synced(
     path then cached it again with a live write's defaults, which dropped the
     row from synced search and put it under the TTL.
     """
-    record = {
+    record: StandardRecord = {
         "identifier": "CC:2022 Part 1",
         "title": "Common Criteria Part 1",
         "body": "CC",
@@ -1071,7 +1069,7 @@ async def test_resolve_keeps_a_synced_row_synced(
     }
     await service.cache.set_standard(
         "CC:2022 Part 1",
-        record,  # type: ignore[arg-type]
+        record,
         source="CC",
         synced=True,
     )
@@ -1112,7 +1110,7 @@ async def test_get_sync_status_description_carries_no_docstring_sections(
 # rewrites it. tests/conftest.py's _no_network fails any live fetch.
 # ---------------------------------------------------------------------------
 
-_IEEE_1588_2008: dict[str, Any] = {
+_IEEE_1588_2008: StandardRecord = {
     "identifier": "IEEE Std 1588-2008",
     "title": "IEEE Standard for a Precision Clock Synchronization Protocol",
     "body": "IEEE",
@@ -1142,7 +1140,7 @@ async def test_resolve_answers_a_synced_joint_identifier_as_given(
     mcp: FastMCP, service: Service
 ) -> None:
     """The resolver would turn ":2011" into "-2011"; the synced row keeps it."""
-    record = {
+    record: StandardRecord = {
         "identifier": "ISO/IEC/IEEE 60559:2011",
         "title": "Floating-point arithmetic",
         "body": "ISO",

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 import httpx
 import pytest
@@ -23,7 +25,7 @@ S2_REC = "https://api.semanticscholar.org/recommendations/v1"
 @pytest.fixture
 def mcp(service: Service, slow_jobs: Jobs) -> FastMCP:
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -73,7 +75,7 @@ async def test_recommend_papers_with_negatives(mcp: FastMCP) -> None:
 
 async def test_recommend_papers_caps_positive_ids(mcp: FastMCP) -> None:
     """Only first 5 positive IDs are sent (spec: 1-5)."""
-    captured_body: dict = {}
+    captured_body: dict[str, Any] = {}
 
     async def capture(request: httpx.Request) -> httpx.Response:
         import json as _json
@@ -127,7 +129,7 @@ async def test_recommend_papers_retries_on_429(
         respx.post(f"{S2_REC}/papers").mock(side_effect=_side_effect)
 
         @asynccontextmanager
-        async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+        async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
             yield {"service": service}
 
         app = tasks_server("test", lifespan=lifespan)
@@ -154,7 +156,7 @@ async def test_recommend_papers_promotes_when_slow(
         respx.post(f"{S2_REC}/papers").mock(side_effect=slow)
 
         @asynccontextmanager
-        async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+        async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
             yield {"service": service}
 
         app = tasks_server("test", lifespan=lifespan)

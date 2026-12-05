@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 from urllib.parse import parse_qsl
 
 import httpx
@@ -14,7 +16,9 @@ import respx
 from fastmcp import FastMCP
 from fastmcp.client import Client
 from fastmcp_pvl_core import Jobs, JobsConfig, register_job_tools
+from mcp.types import TextContent
 
+from scholar_mcp._record_types import PaperRecord
 from scholar_mcp._tools_search import register_search_tools
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
@@ -25,7 +29,7 @@ S2_BASE = "https://api.semanticscholar.org/graph/v1"
 @pytest.fixture
 def mcp(service: Service, slow_jobs: Jobs) -> FastMCP:
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -100,7 +104,7 @@ _ACCESS_LINKS = json.dumps(
         {"label": "Publisher", "template": "https://doi.org/{doi}"},
     ]
 )
-_LICENSED = {
+_LICENSED: PaperRecord = {
     "paperId": "lic1",
     "title": "Licensed paper",
     "externalIds": {"DOI": "10.1000/xyz"},
@@ -284,7 +288,11 @@ async def test_get_paper_cache_hit(
     service: Service,
 ) -> None:
     """get_paper returns cached data without a network call."""
-    cached_data = {"paperId": "cached123", "title": "Cached Paper", "year": 2023}
+    cached_data: PaperRecord = {
+        "paperId": "cached123",
+        "title": "Cached Paper",
+        "year": 2023,
+    }
     await service.cache.set_paper("cached123", cached_data)
     # No mock registered — if a network call is made, respx will raise
     async with Client(mcp) as client:
@@ -387,7 +395,7 @@ async def test_get_author_by_id_retries_on_429(
     respx_mock.get("/author/12345").mock(side_effect=_side_effect)
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -432,7 +440,7 @@ async def test_get_author_name_search_retries_on_429(
     respx_mock.get("/author/search").mock(side_effect=_side_effect)
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -449,7 +457,9 @@ async def test_get_author_name_search_retries_on_429(
 # ---------------------------------------------------------------------------
 
 
-async def _poll_job(client: Client, job_id: str, attempts: int = 40) -> dict:
+async def _poll_job(
+    client: Client[Any], job_id: str, attempts: int = 40
+) -> dict[str, Any]:
     """Poll ``get_job_result`` until the job settles.
 
     Args:
@@ -465,7 +475,9 @@ async def _poll_job(client: Client, job_id: str, attempts: int = 40) -> dict:
     """
     for _ in range(attempts):
         polled = await client.call_tool("get_job_result", {"job_id": job_id})
-        data = json.loads(polled.content[0].text)
+        block = polled.content[0]
+        assert isinstance(block, TextContent)
+        data: dict[str, Any] = json.loads(block.text)
         if data["status"] != "working":
             return data
         await asyncio.sleep(0.05)
@@ -491,7 +503,7 @@ async def test_search_papers_promotes_when_slow(
     respx_mock.get("/paper/search").mock(side_effect=slow_response)
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)

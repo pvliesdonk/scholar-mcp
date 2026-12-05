@@ -66,6 +66,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -86,6 +87,7 @@ DOCS_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "docs.yml"
 UNSTABLE_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "unstable.yml"
 CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 COVERAGE_STATUS_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "coverage-status.yml"
+CLEANUP_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "container-cleanup.yml"
 PYPROJECT = REPO_ROOT / "pyproject.toml"
 PLUGIN_JSON = Path(".claude-plugin/plugin/.claude-plugin/plugin.json")
 MCP_JSON = Path(".claude-plugin/plugin/.mcp.json")
@@ -106,13 +108,13 @@ def test_release_prepare_warns_on_current_package() -> None:
     assert "Release milestone" in advisory["run"]  # legacy migration signal
 
 
-def test_release_closes_current_package() -> None:
+def test_release_closes_finished_packages() -> None:
     workflow = yaml.safe_load(RELEASE_WORKFLOW.read_text())
     steps = workflow["jobs"]["release"]["steps"]
     close = next(
         step
         for step in steps
-        if step.get("name") == "Close the current package milestone"
+        if step.get("name") == "Close finished package milestones"
     )
     assert "steps.release.outputs.is_prerelease != 'true'" in close["if"]
     assert (
@@ -2538,3 +2540,151 @@ def test_server_json_description_fits_the_registry_cap() -> None:
         f"last job of a release — would fail with 422 (#481). Shorten it here "
         f"and in .copier-answers.yml (domain_description)."
     )
+
+
+# --- container cleanup -----------------------------------------------------
+#
+# container-cleanup.yml deletes registry content, so its rule is pinned
+# here: the newest stable release by version is the cut-off.  Untagged
+# images built before it go, rc tags at or below its version go, and
+# nothing built after it is touched.
+
+_DAY = 86400
+
+
+def _cleanup_workflow() -> dict[str, Any]:
+    workflow: dict[str, Any] = yaml.safe_load(
+        CLEANUP_WORKFLOW.read_text(encoding="utf-8")
+    )
+    return workflow
+
+
+def _cleanup_steps() -> list[dict[str, Any]]:
+    steps: list[dict[str, Any]] = _cleanup_workflow()["jobs"]["cleanup"]["steps"]
+    return steps
+
+
+def _run_cutoff_step(
+    tmp_path: Path, tags: dict[str, int]
+) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
+    """Run the real cut-off step in a repo whose tags are ``days`` old.
+
+    Each tag gets its own commit, dated that many days back, because the
+    step reads a release's time from its tagged commit.
+    """
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args: str, env: dict[str, str] | None = None) -> None:
+        subprocess.run(
+            ["git", *args],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+            env={**os.environ, **(env or {})},
+        )
+
+    git("init", "-q")
+    git("config", "user.email", "cleanup@test")
+    git("config", "user.name", "cleanup")
+    # Hermetic against a developer's global signing config.
+    git("config", "commit.gpgsign", "false")
+    git("config", "tag.gpgsign", "false")
+    for tag, days in sorted(tags.items(), key=lambda item: -item[1]):
+        stamp = f"@{int(time.time()) - days * _DAY} +0000"
+        git(
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            tag,
+            env={"GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp},
+        )
+        git("tag", tag)
+    if not tags:
+        git("commit", "-q", "--allow-empty", "-m", "seed")
+
+    step = next(s for s in _cleanup_steps() if s.get("id") == "cutoff")
+    output = tmp_path / "github_output"
+    output.write_text("", encoding="utf-8")
+    completed = subprocess.run(
+        ["bash", "-e", "-c", str(step["run"])],
+        cwd=repo,
+        env={**os.environ, "GITHUB_OUTPUT": str(output)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    lines = output.read_text(encoding="utf-8").splitlines()
+    return completed, dict(line.split("=", 1) for line in lines if "=" in line)
+
+
+def test_cleanup_does_nothing_before_the_first_stable(tmp_path: Path) -> None:
+    result, out = _run_cutoff_step(tmp_path, {"v1.0.0-rc.1": 3})
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert out == {"run": "false"}
+
+
+def test_cleanup_skips_a_release_too_new_to_bound_the_age(tmp_path: Path) -> None:
+    """An age of zero reads as no age limit to the action: never pass one."""
+    result, out = _run_cutoff_step(tmp_path, {"v1.0.0": 0})
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert out == {"run": "false"}
+
+
+def test_cleanup_cuts_off_at_the_newest_stable_by_version(tmp_path: Path) -> None:
+    """Version order picks the stable, and rc bases compare against it.
+
+    ``v1.10.0`` must beat ``v1.9.0`` (numeric, not lexical), a backport
+    ``v1.9.1`` released later must not move the cut-off, and an rc for a
+    version still ahead of the stable stays however old it is.
+    """
+    result, out = _run_cutoff_step(
+        tmp_path,
+        {
+            "v1.9.0-rc.1": 30,
+            "v1.9.0": 29,
+            "v1.10.0-rc.1": 12,
+            "v1.10.0-rc.2": 11,
+            "v1.11.0-rc.1": 10,
+            "v1.10.0": 5,
+            "v1.9.1": 2,
+        },
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert out["run"] == "true"
+    assert sorted(out["rc-tags"].split(",")) == [
+        "v1.10.0-rc.1",
+        "v1.10.0-rc.2",
+        "v1.9.0-rc.1",
+    ]
+    seconds = int(out["older-than"].removesuffix(" seconds"))
+    assert abs(seconds - 5 * _DAY) < 600, out["older-than"]
+
+
+def test_cleanup_wires_the_cutoff_into_the_action() -> None:
+    """Every deleting rule is bounded by the cut-off, and nothing wider.
+
+    ``keep-n-tagged`` or a pattern in ``delete-tags`` would reach stable
+    images; ``older-than`` missing would reach edge images built after the
+    newest stable.
+    """
+    workflow = _cleanup_workflow()
+    assert workflow["concurrency"]["cancel-in-progress"] is False
+    assert workflow["jobs"]["cleanup"]["permissions"]["packages"] == "write"
+    step = next(
+        s
+        for s in _cleanup_steps()
+        if str(s.get("uses", "")).startswith("dataaxiom/ghcr-cleanup-action@")
+    )
+    assert re.fullmatch(r"dataaxiom/ghcr-cleanup-action@[0-9a-f]{40}", step["uses"]), (
+        "pin the cleanup action by commit SHA"
+    )
+    assert step["if"] == "steps.cutoff.outputs.run == 'true'"
+    with_ = step["with"]
+    assert with_["older-than"] == "${{ steps.cutoff.outputs.older-than }}"
+    assert with_["delete-tags"] == "${{ steps.cutoff.outputs.rc-tags }}"
+    assert set(with_["exclude-tags"].split(",")) >= {"edge", "latest", "rc"}
+    assert "use-regex" not in with_
+    assert "keep-n-tagged" not in with_
+    assert "github.event_name == 'workflow_dispatch'" in with_["dry-run"]

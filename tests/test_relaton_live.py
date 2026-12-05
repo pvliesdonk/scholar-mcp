@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 import httpx
 import pytest
 import respx
@@ -88,6 +91,18 @@ def test_identifier_to_slug_rejects_compact_no_separator() -> None:
     assert _identifier_to_relaton_slug("IEC62443") is None
 
 
+def _answer(
+    calls: list[str], name: str, status: int, **kwargs: Any
+) -> Callable[[httpx.Request], httpx.Response]:
+    """Return a respx side effect that records *name*, then answers *status*."""
+
+    def side_effect(request: httpx.Request) -> httpx.Response:  # noqa: ARG001
+        calls.append(name)
+        return httpx.Response(status, **kwargs)
+
+    return side_effect
+
+
 @pytest.mark.asyncio
 async def test_live_fetch_iso_hit() -> None:
     from scholar_mcp._relaton_live import RelatonLiveFetcher
@@ -120,16 +135,11 @@ async def test_live_fetch_falls_back_to_iec_when_iso_404() -> None:
         # ISO repo is called first and returns 404
         router.get(
             "https://raw.githubusercontent.com/relaton/relaton-data-iso/v2/data/iso-9001-2015.yaml"
-        ).mock(side_effect=lambda _: (call_order.append("iso"), httpx.Response(404))[1])
+        ).mock(side_effect=_answer(call_order, "iso", 404))
         # IEC repo is called as fallback and succeeds
         router.get(
             "https://raw.githubusercontent.com/relaton/relaton-data-iec/v2/data/iso-9001-2015.yaml"
-        ).mock(
-            side_effect=lambda _: (
-                call_order.append("iec"),
-                httpx.Response(200, text=ISO_9001_YAML),
-            )[1]
-        )
+        ).mock(side_effect=_answer(call_order, "iec", 200, text=ISO_9001_YAML))
 
         async with httpx.AsyncClient() as http:
             fetcher = RelatonLiveFetcher(http=http)
@@ -155,16 +165,11 @@ async def test_live_fetch_falls_back_to_iso_when_iec_404() -> None:
         # IEC repo is called first and returns 404
         router.get(
             "https://raw.githubusercontent.com/relaton/relaton-data-iec/v2/data/iec-62443-3-3-2020.yaml"
-        ).mock(side_effect=lambda _: (call_order.append("iec"), httpx.Response(404))[1])
+        ).mock(side_effect=_answer(call_order, "iec", 404))
         # ISO repo is called as fallback and succeeds
         router.get(
             "https://raw.githubusercontent.com/relaton/relaton-data-iso/v2/data/iec-62443-3-3-2020.yaml"
-        ).mock(
-            side_effect=lambda _: (
-                call_order.append("iso"),
-                httpx.Response(200, text=IEC_62443_YAML),
-            )[1]
-        )
+        ).mock(side_effect=_answer(call_order, "iso", 200, text=IEC_62443_YAML))
 
         async with httpx.AsyncClient() as http:
             fetcher = RelatonLiveFetcher(http=http)

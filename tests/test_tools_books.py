@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from typing import Any
 
 import httpx
 import pytest
@@ -89,7 +91,7 @@ SAMPLE_SUBJECT_RESPONSE = {
 @pytest.fixture
 def mcp(service: Service, slow_jobs: Jobs) -> FastMCP:
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -824,14 +826,14 @@ async def test_search_books_promotes_when_slow(service: Service, jobs: Jobs) -> 
     """
     from unittest.mock import AsyncMock
 
-    async def slow_search(*args: object, **kwargs: object) -> list[dict]:  # noqa: ARG001
+    async def slow_search(*args: object, **kwargs: object) -> list[dict[str, Any]]:  # noqa: ARG001
         await asyncio.sleep(0.2)
         return [{"key": "/works/OL1W", "title": "Slow Book"}]
 
     service.openlibrary.search = AsyncMock(side_effect=slow_search)  # type: ignore[method-assign]
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)

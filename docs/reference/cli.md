@@ -44,3 +44,23 @@ Exit codes:
 ## `scholar-mcp cache`
 
 Manage the Scholar MCP local cache.
+
+## `scholar-mcp cache stats`
+
+Show cache statistics (row counts, file size).
+
+| Option | Env var | Default | Description |
+|---|---|---|---|
+| `--cache-dir` |  |  | Override cache directory. |
+
+## `scholar-mcp cache clear`
+
+Clear cache entries.
+
+Without ``--older-than``, wipes all cached data (preserves `id_aliases`).
+With ``--older-than N``, removes only entries older than N days.
+
+| Option | Env var | Default | Description |
+|---|---|---|---|
+| `--older-than` |  |  | Only remove entries older than this many days. |
+| `--cache-dir` |  |  | Override cache directory. |

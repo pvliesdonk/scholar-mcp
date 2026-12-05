@@ -161,7 +161,7 @@ async def test_enrich_no_venue_when_api_returns_none() -> None:
 async def test_enrich_skips_when_no_display_name() -> None:
     """When OpenAlex data has no display_name, venue stays unchanged."""
     enricher = OpenAlexEnricher()
-    oa = {"primary_location": {"source": {}}}
+    oa: dict[str, Any] = {"primary_location": {"source": {}}}
     service = _make_service(cache_hit=oa)
     record: dict[str, Any] = {
         "externalIds": {"DOI": "10.1234/nosource"},

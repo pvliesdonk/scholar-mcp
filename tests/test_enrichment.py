@@ -70,7 +70,7 @@ async def test_pipeline_runs_single_enricher() -> None:
     """A single enricher should mutate the record."""
     enricher = StubEnricher(name="alpha")
     pipeline = EnrichmentPipeline([enricher])
-    records = [{"title": "Test"}]
+    records: list[dict[str, Any]] = [{"title": "Test"}]
     await pipeline.enrich(records, service=None)
     assert records[0]["enriched_by_alpha"] is True
     assert len(enricher.calls) == 1
@@ -81,7 +81,7 @@ async def test_pipeline_skips_when_can_enrich_false() -> None:
     """Enricher should not be called when can_enrich returns False."""
     enricher = StubEnricher(name="skip", can=False)
     pipeline = EnrichmentPipeline([enricher])
-    records = [{"title": "Test"}]
+    records: list[dict[str, Any]] = [{"title": "Test"}]
     await pipeline.enrich(records, service=None)
     assert "enriched_by_skip" not in records[0]
     assert len(enricher.calls) == 0
@@ -93,8 +93,8 @@ async def test_pipeline_filters_by_tags() -> None:
     e1 = StubEnricher(name="a", tags=frozenset({"openalex"}))
     e2 = StubEnricher(name="b", tags=frozenset({"crossref"}))
     pipeline = EnrichmentPipeline([e1, e2])
-    records = [{"title": "Test"}]
-    await pipeline.enrich(records, service=None, tags={"openalex"})
+    records: list[dict[str, Any]] = [{"title": "Test"}]
+    await pipeline.enrich(records, service=None, tags=frozenset({"openalex"}))
     assert records[0].get("enriched_by_a") is True
     assert "enriched_by_b" not in records[0]
 
@@ -135,7 +135,7 @@ async def test_pipeline_error_does_not_propagate() -> None:
     failing = FailingEnricher(name="bad")
     good = StubEnricher(name="good")
     pipeline = EnrichmentPipeline([failing, good])
-    records = [{"title": "Test"}]
+    records: list[dict[str, Any]] = [{"title": "Test"}]
     await pipeline.enrich(records, service=None)
     assert records[0].get("enriched_by_good") is True
 

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -92,7 +93,7 @@ def _app(service: Service) -> FastMCP:
     """
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -211,7 +212,7 @@ async def test_job_records_are_scoped_to_the_caller(
     theirs = build_jobs(ServerConfig(kv_store_url="memory://"), short)
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": _slow_docling_service(service)}
 
     minting = tasks_server("minting", lifespan=lifespan)
@@ -354,6 +355,7 @@ def test_register_tools_builds_jobs_from_the_bound_config(
     import dataclasses
 
     from fastmcp_pvl_core import JobsConfig
+    from fastmcp_pvl_core import build_jobs as real_build_jobs
 
     import scholar_mcp.tools as tools_module
     from scholar_mcp.server import make_server
@@ -364,7 +366,6 @@ def test_register_tools_builds_jobs_from_the_bound_config(
         ProjectConfig.from_env(), jobs=JobsConfig(soft_deadline_s=7.0)
     )
     seen: list[tuple[Any, JobsConfig]] = []
-    real_build_jobs = tools_module.build_jobs
 
     def spy(server: Any, jobs_config: JobsConfig) -> Any:
         seen.append((server, jobs_config))

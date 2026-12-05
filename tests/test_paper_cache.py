@@ -3,12 +3,13 @@
 from unittest.mock import AsyncMock
 
 from scholar_mcp._paper_cache import resolve_paper
+from scholar_mcp._record_types import PaperRecord
 from scholar_mcp.domain import Service
 
 
 async def test_resolve_paper_reads_an_alias_from_cache(service: Service) -> None:
     """An alias resolves a cached paper without calling the upstream fetcher."""
-    paper = {"paperId": "canonical", "title": "Cached"}
+    paper: PaperRecord = {"paperId": "canonical", "title": "Cached"}
     await service.cache.set_paper("canonical", paper)
     await service.cache.set_alias("DOI:10.1/example", "canonical")
     fetch_paper = AsyncMock()

@@ -74,7 +74,12 @@ async def test_a_write_waits_for_another_process_write(tmp_path: Path) -> None:
     """The write succeeds once the other process commits, within the timeout."""
     cache = await _cache(tmp_path / "cache.db", timeout=5)
     other = _hold_write_lock(tmp_path / "cache.db")
-    release = threading.Timer(0.3, lambda: (other.commit(), other.close()))
+
+    def _release() -> None:
+        other.commit()
+        other.close()
+
+    release = threading.Timer(0.3, _release)
     release.start()
     try:
         started = time.monotonic()

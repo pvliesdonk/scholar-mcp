@@ -14,7 +14,7 @@ from scholar_mcp import _cache as _cache_mod
 from scholar_mcp._cache import ScholarCache
 from scholar_mcp._record_types import StandardRecord
 
-SAMPLE_STANDARD: dict[str, Any] = {
+SAMPLE_STANDARD: StandardRecord = {
     "identifier": "RFC 9000",
     "title": "QUIC: A UDP-Based Multiplexed and Secure Transport",
     "body": "IETF",
@@ -135,7 +135,7 @@ def test_standard_index_ttl_is_30_days() -> None:
 
 async def test_standards_table_has_source_column(cache: ScholarCache) -> None:
     async with (
-        aiosqlite.connect(cache._db_path) as db,  # type: ignore[attr-defined]
+        aiosqlite.connect(cache._db_path) as db,
         db.execute("PRAGMA table_info(standards)") as cur,
     ):
         cols = {row[1] for row in await cur.fetchall()}
@@ -145,7 +145,7 @@ async def test_standards_table_has_source_column(cache: ScholarCache) -> None:
 
 async def test_schema_version_is_2(cache: ScholarCache) -> None:
     async with (
-        aiosqlite.connect(cache._db_path) as db,  # type: ignore[attr-defined]
+        aiosqlite.connect(cache._db_path) as db,
         db.execute("SELECT MAX(version) FROM schema_version") as cur,
     ):
         row = await cur.fetchone()
@@ -176,7 +176,7 @@ async def test_migration_adds_source_and_synced_at_to_v1_db(tmp_path: Any) -> No
     await c.open()
     try:
         async with (
-            aiosqlite.connect(c._db_path) as db,  # type: ignore[attr-defined]
+            aiosqlite.connect(c._db_path) as db,
             db.execute("PRAGMA table_info(standards)") as cur,
         ):
             cols = {row[1] for row in await cur.fetchall()}
@@ -191,7 +191,7 @@ async def test_set_standard_with_source_stores_both_columns(
 ) -> None:
     await cache.set_standard("RFC 9000", SAMPLE_STANDARD, source="IETF")
     async with (
-        aiosqlite.connect(cache._db_path) as db,  # type: ignore[attr-defined]
+        aiosqlite.connect(cache._db_path) as db,
         db.execute(
             "SELECT source, synced_at FROM standards WHERE identifier = ?",
             ("RFC 9000",),
@@ -209,7 +209,7 @@ async def test_set_standard_synced_marks_synced_at(cache: ScholarCache) -> None:
         "ISO 9001:2015", SAMPLE_STANDARD, source="ISO", synced=True
     )
     async with (
-        aiosqlite.connect(cache._db_path) as db,  # type: ignore[attr-defined]
+        aiosqlite.connect(cache._db_path) as db,
         db.execute(
             "SELECT synced_at FROM standards WHERE identifier = ?",
             ("ISO 9001:2015",),
@@ -228,7 +228,7 @@ async def test_get_standard_synced_ignores_ttl(cache: ScholarCache) -> None:
     )
     # Backdate cached_at beyond the 90-day TTL
     async with (
-        aiosqlite.connect(cache._db_path) as db,  # type: ignore[attr-defined]
+        aiosqlite.connect(cache._db_path) as db,
         db.execute(
             "UPDATE standards SET cached_at = ? WHERE identifier = ?",
             (time.time() - (180 * 86400), "ISO 27001:2022"),
@@ -244,7 +244,7 @@ async def test_get_standard_live_respects_ttl(cache: ScholarCache) -> None:
     """Live-fetched records (no synced_at) still TTL-expire."""
     await cache.set_standard("RFC 1234", SAMPLE_STANDARD, source="IETF")
     async with (
-        aiosqlite.connect(cache._db_path) as db,  # type: ignore[attr-defined]
+        aiosqlite.connect(cache._db_path) as db,
         db.execute(
             "UPDATE standards SET cached_at = ? WHERE identifier = ?",
             (time.time() - (180 * 86400), "RFC 1234"),

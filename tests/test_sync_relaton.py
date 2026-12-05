@@ -7,18 +7,22 @@ import io
 import logging
 import tarfile
 from pathlib import Path
+from typing import Any, cast
 
 import httpx
 import pytest
 import respx
 import yaml
 
+from scholar_mcp._protocols import CacheProtocol
+from scholar_mcp._standards_sync import SyncReport
+
 FIXTURES = Path(__file__).parent / "fixtures" / "standards"
 
 
-def _load_fixture(relative: str) -> dict:
+def _load_fixture(relative: str) -> dict[str, Any]:
     with (FIXTURES / relative).open() as f:
-        return yaml.safe_load(f)
+        return cast("dict[str, Any]", yaml.safe_load(f))
 
 
 def test_yaml_to_record_plain_iso() -> None:
@@ -227,7 +231,7 @@ def test_canonical_joint_rewrites_iso_text() -> None:
     """
     from scholar_mcp._sync_relaton import _canonical_identifier_and_body
 
-    docidentifiers = [
+    docidentifiers: list[dict[str, Any]] = [
         {"type": "ISO", "content": "ISO 27001:2022", "primary": True},
         {"type": "IEC", "content": "IEC 27001:2022"},
     ]
@@ -243,7 +247,7 @@ def test_canonical_joint_rewrites_iec_text() -> None:
     """
     from scholar_mcp._sync_relaton import _canonical_identifier_and_body
 
-    docidentifiers = [
+    docidentifiers: list[dict[str, Any]] = [
         {"type": "IEC", "content": "IEC 27001:2022", "primary": True},
         {"type": "ISO", "content": "ISO 27001:2022"},
     ]
@@ -254,7 +258,7 @@ def test_canonical_joint_rewrites_iec_text() -> None:
 def test_canonical_iec_ieee_joint() -> None:
     from scholar_mcp._sync_relaton import _canonical_identifier_and_body
 
-    docidentifiers = [
+    docidentifiers: list[dict[str, Any]] = [
         {"type": "IEEE", "content": "IEC/IEEE 61588-2021", "primary": True},
         {"type": "IEC", "content": "IEC 61588:2021"},
     ]
@@ -267,7 +271,7 @@ def test_canonical_iec_ieee_joint() -> None:
 def test_canonical_iso_iec_ieee_joint() -> None:
     from scholar_mcp._sync_relaton import _canonical_identifier_and_body
 
-    docidentifiers = [
+    docidentifiers: list[dict[str, Any]] = [
         {"type": "IEEE", "content": "ISO/IEC/IEEE 42010-2011", "primary": True},
         {"type": "ISO", "content": "ISO/IEC/IEEE 42010:2011"},
         {"type": "IEC", "content": "ISO/IEC/IEEE 42010:2011"},
@@ -463,8 +467,8 @@ def test_committee_from_author_subdivision(fixture: str, committee: str) -> None
 def test_committee_skips_publisher_and_malformed_entries() -> None:
     from scholar_mcp._sync_relaton import _committee
 
-    contributors = [
-        "not a mapping",
+    contributors: list[dict[str, Any]] = [
+        "not a mapping",  # type: ignore[list-item]  # the malformed entry under test
         {
             "role": [{"type": "publisher"}],
             "organization": {"subdivision": [{"name": [{"content": "Not it"}]}]},
@@ -574,7 +578,9 @@ def ieee_tarball() -> bytes:
 
 
 @pytest.mark.asyncio
-async def test_loader_cold_sync_inserts_records(tmp_path, iso_tarball) -> None:
+async def test_loader_cold_sync_inserts_records(
+    tmp_path: Path, iso_tarball: bytes
+) -> None:
     """Cold sync (empty cache) inserts every fixture row with added=N."""
     from scholar_mcp._cache import ScholarCache
     from scholar_mcp._sync_relaton import RelatonLoader
@@ -615,7 +621,9 @@ async def test_loader_cold_sync_inserts_records(tmp_path, iso_tarball) -> None:
 
 
 @pytest.mark.asyncio
-async def test_loader_resync_same_sha_returns_unchanged(tmp_path, iso_tarball) -> None:
+async def test_loader_resync_same_sha_returns_unchanged(
+    tmp_path: Path, iso_tarball: bytes
+) -> None:
     """Second call with the same SHA skips tarball fetch, reports unchanged."""
     from scholar_mcp._cache import ScholarCache
     from scholar_mcp._sync_relaton import RelatonLoader
@@ -660,7 +668,9 @@ async def test_loader_resync_same_sha_returns_unchanged(tmp_path, iso_tarball) -
 
 
 @pytest.mark.asyncio
-async def test_loader_force_bypasses_sha_check(tmp_path, iso_tarball) -> None:
+async def test_loader_force_bypasses_sha_check(
+    tmp_path: Path, iso_tarball: bytes
+) -> None:
     """force=True triggers a tarball fetch even when SHA is unchanged."""
     from scholar_mcp._cache import ScholarCache
     from scholar_mcp._sync_relaton import RelatonLoader
@@ -701,7 +711,9 @@ async def test_loader_force_bypasses_sha_check(tmp_path, iso_tarball) -> None:
 
 
 @pytest.mark.asyncio
-async def test_loader_modified_record_increments_updated(tmp_path, iso_tarball) -> None:
+async def test_loader_modified_record_increments_updated(
+    tmp_path: Path, iso_tarball: bytes
+) -> None:
     """A fixture record whose title changed upstream → updated == 1."""
     import copy
 
@@ -762,7 +774,9 @@ async def test_loader_modified_record_increments_updated(tmp_path, iso_tarball) 
 
 
 @pytest.mark.asyncio
-async def test_loader_sends_github_token_header(tmp_path, iso_tarball) -> None:
+async def test_loader_sends_github_token_header(
+    tmp_path: Path, iso_tarball: bytes
+) -> None:
     """When token is set, Authorization header is attached to GitHub calls."""
     from scholar_mcp._cache import ScholarCache
     from scholar_mcp._sync_relaton import RelatonLoader
@@ -813,14 +827,16 @@ def _tarball_without(fixture_dir: Path, skip_names: set[str], prefix: str) -> by
     return buf.getvalue()
 
 
-async def _sync_twice(cache, first: bytes, second: bytes, body: str = "ISO"):
+async def _sync_twice(
+    cache: CacheProtocol, first: bytes, second: bytes, body: str = "ISO"
+) -> list[SyncReport]:
     """Run a sync over *first*, then over *second* under a new commit."""
     from scholar_mcp._sync_relaton import RelatonLoader
 
     repo = f"https://api.github.com/repos/relaton/relaton-data-{body.lower()}"
     async with httpx.AsyncClient() as http:
         loader = RelatonLoader(body=body, http=http)
-        reports = []
+        reports: list[SyncReport] = []
         for sha, tarball in (("v1", first), ("v2", second)):
             with respx.mock(assert_all_called=False) as router:
                 router.get(f"{repo}/commits/v2").mock(
@@ -835,7 +851,7 @@ async def _sync_twice(cache, first: bytes, second: bytes, body: str = "ISO"):
 
 @pytest.mark.asyncio
 async def test_loader_removes_records_the_dump_no_longer_lists(
-    tmp_path, iso_tarball
+    tmp_path: Path, iso_tarball: bytes
 ) -> None:
     """v2 keeps withdrawn editions, so a missing identifier is deleted, not withdrawn."""
     from scholar_mcp._cache import ScholarCache
@@ -861,7 +877,9 @@ async def test_loader_removes_records_the_dump_no_longer_lists(
 
 
 @pytest.mark.asyncio
-async def test_loader_removes_renamed_identifiers_even_past_half(tmp_path) -> None:
+async def test_loader_removes_renamed_identifiers_even_past_half(
+    tmp_path: Path,
+) -> None:
     """The move to v2 renamed most IEEE drafts; every old identifier goes in one run."""
     from scholar_mcp._cache import ScholarCache
 
@@ -901,7 +919,7 @@ title:
 
 @pytest.mark.asyncio
 async def test_loader_refuses_removal_when_the_dump_shrinks_below_half(
-    tmp_path, iso_tarball
+    tmp_path: Path, iso_tarball: bytes
 ) -> None:
     """A dump under half the previous count looks truncated: nothing is deleted."""
     from scholar_mcp._cache import ScholarCache
@@ -933,7 +951,7 @@ async def test_loader_refuses_removal_when_the_dump_shrinks_below_half(
 
 @pytest.mark.asyncio
 async def test_loader_joint_dedup_iso_then_iec(
-    tmp_path, iso_tarball, iec_tarball
+    tmp_path: Path, iso_tarball: bytes, iec_tarball: bytes
 ) -> None:
     """Syncing ISO then IEC leaves joint records as one row per identifier."""
     from scholar_mcp._cache import ScholarCache
@@ -982,7 +1000,7 @@ async def test_loader_joint_dedup_iso_then_iec(
 
 @pytest.mark.asyncio
 async def test_loader_joint_dedup_iec_then_iso(
-    tmp_path, iso_tarball, iec_tarball
+    tmp_path: Path, iso_tarball: bytes, iec_tarball: bytes
 ) -> None:
     """Reverse order leaves the same final joint row — one per identifier."""
     from scholar_mcp._cache import ScholarCache
@@ -1942,7 +1960,9 @@ _IEEE_TITLES = [
         "unusable-entry",
     ],
 )
-def test_full_title_prefers_the_english_main_title(titles: list, expected: str) -> None:
+def test_full_title_prefers_the_english_main_title(
+    titles: list[Any], expected: str
+) -> None:
     from scholar_mcp._sync_relaton import _full_title
 
     assert _full_title(titles) == expected

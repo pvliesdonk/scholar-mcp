@@ -17,6 +17,7 @@ import asyncio
 import dataclasses
 import json
 import socket
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Event, Thread
@@ -29,6 +30,7 @@ import respx
 from fastmcp import FastMCP
 from fastmcp.client import Client
 from fastmcp_pvl_core import Jobs, JobsConfig, register_job_tools
+from mcp.types import TextContent
 
 from scholar_mcp import _url_guard
 from scholar_mcp._docling_client import DoclingClient
@@ -90,7 +92,7 @@ def pdf_app(service: Service, jobs: Jobs) -> FastMCP:
     """
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP):  # type: ignore[type-arg]  # noqa: ARG001
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
@@ -137,7 +139,7 @@ def mcp_with_docling(service_with_docling: Service, slow_jobs: Jobs) -> FastMCP:
 
 
 async def _poll_job(
-    client: Client, job_id: str, max_attempts: int = 40
+    client: Client[Any], job_id: str, max_attempts: int = 40
 ) -> dict[str, Any]:
     """Poll ``get_job_result`` until the job reaches a terminal status.
 
@@ -154,7 +156,9 @@ async def _poll_job(
     """
     for _ in range(max_attempts):
         result = await client.call_tool("get_job_result", {"job_id": job_id})
-        data = json.loads(result.content[0].text)
+        block = result.content[0]
+        assert isinstance(block, TextContent)
+        data: dict[str, Any] = json.loads(block.text)
         if data["status"] in ("completed", "failed"):
             return data
         await asyncio.sleep(0.05)
@@ -449,13 +453,18 @@ async def test_convert_missing_file(mcp_with_docling: FastMCP, tmp_path: Path) -
 
 
 async def test_convert_standard(
-    service_with_docling: Service, tmp_path: Path, slow_jobs: Jobs
+    service_with_docling: Service,
+    tmp_path: Path,
+    slow_jobs: Jobs,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """convert_pdf_to_markdown converts and returns the markdown."""
     pdf = tmp_path / "paper.pdf"
     pdf.write_bytes(b"%PDF fake")
-    service_with_docling.docling.convert = AsyncMock(  # type: ignore[union-attr]
-        return_value="# Paper\n\nText."
+    monkeypatch.setattr(
+        service_with_docling.docling,
+        "convert",
+        AsyncMock(return_value="# Paper\n\nText."),
     )
 
     async with Client(pdf_app(service_with_docling, slow_jobs)) as client:
@@ -470,13 +479,18 @@ async def test_convert_standard(
 
 
 async def test_convert_docling_failure(
-    service_with_docling: Service, tmp_path: Path, slow_jobs: Jobs
+    service_with_docling: Service,
+    tmp_path: Path,
+    slow_jobs: Jobs,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A docling failure inside the deadline is reported as docling_error."""
     pdf = tmp_path / "paper.pdf"
     pdf.write_bytes(b"%PDF fake")
-    service_with_docling.docling.convert = AsyncMock(  # type: ignore[union-attr]
-        side_effect=RuntimeError("converter exploded")
+    monkeypatch.setattr(
+        service_with_docling.docling,
+        "convert",
+        AsyncMock(side_effect=RuntimeError("converter exploded")),
     )
 
     async with Client(pdf_app(service_with_docling, slow_jobs)) as client:
@@ -561,13 +575,18 @@ async def test_convert_cached_standard_no_vlm_skip_reason(
 
 
 async def test_convert_standard_vlm_not_configured_includes_skip_reason(
-    service_with_docling: Service, tmp_path: Path, slow_jobs: Jobs
+    service_with_docling: Service,
+    tmp_path: Path,
+    slow_jobs: Jobs,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A fresh conversion with use_vlm=True but VLM unconfigured reports the reason."""
     pdf = tmp_path / "paper.pdf"
     pdf.write_bytes(b"%PDF fake")
-    service_with_docling.docling.convert = AsyncMock(  # type: ignore[union-attr]
-        return_value="# Paper\n\nText."
+    monkeypatch.setattr(
+        service_with_docling.docling,
+        "convert",
+        AsyncMock(return_value="# Paper\n\nText."),
     )
 
     async with Client(pdf_app(service_with_docling, slow_jobs)) as client:
@@ -588,7 +607,7 @@ async def test_convert_standard_vlm_not_configured_includes_skip_reason(
 
 @pytest.mark.respx(assert_all_called=False)
 async def test_fetch_and_convert_success(
-    service_with_docling: Service, slow_jobs: Jobs
+    service_with_docling: Service, slow_jobs: Jobs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """fetch_and_convert resolves, downloads and converts in one call."""
     pdf_url = "https://example.com/fc_paper.pdf"
@@ -597,8 +616,10 @@ async def test_fetch_and_convert_success(
         "openAccessPdf": {"url": pdf_url},
         "title": "Fetch and Convert Test",
     }
-    service_with_docling.docling.convert = AsyncMock(  # type: ignore[union-attr]
-        return_value="# Converted\n\nMarkdown content."
+    monkeypatch.setattr(
+        service_with_docling.docling,
+        "convert",
+        AsyncMock(return_value="# Converted\n\nMarkdown content."),
     )
 
     with respx.mock(assert_all_called=False) as router:
@@ -626,19 +647,25 @@ async def test_fetch_and_convert_success(
 
 
 async def test_fetch_and_convert_finds_cached_pdf_without_candidates(
-    service_with_docling: Service, slow_jobs: Jobs
+    service_with_docling: Service, slow_jobs: Jobs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A cached PDF serves a closed-access paper that has no download source.
 
     An uploaded PDF (#546) is the case this covers: the paper has no
     open-access URL and no alternative, so the cache is the only source.
     """
-    paper_json = {"paperId": "c1", "openAccessPdf": None, "externalIds": {}}
+    paper_json: dict[str, Any] = {
+        "paperId": "c1",
+        "openAccessPdf": None,
+        "externalIds": {},
+    }
     pdf_dir = service_with_docling.config.cache_dir / "pdfs"
     pdf_dir.mkdir(parents=True, exist_ok=True)
     (pdf_dir / "c1.pdf").write_bytes(b"%PDF-1.7 uploaded")
-    service_with_docling.docling.convert = AsyncMock(  # type: ignore[union-attr]
-        return_value="# Uploaded\n\nBody."
+    monkeypatch.setattr(
+        service_with_docling.docling,
+        "convert",
+        AsyncMock(return_value="# Uploaded\n\nBody."),
     )
 
     with respx.mock(assert_all_called=False) as router:
@@ -656,7 +683,7 @@ async def test_fetch_and_convert_finds_cached_pdf_without_candidates(
 
 @pytest.mark.respx(assert_all_called=False)
 async def test_fetch_and_convert_reuses_cached_markdown(
-    service_with_docling: Service, slow_jobs: Jobs
+    service_with_docling: Service, slow_jobs: Jobs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A second call reads the cached Markdown instead of converting again.
 
@@ -672,7 +699,7 @@ async def test_fetch_and_convert_reuses_cached_markdown(
         "title": "Cached Markdown Test",
     }
     convert = AsyncMock(return_value="# Converted once")
-    service_with_docling.docling.convert = convert  # type: ignore[union-attr]
+    monkeypatch.setattr(service_with_docling.docling, "convert", convert)
 
     with respx.mock(assert_all_called=False) as router:
         router.get(f"{S2_BASE}/paper/fcc_cache").mock(
@@ -758,7 +785,7 @@ async def test_fetch_and_convert_vlm_and_standard_cache_separately(
 
 @pytest.mark.respx(assert_all_called=False)
 async def test_fetch_and_convert_arxiv_fallback(
-    service_with_docling: Service, slow_jobs: Jobs
+    service_with_docling: Service, slow_jobs: Jobs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """fetch_and_convert uses the arXiv fallback and reports pdf_source."""
     arxiv_pdf_url = "https://arxiv.org/pdf/2301.99999.pdf"
@@ -768,8 +795,10 @@ async def test_fetch_and_convert_arxiv_fallback(
         "externalIds": {"ArXiv": "2301.99999"},
         "title": "Fetch and Convert ArXiv Test",
     }
-    service_with_docling.docling.convert = AsyncMock(  # type: ignore[union-attr]
-        return_value="# ArXiv Paper\n\nContent."
+    monkeypatch.setattr(
+        service_with_docling.docling,
+        "convert",
+        AsyncMock(return_value="# ArXiv Paper\n\nContent."),
     )
 
     with respx.mock(assert_all_called=False) as router:
@@ -821,12 +850,14 @@ async def test_fetch_and_convert_no_docling(service: Service, slow_jobs: Jobs) -
 
 @pytest.mark.respx(assert_all_called=False)
 async def test_fetch_pdf_by_url_download_and_convert(
-    service_with_docling: Service, slow_jobs: Jobs
+    service_with_docling: Service, slow_jobs: Jobs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """fetch_pdf_by_url downloads a PDF and converts it to markdown."""
     pdf_url = "https://example.com/custom/paper.pdf"
-    service_with_docling.docling.convert = AsyncMock(  # type: ignore[union-attr]
-        return_value="# Custom Paper\n\nFrom URL."
+    monkeypatch.setattr(
+        service_with_docling.docling,
+        "convert",
+        AsyncMock(return_value="# Custom Paper\n\nFrom URL."),
     )
 
     with respx.mock(assert_all_called=False) as router:
@@ -1063,7 +1094,10 @@ async def test_fetch_pdf_by_url_intercepts_epo_url(mcp_no_docling: FastMCP) -> N
 
 
 async def test_slow_conversion_is_promoted_and_polled(
-    service_with_docling: Service, tmp_path: Path, jobs: Jobs
+    service_with_docling: Service,
+    tmp_path: Path,
+    jobs: Jobs,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Work past the deadline returns a handle whose result arrives by polling."""
     pdf = tmp_path / "slow.pdf"
@@ -1073,7 +1107,7 @@ async def test_slow_conversion_is_promoted_and_polled(
         await asyncio.sleep(0.2)
         return "# Slow\n\nConverted late."
 
-    service_with_docling.docling.convert = slow_convert  # type: ignore[union-attr,assignment]
+    monkeypatch.setattr(service_with_docling.docling, "convert", slow_convert)
 
     async with PlainClient(pdf_app(service_with_docling, jobs)) as client:
         result = await client.call_tool(
@@ -1184,7 +1218,7 @@ async def test_fetch_and_convert_download_failure(
 
 @pytest.mark.respx(assert_all_called=False)
 async def test_fetch_and_convert_conversion_failure(
-    service_with_docling: Service, slow_jobs: Jobs
+    service_with_docling: Service, slow_jobs: Jobs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A docling failure leaves the downloaded PDF reachable."""
     pdf_url = "https://example.com/fc_conv.pdf"
@@ -1193,8 +1227,10 @@ async def test_fetch_and_convert_conversion_failure(
         "openAccessPdf": {"url": pdf_url},
         "title": "FC Conv",
     }
-    service_with_docling.docling.convert = AsyncMock(  # type: ignore[union-attr]
-        side_effect=RuntimeError("boom")
+    monkeypatch.setattr(
+        service_with_docling.docling,
+        "convert",
+        AsyncMock(side_effect=RuntimeError("boom")),
     )
 
     with respx.mock(assert_all_called=False) as router:
@@ -1217,7 +1253,11 @@ async def test_fetch_and_convert_no_oa_pdf(
     service_with_docling: Service, slow_jobs: Jobs
 ) -> None:
     """fetch_and_convert reports no_oa_pdf alongside the metadata it did get."""
-    paper_json = {"paperId": "noa1", "openAccessPdf": None, "externalIds": {}}
+    paper_json: dict[str, Any] = {
+        "paperId": "noa1",
+        "openAccessPdf": None,
+        "externalIds": {},
+    }
 
     with respx.mock(assert_all_called=False) as router:
         router.get(f"{S2_BASE}/paper/noa1").mock(
@@ -1249,12 +1289,14 @@ async def test_fetch_pdf_by_url_download_failure(
 
 @pytest.mark.respx(assert_all_called=False)
 async def test_fetch_pdf_by_url_conversion_failure(
-    service_with_docling: Service, slow_jobs: Jobs
+    service_with_docling: Service, slow_jobs: Jobs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """fetch_pdf_by_url reports a conversion failure but keeps the PDF path."""
     pdf_url = "https://example.com/url_conv.pdf"
-    service_with_docling.docling.convert = AsyncMock(  # type: ignore[union-attr]
-        side_effect=RuntimeError("boom")
+    monkeypatch.setattr(
+        service_with_docling.docling,
+        "convert",
+        AsyncMock(side_effect=RuntimeError("boom")),
     )
 
     with respx.mock(assert_all_called=False) as router:
@@ -1297,7 +1339,7 @@ async def test_fetch_pdf_by_url_derives_stem_from_url(
 
 @pytest.mark.respx(assert_all_called=False)
 async def test_fetch_and_convert_reads_metadata_from_the_paper_cache(
-    service_with_docling: Service, slow_jobs: Jobs
+    service_with_docling: Service, slow_jobs: Jobs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A cached paper record answers without a live S2 request (#373)."""
     pdf_url = "https://example.com/fcm_cached.pdf"
@@ -1309,8 +1351,8 @@ async def test_fetch_and_convert_reads_metadata_from_the_paper_cache(
             "openAccessPdf": {"url": pdf_url},
         },
     )
-    service_with_docling.docling.convert = AsyncMock(  # type: ignore[union-attr]
-        return_value="# From cache"
+    monkeypatch.setattr(
+        service_with_docling.docling, "convert", AsyncMock(return_value="# From cache")
     )
 
     with respx.mock(assert_all_called=False) as router:
@@ -1329,7 +1371,7 @@ async def test_fetch_and_convert_reads_metadata_from_the_paper_cache(
 
 @pytest.mark.respx(assert_all_called=False)
 async def test_fetch_and_convert_caches_the_resolved_paper(
-    service_with_docling: Service, slow_jobs: Jobs
+    service_with_docling: Service, slow_jobs: Jobs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A resolved record is written to the cache so the next call reuses it."""
     pdf_url = "https://example.com/fcp_store.pdf"
@@ -1338,8 +1380,8 @@ async def test_fetch_and_convert_caches_the_resolved_paper(
         "title": "Stored Metadata",
         "openAccessPdf": {"url": pdf_url},
     }
-    service_with_docling.docling.convert = AsyncMock(  # type: ignore[union-attr]
-        return_value="# Stored"
+    monkeypatch.setattr(
+        service_with_docling.docling, "convert", AsyncMock(return_value="# Stored")
     )
 
     with respx.mock(assert_all_called=False) as router:
@@ -1357,7 +1399,7 @@ async def test_fetch_and_convert_caches_the_resolved_paper(
 
 @pytest.mark.respx(assert_all_called=False)
 async def test_fetch_and_convert_stores_an_alias_for_a_doi_identifier(
-    service_with_docling: Service, slow_jobs: Jobs
+    service_with_docling: Service, slow_jobs: Jobs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A DOI lookup records its alias, so a repeat call skips S2 (#373)."""
     pdf_url = "https://example.com/fcd_alias.pdf"
@@ -1366,8 +1408,8 @@ async def test_fetch_and_convert_stores_an_alias_for_a_doi_identifier(
         "title": "Aliased Paper",
         "openAccessPdf": {"url": pdf_url},
     }
-    service_with_docling.docling.convert = AsyncMock(  # type: ignore[union-attr]
-        return_value="# Aliased"
+    monkeypatch.setattr(
+        service_with_docling.docling, "convert", AsyncMock(return_value="# Aliased")
     )
 
     with respx.mock(assert_all_called=False) as router:
@@ -1598,7 +1640,11 @@ async def test_no_fillable_template_adds_no_access_links(
             [{"label": "DOI", "template": "https://r.example/{doi}"}]
         ),
     )
-    paper_json = {"paperId": "al5", "openAccessPdf": None, "externalIds": {}}
+    paper_json: dict[str, Any] = {
+        "paperId": "al5",
+        "openAccessPdf": None,
+        "externalIds": {},
+    }
     with respx.mock(assert_all_called=False) as router:
         router.get(f"{S2_BASE}/paper/al5").mock(
             return_value=httpx.Response(200, json=paper_json)
