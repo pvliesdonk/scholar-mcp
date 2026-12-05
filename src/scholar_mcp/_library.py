@@ -298,10 +298,13 @@ class PersonalLibrary:
             The snapshot; empty when the file cannot be read or parsed.
         """
         signature = self._stat()
+        # Lock-free fast path: a signature read here never pairs with an older
+        # index, because the locked write below stores _index before _signature.
         if signature == self._signature:
             return self._index
         with self._lock:
             if signature != self._signature:
+                # Order matters: _index first, then _signature (see fast path).
                 self._index = self._load(signature)
                 self._signature = signature
             return self._index
