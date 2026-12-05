@@ -178,6 +178,7 @@ nav:
           - Patents: reference/tools/patents.md
           - Books: reference/tools/books.md
           - Standards: reference/tools/standards.md
+          - Personal library: reference/tools/personal-library.md
           - Jobs: reference/tools/jobs.md
           - Server info: reference/tools/server_info.md
           # GENERATED-NAV-TOOLS-END

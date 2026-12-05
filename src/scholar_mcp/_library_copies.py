@@ -43,8 +43,13 @@ class LibraryCopy:
     path: Path
 
 
-def _document_problem(path: Path) -> str | None:
+def document_problem(path: Path) -> str | None:
     """Say why a library document cannot be served now, if it cannot.
+
+    The one call-time check of a library document: every tool that reports
+    or serves one shares this probe, and it is built from the loader's own
+    (:func:`read_document_head`, :func:`is_pdf_head`). It reads up to a KiB,
+    so async callers run it through :func:`asyncio.to_thread`.
 
     Args:
         path: The document's resolved path.
@@ -90,6 +95,21 @@ class LibraryCopies:
         if library is None:
             return cls(None)
         return cls(await asyncio.to_thread(library.index))
+
+    def entry_at(self, path: Path) -> LibraryEntry | None:
+        """Return the entry whose document is *path*.
+
+        Args:
+            path: A resolved, absolute path, compared with each entry's
+                resolved ``file_path``.
+
+        Returns:
+            The first entry in file order naming that document; ``None``
+            when no entry does or there is no library.
+        """
+        if self._index is None:
+            return None
+        return next((e for e in self._index if e.file_path == path), None)
 
     async def find(self, identifiers: Iterable[str]) -> LibraryCopy | None:
         """Return the first entry matching *identifiers* whose PDF is usable now.
@@ -143,7 +163,7 @@ class LibraryCopies:
         """Check *entry*'s document on disk now."""
         if entry.file_path is None:
             return False
-        problem = await asyncio.to_thread(_document_problem, entry.file_path)
+        problem = await asyncio.to_thread(document_problem, entry.file_path)
         if problem is None:
             return True
         if not entry.is_pdf:

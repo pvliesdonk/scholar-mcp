@@ -313,3 +313,100 @@ own, and its conversion then fails as it would have anyway, as
 `conversion_failed`. The Markdown is written only when the document is
 unchanged since it was read (`_cache_markdown`'s identity check), as for any
 other PDF.
+
+## Finding an entry (#784)
+
+[#784](https://github.com/pvliesdonk/scholar-mcp/issues/784) adds one
+read-only tool, `search_library`, in `_tools_library.py`. Its "Decisions
+(2026-12-04)" comment settles the behaviour below.
+
+### Name and registration
+
+The name follows the other searches (`search_papers`, `search_books`,
+`search_standards`); its group, `group:personal-library`, gives it a
+reference page of its own, because the full-text page opens by saying its
+tools write to the cache and are hidden in read-only mode, which this one is
+not. It reads one snapshot and at most a KiB of each document it returns, so
+it cannot run long and is registered with `mcp.tool(...)(tool_boundary(fn))`.
+It carries no `write` tag: a read-only server offers it. No tool here has an
+icon, and neither does this one.
+
+### Matching
+
+1. **Citekey.** `LibraryIndex.get(query)`, which compares case-insensitively.
+   A hit returns that entry alone, `matched_by: "citekey"`.
+2. **Words.** Otherwise the query is split on whitespace and an entry matches
+   when every word is a substring of its title, author names and year joined
+   together. Both sides are case-folded and stripped of combining marks
+   (NFKD), so `muller` finds `Müller`. Plain substrings, no regular
+   expression and no ranking: matches keep file order, `total` counts them
+   all and `limit` (default 10, clamped to 1..50, as `recommend_books`
+   clamps) cuts the list. Identifiers are not searched: a DOI or arXiv
+   identifier already reaches the library copy through `fetch_paper_pdf`.
+
+Both the reload check and the match run through `asyncio.to_thread`, since a
+first load parses the whole file.
+
+### Each result
+
+`entry_fields` (the fields layer 2 returns as `library_entry`), plus
+`keywords`, `file_path` (`null` without a file), `file_exists` and `is_pdf`.
+The two flags are not the snapshot's: each returned entry's document is
+checked again with `document_problem`, the probe `LibraryCopies` uses before
+it serves a copy (made public for this), so a document added, removed or
+replaced since the `.bib` was read is reported as it is now. The probe is
+shared, and since the whole-stack review so is the decision: the fetch
+tools serve a copy on the probe's answer alone, so a PDF added or put in
+place of a non-PDF since the load shows `is_pdf: true` here and is served
+by them too. An unreachable document counts as absent, as at load. Only the returned entries are checked, concurrently. A changed
+document is not logged here: the result reports it, and nothing is served.
+
+A non-PDF document is reported with `is_pdf: false`; the tool converts
+nothing. The description names no other tool: it says only that
+`file_path` is the document's absolute path on the server. The sequence
+(pass the `file_path` of an entry whose `is_pdf` is true to
+`convert_pdf_to_markdown`, which has no PDF check of its own and would send
+any file to docling-serve; a paper with a DOI or arXiv ID goes through
+`fetch_paper_pdf` or `fetch_and_convert`) is a WORKFLOWS
+instructions snippet in `server.py`'s `DOMAIN-WIRING`, added only when
+`SCHOLAR_MCP_LIBRARY_BIB` is set and with `requires_tools` naming those
+tools. They are write-tagged, so a read-only server, the default, keeps
+`search_library` and drops the snippet, and the model never reads about a
+tool it does not have.
+
+### Outcomes
+
+| Case | Outcome | Log |
+|---|---|---|
+| Matches, or none | result; `entries` empty for none | the middleware's completion line |
+| No library configured | `ToolError`: the server has no library, use `search_papers` | INFO: an opt-in feature left off |
+| Query with no words | `ToolError`: call again with a citekey or words | INFO |
+| `.bib` missing, unreadable or unparseable | `ToolError`: the library cannot be read, tell the user | ERROR |
+
+An empty snapshot is ambiguous: an empty `.bib` and a failed load both give
+one. So that a failure never reads as "no match", `LibraryIndex` carries
+`load_failed`, set on each of the loader's failure paths. The refusal is
+outcome 4 at ERROR: the operator named a `.bib` and the server cannot load
+it, so only the operator can act, and the message tells the model to tell
+the user rather than change strategy. The loader's own `library_unreadable`
+line stays at WARNING, once per change of the file; the tool's ERROR is the
+call that found the library unusable.
+
+### `convert_pdf_to_markdown` keys library documents by citekey (#789)
+
+`convert_pdf_to_markdown` cached Markdown under the PDF's file stem and
+served an existing `md/<stem>.md` without checking which file produced it,
+so two library documents with one file name, or a library file named like a
+cached paper id, shared a conversion: the path `search_library` hands out
+led straight to it. `_local_markdown_stem` now looks the given path up in
+the library (`LibraryCopies.entry_at`, resolved paths compared, one
+snapshot) and, for a library document, uses `markdown_stem(citekey, path)`
+on the resolved path, which is the entry's `file_path`: the key
+`fetch_and_convert` uses, so the two tools share one conversion of an
+unchanged document, whatever spelling of the path the caller passed, and a
+document replaced under the citekey is converted again. Any
+other path keeps its file stem, so existing cache files stay valid. A path
+that cannot be resolved is compared made absolute, as the loader keeps it.
+When two entries name one document, the first in file order gives the key,
+while `fetch_and_convert` uses the entry its identifier matched; the cost is
+at most one extra conversion of that document.

@@ -663,6 +663,54 @@ async def fetch_paper_pdf(
     }
 
 
+def _resolved(path: Path) -> Path:
+    """Return *path* resolved, or made absolute when it cannot be resolved.
+
+    Args:
+        path: A local path from the caller.
+
+    Returns:
+        The path in the form the personal library stores document paths.
+    """
+    try:
+        return path.resolve()
+    except (OSError, RuntimeError):
+        # A symlink loop or an unsearchable folder: the library keeps such a
+        # path as written, made absolute, so compare it that way too.
+        return path.absolute()
+
+
+async def _local_markdown_stem(service: Service, path: Path) -> str:
+    """Return the Markdown cache stem for a local PDF.
+
+    A personal-library document is keyed by its entry's citekey and the
+    entry's document as it is now, as ``fetch_and_convert`` keys it, so two
+    library documents that share a file name, or one named like a cached
+    paper id, never share a conversion (#789), and a document replaced
+    under the same citekey is converted again. The key is derived from the
+    resolved path, the entry's ``file_path``, not the spelling the caller
+    passed, so every form of the path shares one conversion. Any other PDF
+    keeps its file stem.
+
+    Args:
+        service: The domain service, for its personal library.
+        path: The PDF the caller named.
+
+    Returns:
+        ``markdown_stem(citekey, file_path)`` for a library document, else
+        the file stem.
+    """
+    if service.library is None:
+        return path.stem
+    library = await LibraryCopies.open(service.library)
+    resolved = await asyncio.to_thread(_resolved, path)
+    entry = library.entry_at(resolved)
+    if entry is None:
+        return path.stem
+    # entry_at matched the resolved path, so it is the entry's file_path.
+    return await asyncio.to_thread(markdown_stem, entry.citekey, resolved)
+
+
 async def convert_pdf_to_markdown(
     file_path: str,
     use_vlm: bool = False,
@@ -717,7 +765,8 @@ async def convert_pdf_to_markdown(
     # VLM and standard conversions use separate cache files.
     md_dir = service.config.cache_dir / "md"
     vlm_suffix = "_vlm" if use_vlm and docling.vlm_available else ""
-    md_path = md_dir / f"{path.stem}{vlm_suffix}.md"
+    stem = await _local_markdown_stem(service, path)
+    md_path = md_dir / f"{stem}{vlm_suffix}.md"
     if md_path.exists():
         cached = await asyncio.to_thread(md_path.read_text, encoding="utf-8")
         return page_text(
