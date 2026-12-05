@@ -25,27 +25,23 @@ The `Pre-release check` workflow (Actions tab, `workflow_dispatch`) builds and v
 
 **The default release path is trunk.** When a release is wanted and trunk is quiescent (no atomic epic mid-flight — the cut criterion below), dispatch Release Prepare on `main` and merge the release PR it opens. That cuts a stable: no branch, no ceremony. Most releases should look like this.
 
-**The cut criterion.** Judge quiescence from the **current package**: the lowest open `NNN content-name` milestone (see CONTRIBUTING.md's "Epics, packages and the roadmap"). Safe to cut means no open items in that package, including PRs; keep the release PR itself out of it. The **`ships-atomically` label** is the fallback when no package is committed or an atomic epic spans repositories. An open atomic epic with unclosed children means either release from before it started (a `release/X.Y` branch) or wait — unless the epic runs on an integration branch (`docs/contribute/integration-branches.md`): its children merge into `integration/<epic>`, not `main`, so trunk stays quiescent until the epic's final PR merges. Release Prepare surfaces both signals and retains the version-named milestone warning for projects still migrating. All are advisory, because a cut may be deliberate.
+**The cut criterion.** Packages (open `NNN content-name` milestones, see CONTRIBUTING.md's "Epics, packages and the roadmap") are an intended order, not a gate: a cut ships whatever has merged, and a package with open items simply stays open. Judge quiescence from what you mean to ship, usually the **current package**, the lowest open ordinal: safe to cut it means no open items in it, including PRs; keep the release PR itself out of it. The **`ships-atomically` label** is the fallback when no package is committed or an atomic epic spans repositories. An open atomic epic with unclosed children means either release from before it started (a `release/X.Y` branch) or wait — unless the epic runs on an integration branch (`docs/contribute/integration-branches.md`): its children merge into `integration/<epic>`, not `main`, so trunk stays quiescent until the epic's final PR merges. Release Prepare lists which packages a cut would close and which it leaves open, surfaces open atomic epics, and retains the version-named milestone warning for projects still migrating. All are advisory, because a cut may be deliberate.
 
-After a stable default-branch cut, Release records the computed version in the current package's title, returns open leftovers to backlog and lists them in the job summary, then closes the milestone. Failure leaves it open for recovery. Reassign leftovers deliberately. Branch cuts and prereleases leave trunk packages untouched. The `roadmapping` skill defines package membership and order. Intended major/minor/patch kind is an index claim, never a merge gate; a breaking change that lands determines the next computed release kind.
+After a stable default-branch cut, Release closes every package, at any ordinal, that is done by the tag's commit: all members closed, at least one completed or merged. It keeps the title, appends "Released in vX.Y.Z." to the description and lists each closure in the job summary. A package with open members stays open with them, whatever shipped, and so does one whose members were all dropped as not planned: close that by hand. Failure leaves the package open for recovery. Branch cuts and prereleases leave trunk packages untouched. The `roadmapping` skill defines package membership and order. Intended major/minor/patch kind is an index claim, never a merge gate; a breaking change that lands determines the next computed release kind.
 
-**Recover package bookkeeping directly.** From a checkout containing the
-released helper, authenticate `gh` with issue/milestone write access and run:
+**Recover package bookkeeping directly.** From a checkout that has the
+release tag and the released helper, authenticate `gh` with milestone write
+access and run:
 
 ```bash
-python3 scripts/package_milestones.py close --repo OWNER/REPO --version X.Y.Z --resume
+python3 scripts/package_milestones.py close --repo OWNER/REPO --version X.Y.Z
 ```
 
-First verify that `X.Y.Z` was a stable default-branch cut. This resumes
-only a milestone already reserved as `vX.Y.Z name`, and no-ops when
-closed. With no reservation it warns and changes nothing, including when
-the original cut had no package. If the first attempt failed before
-reserving anything, verify the intended package against that cut before
-starting an initial finalization without `--resume`; never select today's
-package for an older cut by guess. Actions reruns automatically apply
-this resume-only restriction through `GITHUB_RUN_ATTEMPT`. Do not rely
-on rerunning the entire Release workflow for delayed recovery: its earlier
-tag/release step can fail once a newer release exists.
+First verify that `X.Y.Z` was a stable default-branch cut. The helper
+closes only packages whose members all closed by `vX.Y.Z`'s commit, so a
+rerun, or a run days later, never credits that release with later work.
+Do not rely on rerunning the entire Release workflow for delayed recovery:
+its earlier tag/release step can fail once a newer release exists.
 
 **The `release/X.Y` branch is the exception tool**, for exactly two cases:
 
@@ -70,7 +66,7 @@ An rc is not "the latest build with a version number" — that job belongs to `e
 
 ## Unstable channel (rolling `edge` image)
 
-The `Unstable channel` workflow (`.github/workflows/unstable.yml`) runs on every push to `main` (plus manual dispatch for seeding) and rebuilds two artifacts from that commit: the container image, pushed to `ghcr.io/pvliesdonk/scholar-mcp:edge` — a fixed rolling tag whose contents each merge replaces — and an mcpb bundle built through the same shared `.github/actions/build-mcpb` composite the release path uses, uploaded as the `mcpb-bundle-edge` workflow artifact at the constant version `0.0.0-dev`. The channel is deliberately versionless: no git tag, no GitHub release, no version bump, no manifest change. "Run the latest merged code" costs one build-and-push and leaves nothing behind; the image's `org.opencontainers.image.revision` label carries the exact commit. The docs site's rolling `unstable` version deploys from the same trigger (`docs.yml`), so it tracks merged code the way `edge` does. Cutting a version-numbered pre-release (rc) remains the release-PR flow's job (see the release machinery section below); an rc image ships under its immutable `vX.Y.Z-rc.N` tag plus the rolling `rc` tag, which release.yml owns. The two rolling unstable tags answer different questions and have exactly one producer each — `edge` is the newest merged commit, `rc` the newest candidate — and neither workflow writes the other's tag. `rc` is ordering-gated the way `latest` is: it moves only while the candidate's version is still ahead of the newest stable, so a candidate for an already-released version, or one cut on an older `release/X.Y`, never pulls it backwards.
+The `Unstable channel` workflow (`.github/workflows/unstable.yml`) runs on every push to `main` (plus manual dispatch for seeding) and rebuilds two artifacts from that commit: the container image, pushed to `ghcr.io/pvliesdonk/scholar-mcp:edge` — a fixed rolling tag whose contents each merge replaces — and an mcpb bundle built through the same shared `.github/actions/build-mcpb` composite the release path uses, uploaded as the `mcpb-bundle-edge` workflow artifact at the constant version `0.0.0-dev`. The channel is deliberately versionless: no git tag, no GitHub release, no version bump, no manifest change. "Run the latest merged code" costs one build-and-push; the image it replaces stays in the registry untagged until the weekly `container-cleanup.yml` deletes it once a newer stable release exists, which is also when that workflow deletes the superseded `vX.Y.Z-rc.N` tags. The image's `org.opencontainers.image.revision` label carries the exact commit. The docs site's rolling `unstable` version deploys from the same trigger (`docs.yml`), so it tracks merged code the way `edge` does. Cutting a version-numbered pre-release (rc) remains the release-PR flow's job (see the release machinery section below); an rc image ships under its immutable `vX.Y.Z-rc.N` tag plus the rolling `rc` tag, which release.yml owns. The two rolling unstable tags answer different questions and have exactly one producer each — `edge` is the newest merged commit, `rc` the newest candidate — and neither workflow writes the other's tag. `rc` is ordering-gated the way `latest` is: it moves only while the candidate's version is still ahead of the newest stable, so a candidate for an already-released version, or one cut on an older `release/X.Y`, never pulls it backwards.
 
 ## Release machinery (prepare, release PRs, promotion)
 

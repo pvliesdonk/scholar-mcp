@@ -267,7 +267,7 @@ jobs:
 
       - name: SonarQube Scan
         if: steps.token.outputs.present == 'true'
-        uses: SonarSource/sonarqube-scan-action@4d1dc0c91ee400dcf8a6dddf2f705ac36542e304  # v8.4.0
+        uses: SonarSource/sonarqube-scan-action@e805d875275f728fac1885b413934be6d7c63f65  # v8.4.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
@@ -391,7 +391,8 @@ jobs:
         with:
           # Pin Vale CLI version explicitly. Bump in lockstep with the
           # pre-commit hook `rev:` in .pre-commit-config.yaml — template-ci
-          # asserts the two stay synchronized.
+          # asserts the two stay synchronized. The style packs in .vale.ini
+          # are pinned too, because a newer pack can need a newer Vale.
           version: "3.14.2"
           # Skip the style-pack download when the cache above hit exactly.
           # This is the whole point of that step (#272): `vale sync` wipes and

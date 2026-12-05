@@ -228,6 +228,38 @@ def test_schema_accepts_dockervolume_alone(schema: dict[str, Any]) -> None:
     jsonschema.validate(spec, schema)
 
 
+def test_schema_accepts_dockervolume_read_only(schema: dict[str, Any]) -> None:
+    spec = _minimal_valid_spec()
+    spec["questions"].append(
+        {
+            "id": "library",
+            "label": "Library",
+            "type": "text",
+            "var": "DEMO_LIBRARY",
+            "dockerVolume": "/data/library",
+            "dockerVolumeReadOnly": True,
+        }
+    )
+    jsonschema.validate(spec, schema)
+
+
+def test_schema_rejects_read_only_without_dockervolume(
+    schema: dict[str, Any],
+) -> None:
+    bad = _minimal_valid_spec()
+    bad["questions"].append(
+        {
+            "id": "library",
+            "label": "Library",
+            "type": "text",
+            "var": "DEMO_LIBRARY",
+            "dockerVolumeReadOnly": True,
+        }
+    )
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(bad, schema)
+
+
 def test_schema_rejects_dockervolume_without_var(schema: dict[str, Any]) -> None:
     bad = _minimal_valid_spec()
     bad["questions"].append(

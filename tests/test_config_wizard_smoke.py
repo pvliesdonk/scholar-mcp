@@ -294,6 +294,40 @@ def test_docker_volume_answered_still_emits_both_halves(page: Page) -> None:
     assert "/host/data:/data/app" in result["compose"]
 
 
+def test_docker_volume_read_only_marks_both_mounts_ro(page: Page) -> None:
+    """``dockerVolumeReadOnly`` appends ``:ro`` to the mount only (#906).
+
+    The env var still names the bare container path: ``:ro`` is mount
+    syntax, not part of the path the server opens.
+    """
+    result = _eval_generators(
+        page,
+        """(g) => {
+          const spec = { version: 1,
+            meta: { projectName: 'demo', dockerImage: 'img:latest', envPrefix: 'DEMO' },
+            secretKeys: [],
+            questions: [
+              { id: 'library', label: 'L', type: 'text', var: 'DEMO_LIBRARY',
+                dockerVolume: '/data/library', dockerVolumeReadOnly: true },
+              { id: 'data_dir', label: 'D', type: 'text', var: 'DEMO_DATA_DIR',
+                dockerVolume: '/data/app' }],
+            guards: [] };
+          const answers = { deployment: 'server', library: '/host/lib',
+                            data_dir: '/host/data' };
+          const map = g.buildEnvMap(spec, answers);
+          return { docker: g.generateDockerRun(spec, answers, map),
+                   compose: g.generateCompose(spec, answers, map) };
+        }""",
+    )
+    assert "-v /host/lib:/data/library:ro" in result["docker"]
+    assert '- "/host/lib:/data/library:ro"' in result["compose"]
+    assert "DEMO_LIBRARY=/data/library \\" in result["docker"]
+    assert "DEMO_LIBRARY: /data/library\n" in result["compose"]
+    # A mount without the hint stays read-write.
+    assert "-v /host/data:/data/app \\" in result["docker"]
+    assert '- "/host/data:/data/app"\n' in result["compose"]
+
+
 def test_docker_path_fixes_present_var_without_mount(page: Page) -> None:
     result = _eval_generators(
         page,

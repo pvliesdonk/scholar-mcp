@@ -180,8 +180,9 @@ vars:
     # wizard's `docker run` must carry a matching `-v <answer>:<container
     # path>` or the container cannot read the file the -e just named (#261).
     # Container path mirrors the `examples:` value below, which is also the
-    # path the systemd/nfpm layout uses.
-    wizard: {group: Authorization, when: server, dockerVolume: "/etc/{PROJECT_NAME}/acl.toml"}
+    # path the systemd/nfpm layout uses.  Read-only: core only reads the ACL,
+    # and a writable mount would let the process rewrite its own scopes (#908).
+    wizard: {group: Authorization, when: server, dockerVolume: "/etc/{PROJECT_NAME}/acl.toml", dockerVolumeReadOnly: true}
 
   - name: "{PREFIX}_AUTHZ_CLAIM"
     provenance: template
@@ -446,8 +447,9 @@ wizard_hints:
   # `_apply_wizard_hint_overrides` REPLACES a var's hint mapping wholesale,
   # so core's own `{group: Auth, when: bearer}` has to be restated here —
   # dropping either would move the question out of its group or make it
-  # unconditionally visible.
-  "{PREFIX}_BEARER_TOKENS_FILE": {group: Auth, when: bearer, dockerVolume: "/etc/{PROJECT_NAME}/tokens.toml"}
+  # unconditionally visible.  Read-only for the same reason as the ACL: core
+  # only reads the file, and it holds bearer secrets (#908).
+  "{PREFIX}_BEARER_TOKENS_FILE": {group: Auth, when: bearer, dockerVolume: "/etc/{PROJECT_NAME}/tokens.toml", dockerVolumeReadOnly: true}
 
 # Wizard routing questions that emit a var rather than mapping 1:1 to one.
 wizard_routing:
