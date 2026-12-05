@@ -228,3 +228,6 @@ redirector
 [Dd]eliverables?
 # --- Personal library (BibTeX entry keys) ---
 [Cc]itekeys?
+# --- Reference managers (personal library guide) ---
+Citavi
+Paperpile
