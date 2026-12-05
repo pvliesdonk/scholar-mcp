@@ -161,3 +161,155 @@ queries one snapshot: `get(citekey)` (case-insensitive), `find_by_doi`,
 first entry in file order wins a shared identifier), and `find_by_number` (a
 tuple). `entries`, or iterating the snapshot, gives every entry in file
 order, for search. `bib_path` and `root` are absolute.
+
+## The fetch tools (#783)
+
+[#783](https://github.com/pvliesdonk/scholar-mcp/issues/783) makes
+`fetch_paper_pdf` and `fetch_and_convert` serve the library's copy of a
+paper. Its "Decisions (2026-12-04)" comment settles the behaviour below.
+
+### Order and the two lookups
+
+The decisions fix the order as cache, then library, then every network
+source, and require a library lookup by the caller's identifier before any
+Semantic Scholar resolution. The PDF cache is keyed by the S2 `paperId`, so
+"cache first" needs the paper resolved, while "library before Semantic
+Scholar" needs no resolution at all. `_locate_paper_pdf` composes the two:
+
+1. One `LibraryCopies` per call takes one snapshot (`index()` through
+   `asyncio.to_thread`), so every lookup in the call agrees.
+2. **Pre-resolution lookup**: the caller's identifier, as a DOI and as an
+   arXiv identifier. The library's own normalisers already strip every
+   form the tools accept (`DOI:`/`doi:`, `https://doi.org/`, `ARXIV:`, an
+   `arxiv.org` URL, a version suffix, a bare identifier), so no new
+   identifier parser was written; S2's client passes identifiers through
+   unnormalised, so it had none to reuse. A DataCite arXiv DOI
+   (`10.48550/arXiv.<id>`) is also looked up as the arXiv identifier it
+   names, through the loader's own mapping (`arxiv_id_from_doi`), so it
+   finds an entry known only by its `eprint`. A Semantic Scholar ID, a
+   `CorpusId:` or `PMID:` matches nothing and costs two dictionary lookups.
+3. **On a usable pre-match**, the record lookup is bounded
+   (`_bounded_record`): `resolve_paper`, so the 30-day paper cache still
+   answers first, with Semantic Scholar asked at most once
+   (`get_paper(..., retry=False)`). A record continues to step 4. A 404, a
+   429 (`RateLimitedError`), any `httpx.HTTPError` (transport errors
+   included), a body that is not JSON (`ValueError`, such as a proxy's HTML
+   page) or the time bound ends the call with the library copy and no
+   record. Without a pre-match, resolution is unchanged: retried under
+   throttling, and a 404 or upstream error is returned as before.
+4. **With a record**, `_ensure_paper_pdf` checks the PDF cache, then looks
+   the library up by the caller's identifier, the record's
+   `externalIds.DOI` and `externalIds.ArXiv` (post-resolution lookup), then
+   downloads.
+
+So a cached PDF wins over the library copy whenever the paper resolves,
+from the paper cache or from Semantic Scholar; when it does not, the PDF
+cache cannot be keyed and the library copy answers.
+
+### Bounding the record lookup
+
+The decisions say a library hit answers even when Semantic Scholar cannot be
+reached, and throttling is the usual way it cannot. Asking once is not
+enough on its own: `with_s2_try_once` still acquires the shared limiter, and
+`RateLimiter.acquire` re-reads the cooldown after every sleep with no
+deadline, so a call arriving during a cooldown would wait until no caller's
+429 renewed it, without bound. Under `register_s2_tool` that wait would also
+be reported as throttling and turn the call into a background job. Three
+measures keep the library answer prompt:
+
+- **No request during a cooldown.** When `RateLimiter.cooling_down()` is
+  true, the lookup reads the paper cache only and treats a miss as
+  throttled; the call answers from the library without touching the
+  limiter.
+- **A time bound.** The lookup as a whole is cut off after
+  `_LIBRARY_RECORD_TIMEOUT_S` (5 s), and a timeout counts as "not reached".
+  This covers the limiter's spacing wait, a cooldown that starts mid-wait
+  and a slow response.
+- **No throttle signal.** The lookup runs in a task whose context has
+  `S2_RETRY_CONTEXT` cleared, so a limiter wait inside it never signals the
+  tool wrapper to defer; the bound alone limits it.
+
+A library answer without a record therefore arrives within the bound, inline
+for any client. A 404 is not cached, so every call for a library paper
+Semantic Scholar does not know spends one request of the shared budget,
+outside a cooldown.
+
+A failed lookup logs `library_record_lookup_failed` at WARNING (Semantic
+Scholar is degraded; it heals itself) with the reason (`throttled`,
+`timeout`, `http_<status>` or the exception class), and every answer without
+a record logs `pdf_from_library_without_record` at INFO, `not_found`
+included. Two events, each logged once, rather than one event at two levels.
+
+### Re-checking the document
+
+A snapshot records `file_exists` and `is_pdf` as they were when the `.bib`
+was read. Whether a copy is served is decided by checking the document again,
+not by those flags: `LibraryCopies` checks it with the loader's own probe: `read_document_head` (an explicit `stat`, so a
+permission error is "unreadable" rather than "missing" on Python 3.14 too)
+and `is_pdf_head` (`%PDF-` in the first KiB), both factored out of
+`_read_head` and `_file_state` so the two cannot drift; the PDF cache's
+byte-0 check would refuse PDFs the library accepts. A document that has gone,
+is no longer a PDF or cannot be read is logged once per call as
+`library_copy_unusable` at WARNING (the operator has to fix the library; the
+call carries on) and the lookup moves on to the next match, then to the
+network sources, as if the library had no copy. A document added, or
+replaced with a PDF, since the load is served at once, with no change to the
+`.bib`; requiring the snapshot's `is_pdf` as well was dropped in the
+whole-stack review, because it made the fetch tools refuse a document the
+call-time probe finds usable. An entry that had no PDF
+when the `.bib` was read and still has none is passed over without a log
+line: the load reported it already. Each entry is checked at most once per call, so a
+caller DOI and a record DOI naming the same entry yield one check and one
+log line.
+
+### Result shapes
+
+The success shapes stay as they were, and a library copy adds to them:
+
+- `fetch_paper_pdf`: `{"path", "source": "library", "citekey"}`.
+- `fetch_and_convert`: the usual `metadata`, `markdown`, `pdf_path`,
+  `md_path`, `pdf_source` (`"library"`), `vlm_used`, plus `citekey`.
+
+When no Semantic Scholar record was had, `library_entry` carries the
+entry's own fields (citekey, entry type, title, authors, year, DOI, arXiv
+identifier, ISBN, number, URL; empty ones left out), and `fetch_and_convert`
+has no `metadata`. The decisions chose the entry's fields over a minimal
+record. They live under their own key rather than being dressed as an S2
+record: BibTeX authors are strings, S2's are objects, and a caller reading
+`metadata` should not get two shapes. A library answer is outcome 1 (a
+result), so nothing about it is a `ToolError`; the `docling_not_configured`
+and `conversion_failed` payloads carry `citekey` and `library_entry` too.
+
+### Read in place, Markdown keyed by citekey and document
+
+The returned path is the library file itself; nothing is copied into the
+PDF cache. The decisions first accepted the file's stem as the Markdown
+cache key; a ruling of the task review replaced that with the citekey, after
+a real library turned out to hold two different documents under one file
+name, so a stem key would silently serve one paper's Markdown for the other.
+The maintainer accepted this departure from the decision on 2026-12-05
+([#783](https://github.com/pvliesdonk/scholar-mcp/issues/783#issuecomment-7439606882)).
+Citekeys are unique within the library. `markdown_stem(citekey, path)` gives
+`library_<citekey made safe>_<12 hex digits of a SHA-256>`: the safe form
+keeps path separators out of the name, and the prefix keeps the name apart
+from the paper ids cache and network PDFs are keyed by, which are unchanged.
+
+The digest covers the citekey as written, the document's resolved path, and
+its size and `st_mtime_ns`, taken when the name is made. The citekey keeps
+citekeys that differ only in unsafe characters or letter case apart (on a
+case-insensitive file system too). The rest is the whole-stack review's
+fix: keyed by citekey alone, a cached conversion was served for whatever
+the entry named later, so a document replaced under the same citekey (a
+corrected scan, the full text in place of an excerpt), or a `file` field
+pointed elsewhere, kept returning the old text. Now a changed document gets a new name and is
+converted again, and every tool that converts the same unchanged file
+derives the same name from the entry's `file_path`, so they share one
+conversion. Size and modification time are a cheap stand-in for the bytes;
+hashing the file would read the whole document on every call. A copy that
+keeps both (`cp -p` of an equal-sized file) would be missed, which is
+accepted. The superseded conversion stays in `md/`, unused, until the
+operator deletes it. A document that cannot be statted gets a name of its
+own, and its conversion then fails as it would have anyway, as
+`conversion_failed`. The Markdown is written only when the document is
+unchanged since it was read (`_cache_markdown`'s identity check), as for any
+other PDF.

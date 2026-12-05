@@ -22,6 +22,11 @@ every candidate fails, the payload keeps the last attempt's `error`, `detail`
 and `pdf_source` for existing callers and adds `attempts`, one record per
 source, so a caller can tell "no source known" (`no_oa_pdf`) from "every known
 source failed". The cache check runs once, before the first download (#568).
+Between the cache check and the first download, the operator's personal
+library is looked up (#783); a usable copy is served in place with source
+`library`. That lookup, and the one by the caller's identifier that runs
+before Semantic Scholar is asked, are described in
+[Personal library](personal-library.md#the-fetch-tools-783).
 
 The `Content-Type` response header is not used as proof of file contents. The
 prefix check follows PDF 1.7's required header but is not a complete structural

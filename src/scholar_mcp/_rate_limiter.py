@@ -75,6 +75,14 @@ class RateLimiter:
                     context.notify(self._cooldown_until - now)
             await asyncio.sleep(wait)
 
+    def cooling_down(self) -> bool:
+        """Return whether a shared cooldown is holding requests now.
+
+        Returns:
+            True while a throttle's cooldown has not run out.
+        """
+        return self._cooldown_until > asyncio.get_running_loop().time()
+
     def cooldown(self, seconds: float) -> None:
         """Hold later requests after a throttle, without shortening an active hold.
 
