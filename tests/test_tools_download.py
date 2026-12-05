@@ -14,7 +14,7 @@ import logging
 import math
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlparse
 
 import httpx
@@ -22,6 +22,7 @@ import pytest
 from fastmcp import FastMCP
 from fastmcp.client import Client
 from fastmcp.exceptions import ToolError
+from mcp.types import TextContent
 
 from scholar_mcp._tools_download import DOWNLOAD_TOOL, _check_ttl, served_roots
 from scholar_mcp.config import ProjectConfig
@@ -104,14 +105,18 @@ def _registered(mcp: FastMCP) -> bool:
 async def _call(mcp: FastMCP, args: dict[str, Any]) -> dict[str, Any]:
     async with Client(mcp) as client:
         result = await client.call_tool(DOWNLOAD_TOOL, args)
-    return json.loads(result.content[0].text)
+    block = result.content[0]
+    assert isinstance(block, TextContent)
+    return cast("dict[str, Any]", json.loads(block.text))
 
 
 async def _call_error(mcp: FastMCP, args: dict[str, Any]) -> str:
     async with Client(mcp) as client:
         result = await client.call_tool(DOWNLOAD_TOOL, args, raise_on_error=False)
     assert result.is_error, result
-    return result.content[0].text
+    block = result.content[0]
+    assert isinstance(block, TextContent)
+    return block.text
 
 
 async def _get(mcp: FastMCP, url: str) -> httpx.Response:
