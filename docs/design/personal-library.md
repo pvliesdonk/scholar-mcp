@@ -517,15 +517,18 @@ stem) never meet. `PdfUploadSink.read`, which refused every download, is
 gone.
 
 The tool is registered with the upload tool, under the same condition: an
-HTTP transport with `SCHOLAR_MCP_BASE_URL` set. It carries the `write` tag,
+HTTP transport with `SCHOLAR_MCP_BASE_URL` set. `wire_transfer_links` in
+`_tools_download.py` holds that gate and the whole transfer wiring, and
+`server.py`'s `DOMAIN-WIRING` calls it in one statement, which keeps
+`make_server` under ruff's statement limit (PLR0915). It carries the `write` tag,
 so read-only mode hides it with the upload tool. That follows the task's
 ruling to gate it as the upload tool is gated; its annotation is still
 `readOnlyHint: true`, as pvl-core's generic download tool's is, since it
 changes no file. Minting checks one file, so it cannot run long and is
 registered directly through `tool_boundary`, not the jobs layer.
 
-The two tools share one `add_transfer_workflow` snippet, wired in
-`server.py` after both are registered. They are shown and hidden together,
+The two tools share one `add_transfer_workflow` snippet, added by
+`wire_transfer_links` after both are registered. They are shown and hidden together,
 and the joint wording is shorter than two single-tool snippets: with a
 library configured, two snippets pushed the generated instructions past
 pvl-core's 1,536-unit budget warning. An operator who denies one of the two

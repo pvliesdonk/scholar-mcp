@@ -24,11 +24,14 @@ from fastmcp_pvl_core import (
     TransferForbiddenError,
     TransferReadResult,
     TransferResourceGoneError,
+    add_transfer_workflow,
+    build_transfer_links,
     tool_boundary,
 )
 
 from ._library import _PDF_HEADER_WINDOW, PersonalLibrary, is_pdf_head
 from ._library_copies import document_problem
+from ._tools_upload import UPLOAD_TOOL, PdfUploadSink, register_upload_tool
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -36,7 +39,6 @@ if TYPE_CHECKING:
     from fastmcp import FastMCP
     from fastmcp_pvl_core import TransferLinks
 
-    from ._tools_upload import PdfUploadSink
     from .config import ProjectConfig
 
 DOWNLOAD_TOOL = "create_download_link"
@@ -254,8 +256,8 @@ def register_download_tool(
 ) -> None:
     """Register ``create_download_link`` on *mcp*, minting through *links*.
 
-    Called from ``make_server``'s wiring with the upload tool, so it exists
-    on an HTTP transport with a public base URL only. Minting checks one
+    Called from :func:`wire_transfer_links` with the upload tool, so it
+    exists on an HTTP transport with a public base URL only. Minting checks one
     file, so the tool cannot run long and is registered directly.
 
     Args:
@@ -315,3 +317,40 @@ def register_download_tool(
             "openWorldHint": False,
         },
     )(tool_boundary(create_download_link))
+
+
+def wire_transfer_links(mcp: FastMCP, config: ProjectConfig, transport: str) -> None:
+    """Register the PDF upload and download link tools when they can work.
+
+    The links need the HTTP transport, which serves the ``/transfer/{token}``
+    route, and a public base URL to build them from. A missing base URL does
+    not stop the server: it starts without the two tools and logs
+    ``pdf_transfer_disabled``, because ``.env.example`` ships the base URL
+    commented out and a refusal to start would break existing HTTP
+    deployments on upgrade. Both directions share one route, one sink and one
+    token store, as pvl-core mounts one route per server.
+
+    Args:
+        mcp: The server to register on.
+        config: The server's configuration.
+        transport: The transport the server runs on.
+    """
+    if transport == "stdio":
+        return
+    if not config.server.base_url:
+        logger.info("pdf_transfer_disabled reason=%s", "base_url_unset")
+        return
+    # One tuple for the download tool and the sink, so the check at minting
+    # and the re-check at download cannot disagree.
+    roots = served_roots(config)
+    links = build_transfer_links(
+        mcp,
+        config.server,
+        config.transfer,
+        sink=PdfTransferSink(PdfUploadSink(config.cache_dir / "pdfs"), roots),
+    )
+    register_upload_tool(mcp, links)
+    register_download_tool(mcp, links, roots)
+    # One snippet for both: the two tools are shown and hidden together, and
+    # pvl-core's joint wording is shorter than two single-tool ones.
+    add_transfer_workflow(mcp, upload_tool=UPLOAD_TOOL, download_tool=DOWNLOAD_TOOL)
