@@ -73,6 +73,8 @@ _ARXIV_VERSION = re.compile(r"v\d+$", re.IGNORECASE)
 # normalize_doi lower-cases, so the prefix is compared in lower case.
 _ARXIV_DOI_PREFIX = "10.48550/arxiv."
 _ISBN_SEPARATORS = re.compile(r"[-\s]")
+# A brace not escaped with a backslash is BibTeX grouping, not content.
+_GROUPING_BRACE = re.compile(r"(?<!\\)[{}]")
 _LIST_SEPARATORS = re.compile(r"[,;]")
 
 
@@ -96,8 +98,9 @@ class LibraryEntry:
             ``archivePrefix`` (or biblatex ``eprinttype``) is ``arXiv``,
             else from a DataCite arXiv DOI (``10.48550/arXiv.<id>``).
         isbn: The normalised ISBN, or ``None``.
-        number: The ``number`` field as written: a report or standard
-            number, or an issue number.
+        number: The ``number`` field as written, less its grouping braces
+            (Zotero's BibLaTeX export writes ``{ISO} 9001:2015``): a report
+            or standard number, or an issue number.
         keywords: The ``keywords`` field split on commas and semicolons.
         url: The ``url`` field, or ``None``.
         file_path: The absolute, resolved path of the entry's document, or
@@ -599,7 +602,7 @@ def _to_entry(block: BibEntry, root: Path) -> LibraryEntry:
         doi=doi,
         arxiv_id=_arxiv_id(fields, doi),
         isbn=_first_isbn(fields.get("isbn")),
-        number=_strip(fields.get("number")),
+        number=_strip(_GROUPING_BRACE.sub("", fields.get("number", ""))),
         keywords=_split_list(fields.get("keywords")),
         url=_strip(fields.get("url")),
         file_path=file_path,

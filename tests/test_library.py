@@ -559,6 +559,17 @@ def test_three_part_file_forms_name_their_middle_part(
     assert entry.file_exists is True
 
 
+@pytest.mark.parametrize(
+    "number", [r"{ISO} 99020:2015", r"{ISO 99020:2015}", "ISO 99020:2015"]
+)
+def test_braces_in_number_are_grouping_only(tmp_path: Path, number: str) -> None:
+    """Zotero's BibLaTeX export braces ``{ISO}``; the number still matches."""
+    index = _index_of(tmp_path, "@standard{std, number = {" + number + "}}")
+    entry = _indexed(index, "std")
+    assert entry.number == "ISO 99020:2015"
+    assert index.find_by_number("iso 99020:2015") == (entry,)
+
+
 # -- loading, logging and reload -------------------------------------------
 
 

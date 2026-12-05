@@ -100,7 +100,13 @@ whether it is a PDF.
   version suffix (both identifier schemes); an ISBN as its ISBN-13 when the
   check digit is valid, so an ISBN-10 and its ISBN-13 match. Lookups
   normalise the query the same way.
-- **`number`** is kept as written. It is an issue number as often as a
+- **`number`** is kept as written, less its grouping braces: Zotero's
+  BibLaTeX export protects a word with an inner capital, writing
+  `{ISO} 9001:2015`, and a brace inside the identifier keeps it from
+  resolving (#797). Only unescaped `{` and `}` go; the text between them
+  stays. Removing them where the entry is built means the index key and the
+  standards match (`_names_standard`) both see `ISO 9001:2015`, and so does
+  the `number` a tool reports. It is an issue number as often as a
   report or standard number, so it is indexed to every entry that carries
   it. Its lookup key goes through `resolve_identifier_local`, the standards
   client's identifier normalisation, when that recognises a standard, and is
