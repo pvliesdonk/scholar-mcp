@@ -108,11 +108,24 @@ whether it is a PDF.
 
 ### The `file` field
 
-A plain relative or absolute path, or Zotero's `description:path:mime` form;
-several files are separated by `;`. A part with at least two unescaped
-colons is the Zotero form, which keeps a Windows drive letter in a plain
-path whole; Zotero's `\:`, `\;` and `\\` escapes are undone. The first file
-declared `application/pdf` or named `*.pdf` wins; otherwise the first file.
+A plain relative or absolute path, or the `description:path:type` record
+Zotero, JabRef and Mendeley write; several files are separated by `;`. The
+`\:`, `\;`, `\\` and (Zotero's) `\$` escapes are undone.
+
+A part with fewer than two unescaped colons is a plain path, which keeps a
+Windows drive letter whole. A part with two or more is a record only when
+its ends say so (#797): the description is empty (JabRef, Mendeley,
+calibre: `:path:PDF`), or the last piece is empty, a MIME type (Zotero:
+`application/pdf`) or a name with no `.`, `/` or `\` (JabRef: `PDF`).
+Otherwise it is one bare path: Better BibTeX writes a lone attachment
+unescaped, so `/home/me/Smith: A study: part 2.pdf` reaches the loader with
+its colons, and the last piece of a file name normally has an extension.
+The description cannot decide it, since Mendeley's is empty and Zotero's is
+any title. A bare path whose last colon precedes a name with no extension
+or folder still reads as a record; no exporter's output separates the two.
+
+The first file declared `application/pdf` or named `*.pdf` wins; otherwise
+the first file.
 
 "Is a PDF" is judged by content: `%PDF-` in the first KiB. The PDF format
 lets a header follow some leading bytes, and real producers write such

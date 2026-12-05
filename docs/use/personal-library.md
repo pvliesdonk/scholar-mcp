@@ -33,8 +33,8 @@ Before a tool returns a document, it looks at the file once more, so a document 
 
 Each entry names its document in a `file` field. Two forms work:
 
-- A plain path, relative to the root or absolute: `file = {docs/smith2020.pdf}`.
-- Zotero's `description:path:type` form, which Zotero's BibTeX export writes: `file = {Full Text:docs/smith2020.pdf:application/pdf}`.
+- A plain path, relative to the root or absolute: `file = {docs/smith2020.pdf}`. Better BibTeX writes a single attachment this way, and a file name with colons in it, such as `Smith: A study: part 2.pdf`, still works.
+- The `description:path:type` form, which Zotero's own BibTeX export, JabRef and Mendeley write: `file = {Full Text:docs/smith2020.pdf:application/pdf}` or `file = {:docs/smith2020.pdf:PDF}`. A `\:`, `\;`, `\\` or `\$` in the path stands for the character after the backslash.
 
 When a `file` field lists several files, separated by `;`, the first PDF counts.
 

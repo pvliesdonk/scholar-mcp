@@ -57,6 +57,14 @@ _PDF_KINDS = frozenset({"application/pdf", "pdf"})
 
 _UNESCAPED_SEMICOLON = re.compile(r"(?<!\\);")
 _UNESCAPED_COLON = re.compile(r"(?<!\\):")
+# The type part of a three-part ``file`` record: Zotero writes a MIME type,
+# JabRef and calibre a type name such as ``PDF``. A file name's last part
+# carries a ``.`` or a ``/``; a type name carries neither.
+_MIME_TYPE = re.compile(
+    r"(?:application|audio|font|image|message|model|multipart|text|video)/[\w.+-]+",
+    re.IGNORECASE,
+)
+_NOT_A_TYPE_NAME = re.compile(r"[./\\]")
 _DOI_PREFIX = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", re.IGNORECASE)
 _ARXIV_PREFIX = re.compile(
     r"^(?:arxiv:\s*|https?://arxiv\.org/(?:abs|pdf)/)", re.IGNORECASE
@@ -829,9 +837,9 @@ def _resolve_file(raw: str | None, root: Path) -> Path | None:
     """Resolve an entry's ``file`` field to an absolute path.
 
     Args:
-        raw: The field value: a plain path, or Zotero's
-            ``description:path:mime`` form, possibly several separated by
-            semicolons.
+        raw: The field value: a plain path, or the ``description:path:type``
+            form Zotero, JabRef and Mendeley write, possibly several
+            separated by semicolons.
         root: The folder a relative path resolves against.
 
     Returns:
@@ -859,10 +867,12 @@ def _resolve_file(raw: str | None, root: Path) -> Path | None:
 def _file_candidates(raw: str) -> list[tuple[str, str]]:
     """Split a ``file`` field into ``(path, kind)`` pairs.
 
-    A part with at least two unescaped colons is Zotero's
-    ``description:path:mime`` form; any other part is a plain path, which is
-    what keeps a Windows drive letter (``C:\\docs\\a.pdf``) whole. Zotero
-    escapes a literal colon and backslash with a backslash.
+    Each ``;``-separated part is a ``description:path:type`` record (see
+    :func:`_is_record`) or a plain path. A plain path may hold colons: one
+    keeps a Windows drive letter (``C:\\docs\\a.pdf``) whole, and Better
+    BibTeX writes a lone attachment as a bare, unescaped path, colons and
+    all. The exporters that write records escape a literal ``:``, ``;``,
+    ``\\`` and, Zotero, ``$`` with a backslash.
 
     Args:
         raw: The field value.
@@ -874,7 +884,7 @@ def _file_candidates(raw: str) -> list[tuple[str, str]]:
     candidates: list[tuple[str, str]] = []
     for part in _UNESCAPED_SEMICOLON.split(raw):
         pieces = _UNESCAPED_COLON.split(part.strip())
-        if len(pieces) >= 3:
+        if _is_record(pieces):
             path, kind = ":".join(pieces[1:-1]), pieces[-1].strip().lower()
         else:
             path, kind = part.strip(), ""
@@ -884,8 +894,40 @@ def _file_candidates(raw: str) -> list[tuple[str, str]]:
     return candidates
 
 
+def _is_record(pieces: list[str]) -> bool:
+    """Say whether a ``file`` part, split at unescaped colons, is a record.
+
+    The record forms the exporters write are told from a bare path with
+    colons by their ends, since the description may be anything: Zotero
+    writes ``title:path:mime`` (the MIME type possibly empty), JabRef
+    ``description:path:type`` with a type name such as ``PDF``, and
+    Mendeley and calibre ``:path:type`` with no description. A part is a
+    record when it has at least three pieces and its description is empty,
+    or its last piece is empty, a MIME type, or a name with no ``.``, ``/``
+    or ``\\``. A bare path's last piece is the end of a file name, which
+    normally carries an extension, so ``/a/Smith: A study: part 2.pdf`` is
+    one path. A bare path whose last colon is followed by a name without an
+    extension or folder (``/a/notes: draft``) still reads as a record: no
+    exporter's output tells the two apart.
+
+    Args:
+        pieces: The part split at unescaped colons.
+
+    Returns:
+        True for a record, false for a plain path.
+    """
+    if len(pieces) < 3:
+        return False
+    kind = pieces[-1].strip()
+    return (
+        not pieces[0].strip()
+        or _MIME_TYPE.fullmatch(kind) is not None
+        or _NOT_A_TYPE_NAME.search(kind) is None
+    )
+
+
 def _unescape(path: str) -> str:
-    """Undo Zotero's backslash escapes for ``:``, ``;`` and ``\\``.
+    """Undo the backslash escapes for ``:``, ``;``, ``\\`` and ``$``.
 
     Args:
         path: An escaped path.
@@ -893,7 +935,7 @@ def _unescape(path: str) -> str:
     Returns:
         The path as the file system names it.
     """
-    return re.sub(r"\\([:;\\])", r"\1", path)
+    return re.sub(r"\\([:;\\$])", r"\1", path)
 
 
 def _looks_like_pdf(path: str, kind: str) -> bool:

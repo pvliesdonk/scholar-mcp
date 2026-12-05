@@ -476,6 +476,89 @@ def test_normalisers() -> None:
     assert normalize_number("RFC  9110") == "rfc 9110"
 
 
+# -- export forms of Zotero and Better BibTeX (#797) ------------------------
+#
+# Each entry is shaped like an exporter's documented output; the page
+# docs/design/reference/bibliography-manager-exports.md says which writes it.
+
+
+def _index_of(tmp_path: Path, bib_text: str) -> LibraryIndex:
+    """Load *bib_text*, with ``@ROOT@`` replaced by *tmp_path*, rooted there."""
+    bib = tmp_path / "refs.bib"
+    bib.write_text(bib_text.replace("@ROOT@", str(tmp_path)), encoding="utf-8")
+    return PersonalLibrary(bib, tmp_path).index()
+
+
+def _indexed(index: LibraryIndex, citekey: str) -> LibraryEntry:
+    entry = index.get(citekey)
+    assert entry is not None, citekey
+    return entry
+
+
+def test_zotero_dollar_escape_is_undone(tmp_path: Path) -> None:
+    """Zotero writes ``$`` in a path as ``\\$``; the file is found."""
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "price$list.pdf").write_bytes(PDF_BYTES)
+    index = _index_of(
+        tmp_path,
+        r"@misc{zot, file = {Full Text:docs/price\$list.pdf:application/pdf}}"
+        "\n"
+        r"@misc{bare, file = {docs/price\$list.pdf}}",
+    )
+    for citekey in ("zot", "bare"):
+        entry = _indexed(index, citekey)
+        assert entry.file_path == (tmp_path / "docs" / "price$list.pdf").resolve()
+        assert entry.file_exists is True
+
+
+def test_bare_path_with_colons_is_one_path(tmp_path: Path) -> None:
+    """Better BibTeX writes one attachment as a bare, unescaped path."""
+    folder = tmp_path / "storage" / "ABCD1234"
+    folder.mkdir(parents=True)
+    document = folder / "Smith: A study: part 2.pdf"
+    document.write_bytes(PDF_BYTES)
+    index = _index_of(
+        tmp_path,
+        "@misc{bbt, file = {@ROOT@/storage/ABCD1234/Smith: A study: part 2.pdf}}",
+    )
+    entry = _indexed(index, "bbt")
+    assert entry.file_path == document.resolve()
+    assert entry.file_exists is True
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "Full Text:papers/c.pdf:application/pdf",
+        "Full Text:papers/c.pdf:",
+        ":papers/c.pdf:PDF",
+        "Main text:papers/c.pdf:PDF",
+        ":@ROOT@/papers/c.pdf:pdf",
+        "Scan:papers/c.pdf:Word 2007+",
+        "PDF:papers/c\\:d.pdf:application/pdf;Snapshot:papers/c.html:text/html",
+    ],
+    ids=[
+        "zotero",
+        "zotero-no-mime",
+        "jabref",
+        "jabref-described",
+        "mendeley",
+        "jabref-type-name",
+        "zotero-escaped-colon",
+    ],
+)
+def test_three_part_file_forms_name_their_middle_part(
+    tmp_path: Path, field: str
+) -> None:
+    """Zotero, JabRef, Mendeley and calibre write ``description:path:type``."""
+    (tmp_path / "papers").mkdir()
+    name = "c:d.pdf" if "c\\:d" in field else "c.pdf"
+    (tmp_path / "papers" / name).write_bytes(PDF_BYTES)
+    entry = _indexed(_index_of(tmp_path, f"@misc{{e, file = {{{field}}}}}"), "e")
+    assert entry.file_path == (tmp_path / "papers" / name).resolve()
+    assert entry.file_exists is True
+
+
 # -- loading, logging and reload -------------------------------------------
 
 
