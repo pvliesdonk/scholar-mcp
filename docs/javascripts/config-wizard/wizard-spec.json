@@ -596,7 +596,9 @@
       "type": "text",
       "var": "SCHOLAR_MCP_LIBRARY_ROOT",
       "help": "Folder that relative paths in the BibTeX file field resolve against. Unset means the folder holding the BibTeX file.",
-      "advancedGroup": "Personal library"
+      "advancedGroup": "Personal library",
+      "dockerVolume": "/data/library",
+      "dockerVolumeReadOnly": true
     },
     {
       "id": "jobs_soft_deadline_s",

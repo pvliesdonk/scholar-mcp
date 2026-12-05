@@ -26,6 +26,19 @@ library. Its "Decisions (2026-12-04)" comment settles the behaviour below.
   value resolves against the process working directory. `PersonalLibrary`
   resolves both to absolute paths when it is built, so a later layer that
   serves only files under the root compares resolved paths.
+- The config wizard mounts the root, not the `.bib`. `library_root` carries
+  a `dockerVolume` hint (`/data/library`, read-only), so the wizard's Docker
+  and Compose output binds the host folder the operator names at
+  `/data/library:ro` and sets the variable to that container path.
+  `library_bib` has no hint, and the wizard passes its answer through as
+  given; the operator gives the `.bib`'s path inside the container. A hint on
+  the `.bib` would mount one file, and a single-file bind mount keeps the
+  file the container saw at start: an exporter that saves by writing a new
+  file and renaming it over the old one leaves the container reading the old
+  copy, which defeats reloading on change. With the root unset, it would
+  also default to the folder the file is mounted in, which holds no
+  documents. A `.bib` kept outside the library folder needs a mount the
+  operator adds by hand.
 
 ### Reading and reloading
 

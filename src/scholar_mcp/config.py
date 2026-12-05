@@ -290,7 +290,11 @@ class ProjectConfig:
                 "against. Unset means the folder holding the BibTeX file."
             ),
             "tags": ("library",),
-            "wizard": {"group": "Personal library"},
+            "wizard": {
+                "group": "Personal library",
+                "dockerVolume": "/data/library",
+                "dockerVolumeReadOnly": True,
+            },
         },
     )
     # Populated from SCHOLAR_GITHUB_TOKEN (not SCHOLAR_MCP_GITHUB_TOKEN) — the

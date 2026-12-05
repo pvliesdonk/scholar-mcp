@@ -293,5 +293,7 @@ services:
       SCHOLAR_MCP_LIBRARY_ROOT: "/data/library"
 ```
 
-The `:ro` suffix keeps the container from changing your documents; the server only reads them. The config wizard does not write this mount, so add it by hand, and give the wizard the paths inside the container.
+The `:ro` suffix keeps the container from changing your documents; the server only reads them.
+
+The config wizard writes the same mount. Give it the library folder on the host as the library root: its Docker and Compose output then mounts that folder read-only at `/data/library` and sets `SCHOLAR_MCP_LIBRARY_ROOT` to `/data/library`. The wizard does not mount the BibTeX file itself, so give its path inside the container, under `/data/library`. Leave the root blank and the wizard writes no mount at all. A BibTeX file kept outside the library folder needs a second mount, added by hand.
 <!-- DOMAIN-DOCKER-EXTRA-END -->

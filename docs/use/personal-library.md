@@ -68,7 +68,7 @@ If the file is missing or cannot be read, the library is empty, the log says `li
 
 ## Give a container read-only access
 
-A container sees only what you mount into it. Mount the library's folder read-only, so nothing in the container can change your documents, and point the variables at the path inside the container. [Docker](../deploy/docker.md#a-personal-library) shows the mount.
+A container sees only what you mount into it. Mount the library's folder read-only, so nothing in the container can change your documents, and point the variables at the path inside the container. [Docker](../deploy/docker.md#a-personal-library) shows the mount, and the config wizard writes it when you give it the library folder as the library root.
 
 ## Keep a personal licence personal
 
