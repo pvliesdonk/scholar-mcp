@@ -76,6 +76,8 @@ The key is optional: without one, requests share Semantic Scholar's public capac
 
 That uses search and the citation graph. PDF download and conversion need write mode and a docling-serve; [PDF conversion](https://pvliesdonk.github.io/scholar-mcp/unstable/use/pdf-conversion/index.md) covers both.
 
+Claude Code receives the `scholar-workflow` skill from the server over MCP. From the next stable release, the plugin no longer bundles a copy. A client or setup that does not support skills over MCP does not get it: `claude -p`, cloud sessions, the Agent SDK, and Team or Enterprise organisations until an Owner turns on skills over MCP.
+
 ## Next
 
 - [Claude Desktop](https://pvliesdonk.github.io/scholar-mcp/unstable/get-started/claude-desktop/index.md): the same server in the desktop app.

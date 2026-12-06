@@ -64,3 +64,4 @@ gh secret set CLAUDE_CODE_OAUTH_TOKEN
 - [Template updates](https://pvliesdonk.github.io/scholar-mcp/unstable/contribute/template-updates/index.md): applying the weekly template update.
 - [Repository protection](https://pvliesdonk.github.io/scholar-mcp/unstable/contribute/repository-protection/index.md): rulesets, required checks and bypass.
 - [Integration branches](https://pvliesdonk.github.io/scholar-mcp/unstable/contribute/integration-branches/index.md): landing an epic as one merge.
+- [Served skills](https://pvliesdonk.github.io/scholar-mcp/unstable/contribute/served-skills/index.md): serving agent skills from the package over MCP.
