@@ -47,8 +47,43 @@ def _filter_by_author(docs: list[dict[str, Any]], author: str) -> list[dict[str,
     return [doc for _, doc in scored]
 
 
+class OpenLibraryUnavailableError(Exception):
+    """Open Library sent no response: the connection failed or timed out.
+
+    Distinct from an answer that holds nothing (``None`` or ``[]``): nobody
+    can say whether the book exists, so a tool must not report it as
+    ``not_found`` (#815).
+    """
+
+
+def openlibrary_unavailable_payload(identifier: str) -> dict[str, Any]:
+    """Map an unreachable Open Library to a payload distinct from ``not_found``.
+
+    Args:
+        identifier: What the caller asked about: an ISBN, an Open Library ID,
+            a subject or a search.
+
+    Returns:
+        The caller-facing error mapping, marked ``retryable``.
+    """
+    return {
+        "error": "upstream_error",
+        "identifier": identifier,
+        "source": "openlibrary",
+        "retryable": True,
+        "detail": (
+            "Open Library could not be reached, so whether it holds this is "
+            "unknown. The request was fine; retry it later."
+        ),
+    }
+
+
 class OpenLibraryClient:
     """Thin async client for the Open Library API.
+
+    Every method raises :class:`OpenLibraryUnavailableError` when Open Library
+    sends no response. ``None`` or ``[]`` means it answered and holds nothing,
+    or answered with an HTTP error status, which is logged.
 
     Args:
         http_client: Pre-configured httpx.AsyncClient pointed at openlibrary.org.
@@ -58,6 +93,30 @@ class OpenLibraryClient:
     def __init__(self, http_client: httpx.AsyncClient, limiter: RateLimiter) -> None:
         self._client = http_client
         self._limiter = limiter
+
+    async def _get(
+        self, path: str, params: dict[str, Any] | None = None
+    ) -> httpx.Response:
+        """GET *path* from Open Library once the rate limiter allows it.
+
+        Args:
+            path: Path below the client's base URL.
+            params: Query parameters.
+
+        Returns:
+            The response, whatever its status.
+
+        Raises:
+            OpenLibraryUnavailableError: When no response came back.
+        """
+        await self._limiter.acquire()
+        try:
+            return await self._client.get(path, params=params)
+        except httpx.TransportError as exc:
+            logger.warning(
+                "openlibrary_unreachable path=%s error=%s", path, type(exc).__name__
+            )
+            raise OpenLibraryUnavailableError(path) from exc
 
     async def search(
         self,
@@ -92,9 +151,8 @@ class OpenLibraryClient:
         elif not title and not author:
             return []
 
-        await self._limiter.acquire()
         try:
-            r = await self._client.get("/search.json", params=params)
+            r = await self._get("/search.json", params=params)
             r.raise_for_status()
             docs: list[dict[str, Any]] = r.json().get("docs", [])
         except httpx.HTTPStatusError:
@@ -119,9 +177,8 @@ class OpenLibraryClient:
         Returns:
             Open Library edition dict, or None if not found.
         """
-        await self._limiter.acquire()
         try:
-            r = await self._client.get(f"/isbn/{isbn}.json")
+            r = await self._get(f"/isbn/{isbn}.json")
             if r.status_code == 404:
                 return None
             r.raise_for_status()
@@ -139,9 +196,8 @@ class OpenLibraryClient:
         Returns:
             Open Library work dict, or None if not found.
         """
-        await self._limiter.acquire()
         try:
-            r = await self._client.get(f"/works/{work_id}.json")
+            r = await self._get(f"/works/{work_id}.json")
             if r.status_code == 404:
                 return None
             r.raise_for_status()
@@ -159,9 +215,8 @@ class OpenLibraryClient:
         Returns:
             Open Library author dict, or None if not found.
         """
-        await self._limiter.acquire()
         try:
-            r = await self._client.get(f"/authors/{author_id}.json")
+            r = await self._get(f"/authors/{author_id}.json")
             if r.status_code == 404:
                 return None
             r.raise_for_status()
@@ -182,9 +237,8 @@ class OpenLibraryClient:
         Returns:
             List of edition dicts.
         """
-        await self._limiter.acquire()
         try:
-            r = await self._client.get(
+            r = await self._get(
                 f"/works/{work_id}/editions.json", params={"limit": limit}
             )
             r.raise_for_status()
@@ -202,9 +256,8 @@ class OpenLibraryClient:
         Returns:
             Open Library edition dict, or None if not found.
         """
-        await self._limiter.acquire()
         try:
-            r = await self._client.get(f"/books/{edition_id}.json")
+            r = await self._get(f"/books/{edition_id}.json")
             if r.status_code == 404:
                 return None
             r.raise_for_status()
@@ -226,11 +279,8 @@ class OpenLibraryClient:
             Subject dict with ``name``, ``work_count``, and ``works`` list,
             or None on HTTP error.
         """
-        await self._limiter.acquire()
         try:
-            r = await self._client.get(
-                f"/subjects/{subject}.json", params={"limit": limit}
-            )
+            r = await self._get(f"/subjects/{subject}.json", params={"limit": limit})
             if r.status_code == 404:
                 return None
             r.raise_for_status()

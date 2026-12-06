@@ -20,9 +20,11 @@ from ._book_enrichment import (
 from ._cache import normalize_isbn
 from ._library_copies import mark_record
 from ._openlibrary_client import (
+    OpenLibraryUnavailableError,
     normalize_book,
     normalize_subject,
     normalize_subject_work,
+    openlibrary_unavailable_payload,
 )
 from ._record_types import BookRecord
 from ._server_deps import get_service
@@ -68,7 +70,9 @@ async def search_books(
 
     Returns:
         ``{"books": [...]}``: records with title, authors, publisher,
-        year, ISBNs, Open Library IDs, cover URL, and subjects.
+        year, ISBNs, Open Library IDs, cover URL, and subjects; or
+        ``{"error": "upstream_error", "retryable": true}`` when Open Library
+        could not be reached.
     """
     if not query and not title and not author:
         return {"error": "provide at least one of query, title, or author"}
@@ -81,6 +85,35 @@ async def search_books(
         logger.debug("book_search_cache_hit key=%s", cache_key[:60])
         return {"books": cached}
 
+    try:
+        docs = await _search_docs(service, query, title, author, limit)
+    except OpenLibraryUnavailableError:
+        # Never cached: the next call asks Open Library again.
+        return openlibrary_unavailable_payload(query or title or author or "")
+    books = [normalize_book(doc, source="search") for doc in docs]
+    await service.cache.set_book_search(cache_key, books)
+    return {"books": books}
+
+
+async def _search_docs(
+    service: Service,
+    query: str | None,
+    title: str | None,
+    author: str | None,
+    limit: int,
+) -> list[dict[str, Any]]:
+    """Run the Open Library searches behind ``search_books``.
+
+    Args:
+        service: Domain service with the Open Library client.
+        query: Free-text query.
+        title: Title filter.
+        author: Author filter.
+        limit: Maximum results.
+
+    Returns:
+        The matching Open Library search documents.
+    """
     # When only query is given (no explicit title/author), try
     # it as a title search first — OL's title index is far more
     # relevant than the free-text q= parameter.  Fall back to
@@ -127,9 +160,7 @@ async def search_books(
     if not docs and effective_query != query:
         # Title search returned nothing; fall back to free-text.
         docs = await service.openlibrary.search(query, limit=limit)
-    books = [normalize_book(doc, source="search") for doc in docs]
-    await service.cache.set_book_search(cache_key, books)
-    return {"books": books}
+    return docs
 
 
 async def get_book(
@@ -159,7 +190,9 @@ async def get_book(
             (medium), ``"L"`` (large). Defaults to ``"M"``.
 
     Returns:
-        The book record, or ``{"error": "not_found"}`` if not found. A book
+        The book record, or ``{"error": "not_found"}`` if not found, or
+        ``{"error": "upstream_error", "retryable": true}`` when Open Library
+        could not be reached. A book
         the personal library holds also carries ``library``, ``{"citekey", "file_exists"}``; any other book has no such key.
     """
     cleaned = identifier.strip()
@@ -174,7 +207,10 @@ async def get_book(
         isbn = normalize_isbn(cleaned)
         return await _resolve_isbn(isbn, service)
 
-    result = await _execute()
+    try:
+        result = await _execute()
+    except OpenLibraryUnavailableError:
+        return openlibrary_unavailable_payload(cleaned)
 
     if download_cover and result.get("cover_url") and result.get("isbn_13"):
         if service.config.read_only:
@@ -298,6 +334,8 @@ async def recommend_books(
     Returns:
         ``{"books": [...]}``, book records sorted by popularity; the list
         is empty when Open Library knows no such subject.
+        ``{"error": "upstream_error", "retryable": true}`` when Open Library
+        could not be reached.
     """
     limit = max(1, min(limit, 50))
     slug = normalize_subject(subject)
@@ -310,7 +348,10 @@ async def recommend_books(
     # Fetch a fixed pool of 50 so the popularity sort covers more candidates
     # than the caller's limit, and any future request for this subject is
     # served from cache with just a slice.
-    subject_data = await service.openlibrary.get_subject(slug, limit=50)
+    try:
+        subject_data = await service.openlibrary.get_subject(slug, limit=50)
+    except OpenLibraryUnavailableError:
+        return openlibrary_unavailable_payload(subject)
     if subject_data is None:
         return {"books": []}
     works = subject_data.get("works") or []
