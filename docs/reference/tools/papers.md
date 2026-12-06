@@ -27,7 +27,7 @@ the background and returns a job handle to poll with ``get_job_result``.
 
 | Name | Type | Default | Description |
 |---|---|---|---|
-| `query` | `string` | required | Keyword or semantic search query. |
+| `query` | `string` | required | A few distinctive keywords, such as ``SBOM completeness accuracy embedded``. Each added term narrows the match, so a long query or a whole question can return a few unrelated papers or none. Plain text, no query syntax. |
 | `fields` | `compact \| standard \| full` | `"compact"` | Field set preset: ``compact``, ``standard`` or ``full``. |
 | `limit` | `integer` | `10` | Maximum results to return (max 100). |
 | `offset` | `integer` | `0` | Pagination offset. |

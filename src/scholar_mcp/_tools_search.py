@@ -1,4 +1,10 @@
-"""Search and retrieval MCP tools."""
+"""Search and retrieval MCP tools.
+
+How Semantic Scholar's relevance search treats a query, which the
+``search_papers`` ``query`` description is written from, is recorded in
+``docs/design/reference/semantic-scholar-api.md`` ("Relevance search
+queries").
+"""
 
 from __future__ import annotations
 
@@ -90,7 +96,10 @@ async def search_papers(
     the background and returns a job handle to poll with ``get_job_result``.
 
     Args:
-        query: Keyword or semantic search query.
+        query: A few distinctive keywords, such as ``SBOM completeness
+            accuracy embedded``. Each added term narrows the match, so a long
+            query or a whole question can return a few unrelated papers or
+            none. Plain text, no query syntax.
         fields: Field set preset: ``compact``, ``standard`` or ``full``.
         limit: Maximum results to return (max 100).
         offset: Pagination offset.

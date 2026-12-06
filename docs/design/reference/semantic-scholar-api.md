@@ -50,6 +50,10 @@ sources:
     title: Academic Graph API OpenAPI (swagger) specification, `publicationTypes` filter values
     resource: https://api.semanticscholar.org/graph/v1/swagger.json
     accessed: 2026-11-23
+  - id: graph-swagger-search
+    title: Academic Graph API OpenAPI (swagger) specification, /paper/search and /paper/search/bulk parameters
+    resource: https://api.semanticscholar.org/graph/v1/swagger.json
+    accessed: 2026-12-06
   - id: throttle-observations
     title: Deployed-server and direct-call observations on issue 406
     resource: https://github.com/pvliesdonk/scholar-mcp/issues/406
@@ -65,11 +69,13 @@ throttle policy.
 
 ## Scope
 
-- Covers: Academic Graph request limits, HTTP refusals, citation pagination and
-  filters, author papers, publication types, and a paper's journal details. Datasets appears only as a key
+- Covers: Academic Graph request limits, HTTP refusals, relevance search
+  queries and parameters, citation pagination and filters, author papers,
+  publication types, and a paper's journal details. Datasets appears only as a key
   acceptance probe.
 - Does not cover: the cost or design of a local Datasets store; see #406.
 - Depended on by: `src/scholar_mcp/_s2_client.py`, `_rate_limiter.py`,
+  `_tools_search.py` (the `search_papers` `query` description),
   `_tools_graph.py`, `_access_links.py` (journal details), and
   `docs/design/service-lifecycle.md`.
 
@@ -121,13 +127,52 @@ throttle policy.
 - Whether a 429 request counts as activity for any key inactivity window is
   unknown. [unverified] It needs a vendor statement or controlled observation.
 
+### Relevance search queries
+
+- `/paper/search`'s `query` is "A plain-text search query string". "No
+  special query syntax is supported", and "Hyphenated query terms yield no
+  matches (replace it with space to find matches)". The endpoint returns at
+  most 1,000 relevance-ranked results. [source: graph-swagger-search]
+- How relevance search treats many terms is not documented there; it points
+  to an Ai2 blog post for the ranking. [source: graph-swagger-search] Bulk
+  search documents that "By default all terms in the query must be present",
+  but for its own endpoint only. [source: graph-swagger-search]
+- A natural-language question returned `total: 0` while four of its keywords
+  returned 4,726: `how can manufacturers verify that the software bill of
+  materials delivered with an embedded device is complete and accurate`
+  against `SBOM completeness accuracy embedded`. [observed: production
+  `search_papers`, 2026-12-05 (#822); the question again on 2026-12-06,
+  `total: 0`] The same keywords without the function words, `verify software
+  bill of materials embedded device complete accurate`, returned `total: 9`,
+  none of the first three about SBOMs. [observed: production `search_papers`,
+  2026-12-06] So the count of terms, not the question form, drives it: each
+  added term narrows the match. Whether every term is required is not
+  established. [unverified: S2 documents no rule for relevance search]
+  [pins: tests/test_tools_search.py::test_search_papers_query_asks_for_keywords_not_a_question]
+- A hyphenated term matched: `zero-knowledge proof` returned `total:
+  106969` with a zero-knowledge-proof paper first, against the specification's
+  "Hyphenated query terms yield no matches". [observed: production
+  `search_papers`, 2026-12-06] The server does not rewrite hyphens.
+
 ### Graph endpoint shape
 
-- Paper search offers `minCitationCount` and `sort`, while
+- Paper search offers `minCitationCount`, while
   `/paper/{paper_id}/citations` exposes `offset`, `limit`, `fields`, `year`,
   and `fieldsOfStudy` but no documented `minCitationCount` or `sort` parameter.
   Client-side citation-count filtering therefore requires scanning pages.
   [source: graph-docs]
+- Relevance search (`/paper/search`) documents no `sort` parameter. Its
+  parameters are `query`, `fields`, `publicationTypes`, `openAccessPdf`,
+  `minCitationCount`, `publicationDateOrYear`, `year`, `venue`,
+  `fieldsOfStudy`, `offset` and `limit`. Only bulk search
+  (`/paper/search/bulk`) takes `sort`, as `field:order` over `paperId`,
+  `publicationDate` or `citationCount`. [source: graph-swagger-search]
+  A `sort=citationCount:desc` sent to `/paper/search` is ignored: eight
+  results came back with citation counts 121, 12, 25, 11, 10, 29, 32, 4.
+  [observed: production `search_papers("software bill of materials",
+  sort="citations", limit=8)`, 2026-12-06; #831]
+  The 2026-09 pass recorded `sort` as a paper-search parameter from the graph
+  docs; that was wrong.
   [pins: tests/test_tools_graph.py::test_get_citations_min_citations_paginates_to_find_results]
 - The citations endpoint pages by `offset` and `limit`, with a documented
   maximum limit of 1,000; each data item contains `citingPaper`.

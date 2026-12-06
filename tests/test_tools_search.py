@@ -712,6 +712,23 @@ async def test_search_papers_clamps_limit_to_s2_maximum(
     assert route.calls.last.request.url.params["limit"] == str(sent)
 
 
+async def test_search_papers_query_asks_for_keywords_not_a_question(
+    mcp: FastMCP,
+) -> None:
+    """The advertised ``query`` text names the form S2's search answers (#822).
+
+    A natural-language question returned ``total: 0`` where four of its
+    keywords returned thousands, and "semantic search query" invited it.
+    """
+    async with Client(mcp) as client:
+        tools = {t.name: t for t in await client.list_tools()}
+    query = tools["search_papers"].input_schema["properties"]["query"]
+    text = " ".join(query["description"].split())
+    assert "semantic" not in text.lower()
+    assert "keywords" in text
+    assert "whole question" in text
+
+
 # ---------------------------------------------------------------------------
 # #490: /author/{id} returns every paper and takes no offset, so pages are
 # cut locally
