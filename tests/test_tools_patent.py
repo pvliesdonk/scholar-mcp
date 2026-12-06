@@ -2177,3 +2177,126 @@ def test_build_cql_empty_date_bound_adds_no_clause() -> None:
     assert _build_cql("battery", date_from="") == 'ta="battery"'
     with pytest.raises(ValueError, match="At least one search criterion"):
         _build_cql(date_from="", date_to="")
+
+
+# ---------------------------------------------------------------------------
+# find (#859)
+# ---------------------------------------------------------------------------
+
+
+async def test_get_patent_find_searches_description_and_whole_claims(
+    mcp_with_epo: FastMCP, epo_client: EpoClient
+) -> None:
+    """Description matches lead; claims, searched whole, follow as "claims"."""
+    description = "[0001] " + "x" * 500 + " a Method for TESTING here."
+    epo_client.get_description = AsyncMock(return_value=description)  # type: ignore[method-assign]
+    async with Client(mcp_with_epo) as client:
+        result = await client.call_tool(
+            "get_patent",
+            {
+                "patent_number": "EP1234567A1",
+                "sections": ["claims", "description"],
+                "find": "method for testing",
+                "text_offset": 10,
+                "max_chars": 300,
+            },
+        )
+    data = json.loads(result.content[0].text)
+    assert data["find_total"] == 2
+    described, claimed = data["find_matches"]
+    assert (described["field"], described["offset"], described["end"]) == (
+        "description",
+        510,
+        528,
+    )
+    assert described["exact"] is False
+    assert data["text_offset"] == 510 - 150
+    assert data["description"].startswith("x" * 147 + " a Method")
+    assert (claimed["field"], claimed["offset"], claimed["end"]) == ("claims", 5, 23)
+    assert claimed["exact"] is True
+
+
+async def test_get_patent_find_in_claims_alone_adds_no_paging_fields(
+    mcp_with_epo: FastMCP,
+) -> None:
+    async with Client(mcp_with_epo) as client:
+        result = await client.call_tool(
+            "get_patent",
+            {
+                "patent_number": "EP1234567A1",
+                "sections": ["claims"],
+                "find": "A METHOD",
+            },
+        )
+    data = json.loads(result.content[0].text)
+    assert "text_offset" not in data
+    assert data["find_total"] == 1
+    assert data["find_matches"][0] == {
+        "field": "claims",
+        "offset": 3,
+        "end": 11,
+        "exact": False,
+        "context": "1. A method for testing.",
+    }
+
+
+async def test_get_patent_biblio_only_has_no_find_fields(
+    mcp_with_epo: FastMCP,
+) -> None:
+    async with Client(mcp_with_epo) as client:
+        result = await client.call_tool(
+            "get_patent", {"patent_number": "EP1234567A1", "find": "method"}
+        )
+    data = json.loads(result.content[0].text)
+    assert "find_total" not in data
+    assert "find_matches" not in data
+
+
+async def test_get_patent_refuses_an_empty_find_before_asking_epo(
+    mcp_with_epo: FastMCP, epo_client: EpoClient
+) -> None:
+    async with Client(mcp_with_epo) as client:
+        result = await client.call_tool(
+            "get_patent",
+            {"patent_number": "EP1234567A1", "sections": ["claims"], "find": ""},
+            raise_on_error=False,
+        )
+    assert result.is_error
+    assert "holds no text to search for" in result.content[0].text
+    assert "Call get_patent again" in result.content[0].text
+    mocked(epo_client.get_claims).assert_not_called()
+
+
+def test_fetch_patent_pdf_cached_markdown_finds_a_string(
+    service: Service, slow_jobs: Jobs
+) -> None:
+    service.epo = _make_epo_client()
+    service.docling = _make_mock_docling()
+    pdf_dir = service.config.cache_dir / "pdfs"
+    pdf_dir.mkdir(parents=True, exist_ok=True)
+    md_dir = service.config.cache_dir / "md"
+    md_dir.mkdir(parents=True, exist_ok=True)
+    stem = "patent_EP3491801B1"
+    (pdf_dir / f"{stem}.pdf").write_bytes(b"%PDF-1.4 cached")
+    (md_dir / f"{stem}.md").write_text("# Cached\n\nA wire-\nless link.", "utf-8")
+
+    @asynccontextmanager
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
+        yield {"service": service}
+
+    app = tasks_server("test", lifespan=lifespan)
+    register_patent_tools(app, slow_jobs)
+
+    async def run() -> dict[str, Any]:
+        async with Client(app) as client:
+            result = await client.call_tool(
+                "fetch_patent_pdf",
+                {"patent_number": "EP3491801B1", "find": "wireless link"},
+            )
+        return cast("dict[str, Any]", json.loads(result.content[0].text))
+
+    data = asyncio.run(run())
+    assert data["find_total"] == 1
+    match = data["find_matches"][0]
+    assert (match["field"], match["offset"], match["end"]) == ("markdown", 12, 27)
+    assert match["exact"] is False

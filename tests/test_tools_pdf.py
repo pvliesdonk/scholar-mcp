@@ -2068,3 +2068,138 @@ async def test_convert_skips_markdown_cache_when_pdf_replaced(
         await client.call_tool("convert_pdf_to_markdown", {"file_path": str(pdf_path)})
 
     assert not (service_with_docling.config.cache_dir / "md" / "r2.md").exists()
+
+
+# ---------------------------------------------------------------------------
+# find (#859)
+# ---------------------------------------------------------------------------
+
+
+async def test_convert_cached_markdown_finds_a_string(
+    mcp_with_docling: FastMCP, service_with_docling: Service, tmp_path: Path
+) -> None:
+    """find reaches page_text: the page opens at the match, offsets in the text."""
+    pdf = tmp_path / "found.pdf"
+    pdf.write_bytes(b"%PDF fake")
+    md_dir = service_with_docling.config.cache_dir / "md"
+    md_dir.mkdir(parents=True, exist_ok=True)
+    text = "x" * 300 + "Zero  Trust" + "y" * 300
+    (md_dir / "found.md").write_text(text, encoding="utf-8")
+
+    async with Client(mcp_with_docling) as client:
+        result = await client.call_tool(
+            "convert_pdf_to_markdown",
+            {"file_path": str(pdf), "find": "zero trust", "max_chars": 400},
+        )
+
+    data = json.loads(result.content[0].text)
+    assert data["text_offset"] == 100
+    assert data["find_total"] == 1
+    match = data["find_matches"][0]
+    assert (match["field"], match["offset"], match["end"]) == ("markdown", 300, 311)
+    assert match["exact"] is False
+
+
+async def test_convert_refuses_an_empty_find_before_converting(
+    mcp_with_docling: FastMCP,
+    service_with_docling: Service,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pdf = tmp_path / "paper.pdf"
+    pdf.write_bytes(b"%PDF fake")
+    convert = AsyncMock(return_value="# never")
+    monkeypatch.setattr(service_with_docling.docling, "convert", convert)
+
+    async with Client(mcp_with_docling) as client:
+        result = await client.call_tool(
+            "convert_pdf_to_markdown",
+            {"file_path": str(pdf), "find": "  "},
+            raise_on_error=False,
+        )
+
+    assert result.is_error
+    assert "find '  ' holds no text to search for" in result.content[0].text
+    assert "Call convert_pdf_to_markdown again" in result.content[0].text
+    convert.assert_not_called()
+
+
+@pytest.mark.respx(assert_all_called=False)
+async def test_fetch_and_convert_finds_a_string(
+    service_with_docling: Service, slow_jobs: Jobs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pdf_url = "https://example.com/find_paper.pdf"
+    paper_json = {"paperId": "fd1", "openAccessPdf": {"url": pdf_url}, "title": "F"}
+    monkeypatch.setattr(
+        service_with_docling.docling,
+        "convert",
+        AsyncMock(
+            return_value=f"# Converted\n\nThe {chr(0x201C)}quoted{chr(0x201D)} claim."
+        ),
+    )
+
+    with respx.mock(assert_all_called=False) as router:
+        router.get(f"{S2_BASE}/paper/fd1").mock(
+            return_value=httpx.Response(200, json=paper_json)
+        )
+        router.get(pdf_url).mock(
+            return_value=httpx.Response(200, content=b"%PDF-1.4 fd content")
+        )
+        async with Client(pdf_app(service_with_docling, slow_jobs)) as client:
+            result = await client.call_tool(
+                "fetch_and_convert", {"identifier": "fd1", "find": '"quoted" claim'}
+            )
+
+    data = json.loads(result.content[0].text)
+    _assert_inline(data)
+    assert data["find_total"] == 1
+    assert data["find_matches"][0]["offset"] == 17
+    assert data["find_matches"][0]["field"] == "markdown"
+
+
+async def test_fetch_and_convert_refuses_an_empty_find_before_resolving(
+    service: Service, slow_jobs: Jobs
+) -> None:
+    with respx.mock(assert_all_called=False) as router:
+        route = router.get(f"{S2_BASE}/paper/fd2").mock(
+            return_value=httpx.Response(200, json={"paperId": "fd2"})
+        )
+        async with Client(pdf_app(service, slow_jobs)) as client:
+            result = await client.call_tool(
+                "fetch_and_convert",
+                {"identifier": "fd2", "find": ""},
+                raise_on_error=False,
+            )
+
+    assert result.is_error
+    assert "holds no text to search for" in result.content[0].text
+    assert "Call fetch_and_convert again" in result.content[0].text
+    assert not route.called
+
+
+@pytest.mark.respx(assert_all_called=False)
+async def test_fetch_pdf_by_url_finds_a_string(
+    service_with_docling: Service, slow_jobs: Jobs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pdf_url = "https://example.com/custom/find.pdf"
+    monkeypatch.setattr(
+        service_with_docling.docling,
+        "convert",
+        AsyncMock(return_value="# Custom Paper\n\nFrom URL."),
+    )
+
+    with respx.mock(assert_all_called=False) as router:
+        router.get(pdf_url).mock(
+            return_value=httpx.Response(200, content=b"%PDF-1.7 custom")
+        )
+        async with Client(pdf_app(service_with_docling, slow_jobs)) as client:
+            result = await client.call_tool(
+                "fetch_pdf_by_url", {"url": pdf_url, "find": "absent words"}
+            )
+
+    data = json.loads(result.content[0].text)
+    _assert_inline(data)
+    assert data["find_total"] == 0
+    assert data["find_matches"] == []
+    assert data["text_offset"] == 0
+    assert data["markdown"] == "# Custom Paper\n\nFrom URL."

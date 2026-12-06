@@ -1197,3 +1197,98 @@ async def test_get_standard_alias_still_wins_over_the_text_as_given(
             "get_standard", {"identifier": "IEEE Std 1588-2008"}
         )
     assert json.loads(result.content[0].text)["identifier"] == "IEEE Std 1588-2019"
+
+
+# ---------------------------------------------------------------------------
+# find (#859)
+# ---------------------------------------------------------------------------
+
+
+def _rfc9000_record() -> StandardRecord:
+    return {
+        "identifier": "RFC 9000",
+        "title": "QUIC",
+        "body": "IETF",
+        "full_text_available": True,
+        "full_text_url": "https://www.rfc-editor.org/rfc/rfc9000.html",
+        "url": "https://www.rfc-editor.org/info/rfc9000",
+    }
+
+
+async def test_get_standard_cached_full_text_finds_a_string(
+    mcp: FastMCP, service: Service
+) -> None:
+    await service.cache.set_standard("RFC 9000", _rfc9000_record())
+    await service.cache.set_standard_full_text(
+        "https://www.rfc-editor.org/rfc/rfc9000.html",
+        "# QUIC\n\nA UDP-based  multiplexed\ntransport.",
+    )
+    service.docling = MagicMock(spec=DoclingClient)
+
+    async with Client(mcp) as client:
+        result = await client.call_tool(
+            "get_standard",
+            {
+                "identifier": "RFC 9000",
+                "fetch_full_text": True,
+                "find": "udp-based multiplexed transport",
+            },
+        )
+    data = json.loads(result.content[0].text)
+    assert data["find_total"] == 1
+    match = data["find_matches"][0]
+    assert (match["field"], match["offset"], match["end"]) == ("full_text", 10, 42)
+    assert match["exact"] is False
+
+
+async def test_get_standard_upstream_record_finds_a_string(
+    mcp: FastMCP, service: Service
+) -> None:
+    """The path that fetches the record upstream pages and searches too."""
+    await service.cache.set_standard_full_text(
+        "https://www.rfc-editor.org/rfc/rfc9000.html", "# QUIC\n\nStreams."
+    )
+    service.docling = MagicMock(spec=DoclingClient)
+
+    with patch.object(
+        service.standards,
+        "get_with_failures",
+        return_value=(_rfc9000_record(), []),
+    ):
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "get_standard",
+                {
+                    "identifier": "RFC 9000",
+                    "fetch_full_text": True,
+                    "find": "datagrams",
+                },
+            )
+    data = json.loads(result.content[0].text)
+    assert data["find_total"] == 0
+    assert data["full_text"] == "# QUIC\n\nStreams."
+
+
+async def test_get_standard_without_full_text_has_no_find_fields(
+    mcp: FastMCP, service: Service
+) -> None:
+    await service.cache.set_standard("RFC 9000", _rfc9000_record())
+
+    async with Client(mcp) as client:
+        result = await client.call_tool(
+            "get_standard", {"identifier": "RFC 9000", "find": "QUIC"}
+        )
+    data = json.loads(result.content[0].text)
+    assert "find_total" not in data
+
+
+async def test_get_standard_refuses_an_empty_find(mcp: FastMCP) -> None:
+    async with Client(mcp) as client:
+        result = await client.call_tool(
+            "get_standard",
+            {"identifier": "RFC 9000", "find": "\n"},
+            raise_on_error=False,
+        )
+    assert result.is_error
+    assert "holds no text to search for" in result.content[0].text
+    assert "Call get_standard again" in result.content[0].text

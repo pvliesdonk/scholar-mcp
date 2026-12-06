@@ -317,6 +317,13 @@ async def test_document_tools_advertise_and_expose_text_paging(
         assert "text_offset" in properties
         assert "max_chars" in properties
 
+    # find (#859) rides on the same six tools, get_patent's description too;
+    # its guidance is the parameter's own description, which clients receive.
+    for name in {*document_tools, "get_patent"}:
+        find = tools[name].input_schema["properties"]["find"]
+        assert "find_total" in find["description"]
+        assert "find_matches" in find["description"]
+
 
 @pytest.mark.parametrize("server", [_EVERYTHING_VISIBLE], indirect=True, ids=["all"])
 async def test_s2_list_tools_advertise_their_limit_cap(client: Client[Any]) -> None:

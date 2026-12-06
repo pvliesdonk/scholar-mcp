@@ -111,10 +111,14 @@ document in one response.
 | `use_vlm` | `boolean` | `false` | Use VLM enrichment for formulas and figures. Falls back to standard conversion if VLM is not configured and reports the reason in ``vlm_skip_reason``. |
 | `text_offset` | `integer` | `0` | Character offset at which the Markdown page starts. |
 | `max_chars` | `integer \| null` | `20000` | Maximum Markdown characters to return, capped at 20,000. Pass ``null`` for the complete text. |
+| `find` | `string \| null` | `null` | Word or phrase to look for in the Markdown, such as a quotation to check. The page then starts just before the first match at or after ``text_offset``, and ``find_matches`` lists up to 20 matches with their ``offset`` and ``end``; pass the last one's ``end`` as ``text_offset`` for the rest. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens and words hyphenated at a line break; ``exact`` marks a verbatim match. ``find_total`` 0 means no match from ``text_offset`` on. |
 
 **Returns**
 
 ``{"markdown": "...", "path": "...", "vlm_used": bool}``.
+With ``find``, ``find_total`` counts the matches and
+``find_matches`` lists up to 20, each with ``field``, ``offset``,
+``end``, ``exact`` and ``context``.
 
 <!-- DOMAIN-EXAMPLE-convert_pdf_to_markdown-START -->
 A response looks like `{"markdown": "...", "path": "/data/scholar-mcp/md/<name>.md", "vlm_used": true/false}`. A `vlm_skip_reason` reads like `"vlm_api_url_not_configured"`.
@@ -170,6 +174,7 @@ Draws on the shared Semantic Scholar rate budget.
 | `use_vlm` | `boolean` | `false` | Use VLM enrichment for formula/figure extraction. Falls back to standard conversion if VLM is not configured and reports the reason in ``vlm_skip_reason``. |
 | `text_offset` | `integer` | `0` | Character offset at which the Markdown page starts. |
 | `max_chars` | `integer \| null` | `20000` | Maximum Markdown characters to return, capped at 20,000. Pass ``null`` for the complete text. |
+| `find` | `string \| null` | `null` | Word or phrase to look for in the Markdown, such as a quotation to check. The page then starts just before the first match at or after ``text_offset``, and ``find_matches`` lists up to 20 matches with their ``offset`` and ``end``; pass the last one's ``end`` as ``text_offset`` for the rest. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens and words hyphenated at a line break; ``exact`` marks a verbatim match. ``find_total`` 0 means no match from ``text_offset`` on. |
 
 **Returns**
 
@@ -180,6 +185,9 @@ the PDF came from (``cache``, ``library``, ``s2_oa``, ``arxiv``,
 Semantic Scholar did not resolve the identifier or could not be
 reached, ``library_entry`` (the entry's citation key, entry type, title,
 authors, year and identifiers) takes the place of ``metadata``.
+With ``find``, ``find_total`` counts the matches and
+``find_matches`` lists up to 20, each with ``field``, ``offset``,
+``end``, ``exact`` and ``context``.
 
 <!-- DOMAIN-EXAMPLE-fetch_and_convert-START -->
 On full success, a response looks like:
@@ -234,10 +242,14 @@ document in one response.
 | `use_vlm` | `boolean` | `false` | Use VLM enrichment for formulas and figures. |
 | `text_offset` | `integer` | `0` | Character offset at which the Markdown page starts. |
 | `max_chars` | `integer \| null` | `20000` | Maximum Markdown characters to return, capped at 20,000. Pass ``null`` for the complete text. |
+| `find` | `string \| null` | `null` | Word or phrase to look for in the Markdown, such as a quotation to check. The page then starts just before the first match at or after ``text_offset``, and ``find_matches`` lists up to 20 matches with their ``offset`` and ``end``; pass the last one's ``end`` as ``text_offset`` for the rest. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens and words hyphenated at a line break; ``exact`` marks a verbatim match. ``find_total`` 0 means no match from ``text_offset`` on. |
 
 **Returns**
 
 ``pdf_path`` and optionally ``markdown`` / ``md_path``.
+With ``find``, ``find_total`` counts the matches and
+``find_matches`` lists up to 20, each with ``field``, ``offset``,
+``end``, ``exact`` and ``context``.
 
 <!-- DOMAIN-EXAMPLE-fetch_pdf_by_url-START -->
 On success with docling configured, a response looks like:

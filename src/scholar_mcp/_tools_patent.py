@@ -35,7 +35,12 @@ from ._protocols import CacheProtocol
 from ._s2_client import S2Client
 from ._s2_jobs import register_s2_tool
 from ._server_deps import get_service
-from ._text_window import DEFAULT_MAX_TEXT_CHARS, page_text
+from ._text_window import (
+    DEFAULT_MAX_TEXT_CHARS,
+    find_in_whole_field,
+    page_text,
+    require_find,
+)
 from .domain import Service
 
 logger = logging.getLogger(__name__)
@@ -358,6 +363,7 @@ async def get_patent(
     ) = None,
     text_offset: int = 0,
     max_chars: int | None = DEFAULT_MAX_TEXT_CHARS,
+    find: str | None = None,
     service: Service = Depends(get_service),
 ) -> dict[str, Any]:
     """Get detailed information about a single patent.
@@ -397,6 +403,18 @@ async def get_patent(
             starts.
         max_chars: Maximum description characters to return, capped at
             20,000; null returns the rest of the description.
+        find: Word or phrase to look for in the description and claims,
+            such as a quotation to check. The description page then starts
+            just before the first description match at or after
+            ``text_offset``; claims are searched whole. ``find_matches``
+            lists up to 20 matches with their ``field``, ``offset`` and
+            ``end``, description first; pass the last description match's
+            ``end`` as ``text_offset`` for more. Matching ignores case,
+            extra spaces and line breaks, quote and dash style, soft hyphens
+            and words hyphenated at a line break; ``exact`` marks a verbatim
+            match.
+            ``find_total`` 0 means neither holds one, the description
+            counted from ``text_offset``.
         service: Injected service.
 
     Returns:
@@ -405,7 +423,10 @@ async def get_patent(
         description, it also carries ``text_offset``,
         ``text_returned_chars``, ``text_total_chars``, ``text_truncated``
         and, when more follows, ``next_offset``, all counting description
-        characters. A busy EPO service is waited out rather than failed on, which can
+        characters. With ``find`` and a claims or description section,
+        ``find_total`` counts the matches in both and ``find_matches`` lists
+        up to 20, each with ``field``, ``offset``, ``end``, ``exact`` and
+        ``context``. A busy EPO service is waited out rather than failed on, which can
         take a few minutes; the call is then handed back as
         ``{"status": "working", "job_id": "..."}`` and the result retrieved
         with ``get_job_result``. If the service never clears, the outcome
@@ -414,6 +435,7 @@ async def get_patent(
         "retryable": false}``. Do not manage or reason about EPO throttle
         states directly.
     """
+    require_find(find, "get_patent")
     epo = service.epo
     if epo is None:
         return dict(_EPO_NOT_CONFIGURED)
@@ -437,9 +459,14 @@ async def get_patent(
             resolve_book=lambda isbn: resolve_book_by_isbn(isbn, service),
         )
     )
-    return page_text(
-        result, "description", text_offset=text_offset, max_chars=max_chars
+    paged = page_text(
+        result,
+        "description",
+        text_offset=text_offset,
+        max_chars=max_chars,
+        find=find,
     )
+    return find_in_whole_field(paged, "claims", find)
 
 
 async def get_citing_patents(
@@ -547,6 +574,7 @@ async def fetch_patent_pdf(
     use_vlm: bool = False,
     text_offset: int = 0,
     max_chars: int | None = DEFAULT_MAX_TEXT_CHARS,
+    find: str | None = None,
     service: Service = Depends(get_service),
 ) -> dict[str, Any]:
     """Download a patent PDF via authenticated EPO OPS and convert to Markdown.
@@ -583,10 +611,23 @@ async def fetch_patent_pdf(
         text_offset: Character offset at which the Markdown page starts.
         max_chars: Maximum Markdown characters to return, capped at 20,000.
             Pass ``null`` for the complete text.
+        find: Word or phrase to look for in the Markdown, such as a
+            quotation to check. The page then starts just before the first
+            match at or after ``text_offset``, and ``find_matches`` lists up
+            to 20 matches with their ``offset`` and ``end``; pass the last
+            one's ``end`` as ``text_offset`` for the rest. Matching ignores
+            case, extra spaces and line breaks, quote and dash style, soft
+            hyphens and words hyphenated at a line break; ``exact`` marks a
+            verbatim match.
+            ``find_total`` 0 means no match from ``text_offset`` on.
 
     Returns:
         ``pdf_path`` and optionally ``markdown`` / ``md_path``.
+        With ``find``, ``find_total`` counts the matches and
+        ``find_matches`` lists up to 20, each with ``field``, ``offset``,
+        ``end``, ``exact`` and ``context``.
     """
+    require_find(find, "fetch_patent_pdf")
     epo = service.epo
     if epo is None:
         return dict(_EPO_NOT_CONFIGURED)
@@ -645,6 +686,7 @@ async def fetch_patent_pdf(
         "markdown",
         text_offset=text_offset,
         max_chars=max_chars,
+        find=find,
     )
 
 
