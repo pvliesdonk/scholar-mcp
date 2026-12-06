@@ -64,7 +64,11 @@ EPO credentials does not serve it; `fetch_patent_pdf`, which also needs
 write mode, stays out of it. `scholar-books` covers Open Library and
 Google Books: ISBNs, work and edition IDs, title and author search,
 recommendations, chapters as paper records, and why an excerpt is not the
-book's text. The skill for standards is added by #824's last pull request.
+book's text. `scholar-standards` covers technical standards: resolving a
+citation, which bodies are asked live and which come from the catalogue,
+partial answers, editions, full text, and library copies. It states the
+current multi-word matching for the catalogue bodies (#820), so the fix
+for #820 updates this skill in the same pull request.
 
 Three rules keep a skill from describing a tool the deployment hides:
 

@@ -63,6 +63,18 @@ Use when searching patents or prior art through the European Patent Office; cove
 
 File listing for scholar-patents
 
+## `scholar-standards/SKILL.md`
+
+`skill://scholar-standards/SKILL.md` (text/markdown)
+
+Use when identifying, finding or reading technical standards (NIST, IETF, W3C, ETSI, ISO, IEC, IEEE, Common Criteria, CEN/CENELEC); covers resolving a citation to its identifier, which bodies are searched live and which from a catalogue, editions and revisions, partial answers, and full text.
+
+## `scholar-standards/_manifest`
+
+`skill://scholar-standards/_manifest` (application/json)
+
+File listing for scholar-standards
+
 ## `scholar-workflow/SKILL.md`
 
 `skill://scholar-workflow/SKILL.md` (text/markdown)
