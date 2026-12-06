@@ -230,8 +230,11 @@ async def search_standards(
 ) -> dict[str, Any]:
     """Search technical standards by identifier, title, or free text.
 
-    Searches NIST, IETF, W3C, and ETSI. Use ``body`` to restrict to one
-    source body.
+    Covers NIST, IETF, W3C and ETSI, asked live, and ISO, IEC, IEEE, Common
+    Criteria (CC) and CEN/CENELEC, read from the server's local catalogue,
+    which may not hold every one of their standards. ``get_standard`` fetches
+    an ISO, IEC or IEEE standard by its identifier even when the catalogue
+    lacks it.
 
     Results come ranked with the current edition first. An identifier equal
     to the query leads. The standard's own editions precede other documents
@@ -253,10 +256,13 @@ async def search_standards(
         search_standards("800-53", body="NIST")
         search_standards("accessibility", body="W3C", limit=5)
         search_standards("IoT security", body="ETSI")
+        search_standards("industrial communication networks", body="IEC")
 
     Args:
         query: Identifier, title, or free text.
-        body: Optional filter: ``NIST``, ``IETF``, ``W3C`` or ``ETSI``.
+        body: One body to search: ``NIST``, ``IETF``, ``W3C``, ``ETSI``,
+            ``ISO``, ``IEC``, ``IEEE``, ``CC`` or ``CEN``. Omit to search
+            all of them.
         limit: Maximum results (max 50).
 
     Returns:

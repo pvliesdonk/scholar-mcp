@@ -3,7 +3,7 @@
 Scholarly-sources MCP server for **papers**, **patents**, **books**, and
 **standards** -- search, cross-reference, and retrieve prior art across
 Semantic Scholar, EPO OPS, Open Library, and standards bodies (NIST, IETF,
-W3C, ETSI).
+W3C, ETSI, ISO, IEC, IEEE, CC, CEN).
 
 ## Prerequisites
 
@@ -59,7 +59,7 @@ For the full list of env vars, see the
   Open Library; Google Books excerpts and previews; WorldCat permalinks;
   cover image caching.
 - **Standards** -- identifier resolution, search, and metadata for NIST,
-  IETF, W3C, ETSI.
+  IETF, W3C, ETSI, ISO, IEC, IEEE, CC and CEN.
 - **PDF conversion** -- download and convert to Markdown via docling-serve,
   with optional VLM enrichment for formulas and figures.
 

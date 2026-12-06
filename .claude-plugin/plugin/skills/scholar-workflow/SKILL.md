@@ -23,7 +23,7 @@ paper, and a paper with an ISBN is automatically enriched with book metadata.
 | Look up a specific patent | `get_patent` | `patent_number`, `sections` (biblio, claims, description, family, legal, citations) |
 | Find books | `search_books` | Prefer `title`/`author` over `query` — dedicated indexes give better recall |
 | Look up a book by ISBN | `get_book` | `identifier` — ISBN-10, ISBN-13, OL work ID, or edition ID |
-| Find a standard | `search_standards` | `query`, optional `body` filter (NIST, IETF, W3C, ETSI) |
+| Find a standard | `search_standards` | `query`, optional `body` filter (NIST, IETF, W3C, ETSI, ISO, IEC, IEEE, CC, CEN) |
 | Normalise a messy citation | `resolve_standard_identifier` | `raw` — e.g. "rfc9000", "nist 800-53", "wcag 2.2" |
 | Resolve a mixed list of IDs | `batch_resolve` | `identifiers` — mix of DOIs, S2 IDs, patent numbers, `ISBN:` prefixed ISBNs |
 

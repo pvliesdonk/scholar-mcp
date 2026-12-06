@@ -4,7 +4,7 @@
   "display_name": "Scholar",
   "version": "${VERSION}",
   "description": "Scholarly-sources MCP server for papers, patents, books, and standards.",
-  "long_description": "Unified search, cross-reference, and retrieval across papers (Semantic Scholar + OpenAlex), patents (EPO OPS), books (Open Library), and standards (NIST, IETF, W3C, ETSI). Includes citation graph traversal, BibTeX/CSL-JSON/RIS generation, and optional docling-serve PDF-to-Markdown conversion.",
+  "long_description": "Unified search, cross-reference, and retrieval across papers (Semantic Scholar + OpenAlex), patents (EPO OPS), books (Open Library), and standards (NIST, IETF, W3C, ETSI, ISO, IEC, IEEE, CC, CEN). Includes citation graph traversal, BibTeX/CSL-JSON/RIS generation, and optional docling-serve PDF-to-Markdown conversion.",
   "author": {
     "name": "Peter van Liesdonk",
     "url": "https://github.com/pvliesdonk"
