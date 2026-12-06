@@ -643,12 +643,20 @@ async def test_batch_resolve_isbn_not_found(mcp: FastMCP) -> None:
     assert data[0]["source_type"] == "book"
 
 
-async def test_batch_resolve_isbn_open_library_unreachable(mcp: FastMCP) -> None:
-    """One unreachable lookup marks its own entry, retryable, not the batch (#815)."""
+@pytest.mark.parametrize(
+    "failure",
+    [
+        {"side_effect": httpx.ConnectError("reset")},
+        {"return_value": httpx.Response(503)},
+    ],
+    ids=["connect", "503"],
+)
+async def test_batch_resolve_isbn_open_library_unreachable(
+    mcp: FastMCP, failure: dict[str, Any]
+) -> None:
+    """One unanswered lookup marks its own entry, retryable, not the batch."""
     with respx.mock:
-        respx.get(f"{OL_BASE}/isbn/9780201633610.json").mock(
-            side_effect=httpx.ConnectError("reset")
-        )
+        respx.get(f"{OL_BASE}/isbn/9780201633610.json").mock(**failure)
         respx.get(f"{OL_BASE}/isbn/9780000000000.json").mock(
             return_value=httpx.Response(404)
         )

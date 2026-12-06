@@ -160,10 +160,10 @@ async def test_get_by_isbn_redirect(
 
 
 @pytest.mark.respx(base_url=OL_BASE)
-async def test_get_by_isbn_server_error(
+async def test_get_by_isbn_client_error_status_is_no_answer(
     respx_mock: respx.MockRouter, ol_client: OpenLibraryClient
 ) -> None:
-    respx_mock.get("/isbn/9780201633610.json").mock(return_value=httpx.Response(500))
+    respx_mock.get("/isbn/9780201633610.json").mock(return_value=httpx.Response(400))
     result = await ol_client.get_by_isbn("9780201633610")
     assert result is None
 
@@ -437,7 +437,7 @@ def test_normalize_subject_work() -> None:
 
 
 # ---------------------------------------------------------------------------
-# #815: no response from Open Library is not an answer that holds nothing
+# #815, #835: no answer from Open Library is not an answer that holds nothing
 # ---------------------------------------------------------------------------
 
 
@@ -452,26 +452,35 @@ _EVERY_METHOD: list[tuple[str, tuple[Any, ...]]] = [
 ]
 
 
+# Each failure: how the mock answers, and the WARNING event it logs.
+_NO_ANSWER: list[tuple[dict[str, Any], str]] = [
+    ({"side_effect": httpx.ConnectError("reset")}, "openlibrary_unreachable "),
+    ({"side_effect": httpx.ReadTimeout("slow")}, "openlibrary_unreachable "),
+    ({"return_value": httpx.Response(500)}, "openlibrary_unavailable "),
+    ({"return_value": httpx.Response(503)}, "openlibrary_unavailable "),
+    ({"return_value": httpx.Response(429)}, "openlibrary_unavailable "),
+]
+
+
 @pytest.mark.parametrize(
-    "failure",
-    [httpx.ConnectError("reset"), httpx.ReadTimeout("slow")],
-    ids=["connect", "timeout"],
+    "failure", _NO_ANSWER, ids=["connect", "timeout", "500", "503", "429"]
 )
 @pytest.mark.parametrize("call", _EVERY_METHOD, ids=[m for m, _ in _EVERY_METHOD])
 @pytest.mark.respx(base_url=OL_BASE)
-async def test_no_response_raises_unavailable(
+async def test_no_answer_raises_unavailable(
     respx_mock: respx.MockRouter,
     ol_client: OpenLibraryClient,
     caplog: pytest.LogCaptureFixture,
-    failure: httpx.TransportError,
+    failure: tuple[dict[str, Any], str],
     call: tuple[str, tuple[Any, ...]],
 ) -> None:
     method, args = call
-    respx_mock.route().mock(side_effect=failure)
+    mock, event = failure
+    respx_mock.route().mock(**mock)
     with (
         caplog.at_level("WARNING", logger="scholar_mcp._openlibrary_client"),
         pytest.raises(OpenLibraryUnavailableError),
     ):
         await getattr(ol_client, method)(*args)
     assert [r.levelname for r in caplog.records] == ["WARNING"]
-    assert caplog.records[0].getMessage().startswith("openlibrary_unreachable ")
+    assert caplog.records[0].getMessage().startswith(event)
