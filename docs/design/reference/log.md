@@ -4,6 +4,16 @@ Newest first. One entry per research pass.
 
 ## 2026-12-06
 
+### EPO OPS search query relations
+
+New page [EPO OPS search query relations](epo-ops-cql.md) for #819, from the
+OPS Reference Guide 1.3.21 (section 4.2) and the Espacenet help it shares
+CQL with. `=` reads a quoted multi-word term as a phrase in order, which is
+what #819's probes showed on `ta`; `all` matches every word in any order.
+`ta all` itself is documented by relation, not by example, and is not yet
+observed on OPS. The OPS guide states no term limit; the 20-term figure
+comes from classic Espacenet and an OPS forum thread.
+
 ### Open Library answers for missing records and rate limits
 
 New page [Open Library answers for missing records and rate limits](openlibrary-error-statuses.md)
