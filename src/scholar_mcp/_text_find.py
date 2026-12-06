@@ -25,16 +25,30 @@ _FOLD_TABLE = str.maketrans(
     }
 )
 
-# The hyphen and the dashes the fold table maps to "-", and a letter.
+# The hyphen and the dashes the fold table maps to "-", a letter, and a
+# letter or digit.
 _DASH = r"[-\u2010-\u2015\u2212]"
 _LETTER = r"[^\W\d_]"
+_ALNUM = r"[^\W_]"
 
-# A soft hyphen with any whitespace after it; a hyphen or dash between two
-# letters, with any whitespace after it; or a run of whitespace. ``\s``
-# includes the no-break space and line breaks. A dash next to a digit or any
-# other non-letter is not special, so a sign or a range (``-5``,
-# ``2010-2020``) stays in the text.
-_SPECIAL_RE = re.compile(rf"\u00ad\s*|(?<={_LETTER}){_DASH}\s*(?={_LETTER})|\s+")
+# The stretches normalising rewrites, each named for what it becomes:
+# - ``shy``: a soft hyphen with any whitespace after it, removed;
+# - ``join``: a hyphen or dash between two letters, with any whitespace
+#   after it, removed (``risk- based`` becomes ``riskbased``);
+# - ``keep``: a hyphen or dash after a letter or digit, with whitespace
+#   after it and a digit next, kept as ``-`` without the whitespace
+#   (``M- 19-03`` becomes ``m-19-03``);
+# - ``space``: a run of whitespace, one space. ``\s`` includes the
+#   no-break space and line breaks.
+# Any other dash is not special and stays, so a sign or a range (``-5``,
+# ``x - 5``, ``2010-2020``) never disappears.
+_SPECIAL_RE = re.compile(
+    rf"(?P<shy>\u00ad\s*)"
+    rf"|(?P<join>(?<={_LETTER}){_DASH}\s*(?={_LETTER}))"
+    rf"|(?P<keep>(?<={_ALNUM}){_DASH}\s+(?=\d))"
+    rf"|(?P<space>\s+)"
+)
+_SPECIAL_PIECES = {"shy": "", "join": "", "keep": "-", "space": " "}
 
 
 @dataclass(frozen=True)
@@ -90,27 +104,16 @@ def _fold_chunk(chunk: str, base: int, out: list[str], starts: array[int]) -> No
         starts.extend([base + index] * len(piece))
 
 
-def _special_piece(token: str) -> str:
-    """Return what a match of the special-character pattern becomes.
-
-    Args:
-        token: The matched text.
-
-    Returns:
-        A single space for a whitespace run; ``""`` for a soft hyphen or a
-        dash between letters, together with the whitespace after it.
-    """
-    return " " if token[0].isspace() else ""
-
-
 def normalise(text: str, *, base: int = 0) -> NormalisedText:
     """Normalise *text* for matching, keeping each character's origin.
 
     A soft hyphen is removed with any whitespace after it, and so is a
     hyphen or dash between two letters (``risk- based`` and ``risk-based``
-    both become ``riskbased``). Whitespace runs (no-break spaces and line
-    breaks included) become one space, curly quotes and primes become
-    straight, every other dash becomes ``-``, and case is folded.
+    both become ``riskbased``). A dash after a letter or digit keeps no
+    whitespace before a digit (``M- 19-03`` becomes ``m-19-03``).
+    Whitespace runs (no-break spaces and line breaks included) become one
+    space, curly quotes and primes become straight, every other dash
+    becomes ``-``, and case is folded.
 
     Args:
         text: The text to normalise.
@@ -125,7 +128,7 @@ def normalise(text: str, *, base: int = 0) -> NormalisedText:
     cursor = 0
     for match in _SPECIAL_RE.finditer(text):
         _fold_chunk(text[cursor : match.start()], base + cursor, out, starts)
-        piece = _special_piece(match.group())
+        piece = _SPECIAL_PIECES[str(match.lastgroup)]
         if piece:
             out.append(piece)
             starts.append(base + match.start())

@@ -103,6 +103,24 @@ def test_a_sign_never_disappears() -> None:
     assert _spans(text, "-5") == []
     assert _spans(text, "of -5 degrees") == []
     assert _spans(text, "x-5") == []
+    assert _spans(text, "x - 5") == []
+
+
+def test_signs_and_spaced_dashes_before_a_digit_are_unchanged() -> None:
+    assert normalise("-5").text == "-5"
+    assert normalise("of -5").text == "of -5"
+    assert normalise("x - 5").text == "x - 5"
+    assert _spans("only 5 and x5 here", "x - 5") == []
+
+
+def test_dash_keeps_no_space_before_a_digit() -> None:
+    """Docling leaves ``27001- 2022`` where a line broke after the dash."""
+    text = "ISO/IEC 27001- 2022 and 2010- 2020"
+
+    assert _spans(text, "27001-2022") == [("27001- 2022", False)]
+    assert _spans(text, "2010-2020") == [("2010- 2020", False)]
+    assert _spans(text, "270012022") == []
+    assert list(normalise("M- 19").starts) == [0, 1, 3, 4]
 
 
 def test_a_range_matches_across_dash_style() -> None:
@@ -217,7 +235,7 @@ def test_real_conversion_sentence_split_at_a_page_break() -> None:
 
 
 def test_real_conversion_hyphen_left_with_a_space() -> None:
-    """A URL broken at its hyphen matches; one broken before a digit does not."""
+    """Hyphens left with a space match, between letters and before a digit."""
     text = (_DOCLING / "nist_sp800_207_references.md").read_text(encoding="utf-8")
 
     letters = find_in_text(text, "https://www.whitehouse.gov/wp-content/uploads")
@@ -228,8 +246,9 @@ def test_real_conversion_hyphen_left_with_a_space() -> None:
     assert text[letters[0].offset : letters[0].end] == (
         "https://www.whitehouse.gov/wp- content/uploads"
     )
-    # A dash before a digit keeps its space, so this stays unmatched (#868).
-    assert digits == []
+    assert len(digits) == 1
+    assert digits[0].exact is False
+    assert text[digits[0].offset : digits[0].end] == "OMB Memorandum M- 19-03"
 
 
 def test_real_conversion_range_matches_across_dash_style() -> None:
