@@ -2422,7 +2422,7 @@
 <h1 id="standards">Standards<a class="headerlink" href="#standards" title="Permanent link">&para;</a></h1>
 <!-- DOMAIN-INTRO-START -->
 <!-- A short orientation for this page; task guidance belongs under Use. Kept across regeneration. -->
-<p>Tier 1 bodies (NIST, IETF, W3C, ETSI) come with full metadata and optional full-text conversion. Tier 2 bodies (ISO, IEC, IEEE) are synced from Relaton data by <code>scholar-mcp sync-standards</code>, which the <a href="../../../use/standards/">standards guide</a> covers.</p>
+<p>Tier 1 bodies (NIST, IETF, W3C, ETSI) come with full metadata and optional full-text conversion. Tier 2 bodies (ISO, IEC and IEEE from Relaton data, plus Common Criteria and CEN/CENELEC) are synced into a local catalogue by <code>scholar-mcp sync-standards</code>, which the <a href="../../../use/standards/">standards guide</a> covers.</p>
 <!-- DOMAIN-INTRO-END -->
 
 <h2 id="resolve_standard_identifier"><code>resolve_standard_identifier</code><a class="headerlink" href="#resolve_standard_identifier" title="Permanent link">&para;</a></h2>
@@ -2470,8 +2470,11 @@ unambiguous;
 <h2 id="search_standards"><code>search_standards</code><a class="headerlink" href="#search_standards" title="Permanent link">&para;</a></h2>
 <p><strong>Search Standards.</strong> Read-only. Reaches outside the server.</p>
 <p>Search technical standards by identifier, title, or free text.</p>
-<p>Searches NIST, IETF, W3C, and ETSI. Use <code>body</code> to restrict to one
-source body.</p>
+<p>Covers NIST, IETF, W3C and ETSI, asked live, and ISO, IEC, IEEE, Common
+Criteria (CC) and CEN/CENELEC, read from the server's local catalogue,
+which may not hold every one of their standards. <code>get_standard</code> fetches
+an ISO, IEC or IEEE standard by its identifier even when the catalogue
+lacks it.</p>
 <p>Results come ranked with the current edition first. An identifier equal
 to the query leads. The standard's own editions precede other documents
 whose number contains the query. Title-only matches come last.</p>
@@ -2505,7 +2508,7 @@ an <code>error</code>: the results that did arrive are usable, and the bodies in
 <td><code>body</code></td>
 <td><code>string \| null</code></td>
 <td><code>null</code></td>
-<td>Optional filter: <code>NIST</code>, <code>IETF</code>, <code>W3C</code> or <code>ETSI</code>.</td>
+<td>One body to search: <code>NIST</code>, <code>IETF</code>, <code>W3C</code>, <code>ETSI</code>, <code>ISO</code>, <code>IEC</code>, <code>IEEE</code>, <code>CC</code> or <code>CEN</code>. Omit to search all of them.</td>
 </tr>
 <tr>
 <td><code>limit</code></td>

@@ -1,6 +1,6 @@
 # Standards
 
-Tier 1 bodies (NIST, IETF, W3C, ETSI) come with full metadata and optional full-text conversion. Tier 2 bodies (ISO, IEC, IEEE) are synced from Relaton data by `scholar-mcp sync-standards`, which the [standards guide](https://pvliesdonk.github.io/scholar-mcp/unstable/use/standards/index.md) covers.
+Tier 1 bodies (NIST, IETF, W3C, ETSI) come with full metadata and optional full-text conversion. Tier 2 bodies (ISO, IEC and IEEE from Relaton data, plus Common Criteria and CEN/CENELEC) are synced into a local catalogue by `scholar-mcp sync-standards`, which the [standards guide](https://pvliesdonk.github.io/scholar-mcp/unstable/use/standards/index.md) covers.
 
 ## `resolve_standard_identifier`
 
@@ -30,7 +30,7 @@ A mapping with `canonical`, `body`, and `record` when unambiguous; `{"ambiguous"
 
 Search technical standards by identifier, title, or free text.
 
-Searches NIST, IETF, W3C, and ETSI. Use `body` to restrict to one source body.
+Covers NIST, IETF, W3C and ETSI, asked live, and ISO, IEC, IEEE, Common Criteria (CC) and CEN/CENELEC, read from the server's local catalogue, which may not hold every one of their standards. `get_standard` fetches an ISO, IEC or IEEE standard by its identifier even when the catalogue lacks it.
 
 Results come ranked with the current edition first. An identifier equal to the query leads. The standard's own editions precede other documents whose number contains the query. Title-only matches come last.
 
@@ -40,11 +40,11 @@ Every answer states its own completeness. `partial` is always present, and when 
 
 **Parameters**
 
-| Name    | Type             | Default  | Description                                       |
-| ------- | ---------------- | -------- | ------------------------------------------------- |
-| `query` | `string`         | required | Identifier, title, or free text.                  |
-| `body`  | `string \| null` | `null`   | Optional filter: `NIST`, `IETF`, `W3C` or `ETSI`. |
-| `limit` | `integer`        | `10`     | Maximum results (max 50).                         |
+| Name    | Type             | Default  | Description                                                                                                         |
+| ------- | ---------------- | -------- | ------------------------------------------------------------------------------------------------------------------- |
+| `query` | `string`         | required | Identifier, title, or free text.                                                                                    |
+| `body`  | `string \| null` | `null`   | One body to search: `NIST`, `IETF`, `W3C`, `ETSI`, `ISO`, `IEC`, `IEEE`, `CC` or `CEN`. Omit to search all of them. |
+| `limit` | `integer`        | `10`     | Maximum results (max 50).                                                                                           |
 
 **Returns**
 
