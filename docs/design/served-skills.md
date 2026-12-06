@@ -32,8 +32,9 @@ builds the widest server from `[tool.docs-reference.env]` in `pyproject.toml`
 that names a tool even that server does not expose.
 
 The Claude Code plugin carries no skills. `scholar-workflow` used to ship in
-`.claude-plugin/plugin/skills/`; it moved, unchanged, into the package, so one
-copy remains and every client and deployment receives it, not only Claude
+`.claude-plugin/plugin/skills/`; it moved into the package, with only its
+description's em-dashes replaced because Vale lints the regenerated
+`docs/reference/resources.md`, so one copy remains and every client and deployment receives it, not only Claude
 Code users who install the plugin. A plugin user now gets the skill from the
 server, which works only where Claude Code supports skills over MCP; the
 contributor page lists the exceptions.
@@ -49,4 +50,6 @@ that hides those tools still serves guidance about them.
 No stable scholar release may fall between serving the skill
 ([#825](https://github.com/pvliesdonk/scholar-mcp/issues/825)) and #824: a
 stable release in that window would hand every client the ungated interim
-skill. Both issues sit in the same release package, `063 workflow-skill`.
+skill. Both issues sit in the same release package, `063 workflow-skill`,
+under the `ships-atomically` epic
+[#846](https://github.com/pvliesdonk/scholar-mcp/issues/846).
