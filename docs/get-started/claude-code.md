@@ -82,6 +82,8 @@ The key is optional: without one, requests share Semantic Scholar's public capac
 > Find the three most cited papers on retrieval-augmented generation and show how they cite each other.
 
 That uses search and the citation graph. PDF download and conversion need write mode and a docling-serve; [PDF conversion](../use/pdf-conversion.md) covers both.
+
+Claude Code receives the `scholar-workflow` skill from the server over MCP. From the next stable release, the plugin no longer bundles a copy. A client or setup that does not support skills over MCP does not get it: `claude -p`, cloud sessions, the Agent SDK, and Team or Enterprise organisations until an Owner turns on skills over MCP.
 <!-- DOMAIN-CLAUDE-CODE-FIRST-TASK-END -->
 
 ## Next

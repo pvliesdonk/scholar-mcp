@@ -203,6 +203,7 @@ nav:
       - Template updates: contribute/template-updates.md
       - Repository protection: contribute/repository-protection.md
       - Integration branches: contribute/integration-branches.md
+      - Served skills: contribute/served-skills.md
       # PROJECT-NAV-CONTRIBUTE-START — kept across copier update
       # PROJECT-NAV-CONTRIBUTE-END
   # PROJECT-NAV-UNSORTED-START — entries the nav migration could not place; move each into a section above

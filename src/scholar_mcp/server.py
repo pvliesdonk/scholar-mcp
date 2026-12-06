@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
+from pathlib import Path
 
 from fastmcp import FastMCP
 from fastmcp_pvl_core import (
@@ -29,6 +30,7 @@ from fastmcp_pvl_core import (
     normalise_http_path,
     register_health_routes,
     register_server_info_tool,
+    register_skills,
     wire_middleware_stack,
 )
 
@@ -190,6 +192,10 @@ def make_server(
     register_resources(mcp)
     register_prompts(mcp)
     register_apps(mcp)
+    # Serves each skill folder under skills/ (SEP-2640); a skill whose
+    # metadata.requires-tools are not all exposed is hidden at
+    # finalize_instructions.  No folder, nothing served.
+    register_skills(mcp, Path(__file__).parent / "skills")
 
     register_server_info_tool(
         mcp,
