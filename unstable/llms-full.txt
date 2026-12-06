@@ -3237,18 +3237,18 @@ Answers directly in normal use. Should the call run long it continues in the bac
 
 **Parameters**
 
-| Name              | Type                             | Default       | Description                                        |
-| ----------------- | -------------------------------- | ------------- | -------------------------------------------------- |
-| `query`           | `string`                         | required      | Keyword or semantic search query.                  |
-| `fields`          | `compact \| standard \| full`    | `"compact"`   | Field set preset: `compact`, `standard` or `full`. |
-| `limit`           | `integer`                        | `10`          | Maximum results to return (max 100).               |
-| `offset`          | `integer`                        | `0`           | Pagination offset.                                 |
-| `year_start`      | `integer \| null`                | `null`        | Earliest publication year (inclusive).             |
-| `year_end`        | `integer \| null`                | `null`        | Latest publication year (inclusive).               |
-| `fields_of_study` | `array of string \| null`        | `null`        | Filter by fields, such as `["Computer Science"]`.  |
-| `venue`           | `string \| null`                 | `null`        | Filter by venue name.                              |
-| `min_citations`   | `integer \| null`                | `null`        | Minimum citation count.                            |
-| `sort`            | `relevance \| citations \| year` | `"relevance"` | Sort order: `relevance`, `citations` or `year`.    |
+| Name              | Type                             | Default       | Description                                                                                                                                                                                                               |
+| ----------------- | -------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `query`           | `string`                         | required      | A few distinctive keywords, such as `SBOM completeness accuracy embedded`. Each added term narrows the match, so a long query or a whole question can return a few unrelated papers or none. Plain text, no query syntax. |
+| `fields`          | `compact \| standard \| full`    | `"compact"`   | Field set preset: `compact`, `standard` or `full`.                                                                                                                                                                        |
+| `limit`           | `integer`                        | `10`          | Maximum results to return (max 100).                                                                                                                                                                                      |
+| `offset`          | `integer`                        | `0`           | Pagination offset.                                                                                                                                                                                                        |
+| `year_start`      | `integer \| null`                | `null`        | Earliest publication year (inclusive).                                                                                                                                                                                    |
+| `year_end`        | `integer \| null`                | `null`        | Latest publication year (inclusive).                                                                                                                                                                                      |
+| `fields_of_study` | `array of string \| null`        | `null`        | Filter by fields, such as `["Computer Science"]`.                                                                                                                                                                         |
+| `venue`           | `string \| null`                 | `null`        | Filter by venue name.                                                                                                                                                                                                     |
+| `min_citations`   | `integer \| null`                | `null`        | Minimum citation count.                                                                                                                                                                                                   |
+| `sort`            | `relevance \| citations \| year` | `"relevance"` | Sort order: `relevance`, `citations` or `year`.                                                                                                                                                                           |
 
 **Returns**
 
