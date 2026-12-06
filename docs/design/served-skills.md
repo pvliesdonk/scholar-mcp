@@ -61,8 +61,10 @@ EPO patents: numbers, kind codes and families, query shape, reading claims
 and descriptions, legal events, and the literature patents cite or are
 cited by. It requires the three read-only patent tools, so a server without
 EPO credentials does not serve it; `fetch_patent_pdf`, which also needs
-write mode, stays out of it. The skills for books and standards are added
-by #824's later pull requests.
+write mode, stays out of it. `scholar-books` covers Open Library and
+Google Books: ISBNs, work and edition IDs, title and author search,
+recommendations, chapters as paper records, and why an excerpt is not the
+book's text. The skill for standards is added by #824's last pull request.
 
 Three rules keep a skill from describing a tool the deployment hides:
 

@@ -15,6 +15,18 @@ kind: reference
 
 A resource is data this server serves at a URI, for a client to attach to the conversation rather than for the model to call. In Claude Code, mention one as `@<server>:<uri>`, where `<server>` is the name you gave this server when you added it; a resource template takes its parameters in the URI.
 
+## `scholar-books/SKILL.md`
+
+`skill://scholar-books/SKILL.md` (text/markdown)
+
+Use when finding or identifying books and book chapters through Open Library and Google Books; covers ISBNs and Open Library IDs, title and author search, what an excerpt is and is not, and an upstream error against a book that does not exist.
+
+## `scholar-books/_manifest`
+
+`skill://scholar-books/_manifest` (application/json)
+
+File listing for scholar-books
+
 ## `scholar-full-text/SKILL.md`
 
 `skill://scholar-full-text/SKILL.md` (text/markdown)
