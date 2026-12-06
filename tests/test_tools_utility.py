@@ -643,6 +643,28 @@ async def test_batch_resolve_isbn_not_found(mcp: FastMCP) -> None:
     assert data[0]["source_type"] == "book"
 
 
+async def test_batch_resolve_isbn_open_library_unreachable(mcp: FastMCP) -> None:
+    """One unreachable lookup marks its own entry, retryable, not the batch (#815)."""
+    with respx.mock:
+        respx.get(f"{OL_BASE}/isbn/9780201633610.json").mock(
+            side_effect=httpx.ConnectError("reset")
+        )
+        respx.get(f"{OL_BASE}/isbn/9780000000000.json").mock(
+            return_value=httpx.Response(404)
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "batch_resolve",
+                {"identifiers": ["ISBN:9780201633610", "ISBN:9780000000000"]},
+            )
+    first, second = json.loads(result.content[0].text)["results"]
+    assert first["error"] == "upstream_error"
+    assert first["retryable"] is True
+    assert first["identifier"] == "ISBN:9780201633610"
+    assert first["source_type"] == "book"
+    assert second["error"] == "not_found"
+
+
 async def test_batch_resolve_mixed_papers_and_isbn(mcp: FastMCP) -> None:
     """batch_resolve handles a mix of paper IDs and ISBNs in correct order."""
     with respx.mock:

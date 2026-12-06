@@ -10,6 +10,7 @@ import respx
 
 from scholar_mcp._openlibrary_client import (
     OpenLibraryClient,
+    OpenLibraryUnavailableError,
     _filter_by_author,
     normalize_book,
     normalize_subject,
@@ -433,3 +434,44 @@ def test_normalize_subject_work() -> None:
     assert book["cover_url"] == "https://covers.openlibrary.org/b/id/67890-M.jpg"
     assert book["isbn_13"] is None
     assert book["publisher"] is None
+
+
+# ---------------------------------------------------------------------------
+# #815: no response from Open Library is not an answer that holds nothing
+# ---------------------------------------------------------------------------
+
+
+_EVERY_METHOD: list[tuple[str, tuple[Any, ...]]] = [
+    ("search", ("design patterns",)),
+    ("get_by_isbn", ("9780201633610",)),
+    ("get_work", ("OL1168083W",)),
+    ("get_author", ("OL239963A",)),
+    ("get_work_editions", ("OL1168083W",)),
+    ("get_edition", ("OL1429049M",)),
+    ("get_subject", ("machine_learning",)),
+]
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [httpx.ConnectError("reset"), httpx.ReadTimeout("slow")],
+    ids=["connect", "timeout"],
+)
+@pytest.mark.parametrize("call", _EVERY_METHOD, ids=[m for m, _ in _EVERY_METHOD])
+@pytest.mark.respx(base_url=OL_BASE)
+async def test_no_response_raises_unavailable(
+    respx_mock: respx.MockRouter,
+    ol_client: OpenLibraryClient,
+    caplog: pytest.LogCaptureFixture,
+    failure: httpx.TransportError,
+    call: tuple[str, tuple[Any, ...]],
+) -> None:
+    method, args = call
+    respx_mock.route().mock(side_effect=failure)
+    with (
+        caplog.at_level("WARNING", logger="scholar_mcp._openlibrary_client"),
+        pytest.raises(OpenLibraryUnavailableError),
+    ):
+        await getattr(ol_client, method)(*args)
+    assert [r.levelname for r in caplog.records] == ["WARNING"]
+    assert caplog.records[0].getMessage().startswith("openlibrary_unreachable ")

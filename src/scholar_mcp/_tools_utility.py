@@ -22,6 +22,10 @@ from ._openalex_client import (
     openalex_refusal_payload,
     work_to_paper,
 )
+from ._openlibrary_client import (
+    OpenLibraryUnavailableError,
+    openlibrary_unavailable_payload,
+)
 from ._patent_numbers import is_patent_number, normalize
 from ._s2_client import FIELD_SETS, log_s2_error, s2_error_payload
 from ._s2_jobs import register_s2_tool
@@ -257,7 +261,13 @@ async def _resolve_isbn(
         ``(idx, entry)`` so the caller can restore the original order.
     """
     identifier = f"ISBN:{raw_isbn}"
-    book = await resolve_book_by_isbn(raw_isbn, service)
+    try:
+        book = await resolve_book_by_isbn(raw_isbn, service)
+    except OpenLibraryUnavailableError:
+        return idx, {
+            **openlibrary_unavailable_payload(identifier),
+            "source_type": "book",
+        }
     if book is None:
         return idx, {
             "identifier": identifier,

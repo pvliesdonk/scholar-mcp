@@ -857,3 +857,61 @@ async def test_search_books_promotes_when_slow(service: Service, jobs: Jobs) -> 
 
     assert settled["status"] == "completed"
     assert settled["result"]["books"][0]["title"] == "Slow Book"
+
+
+# ---------------------------------------------------------------------------
+# #815: an unreachable Open Library is a retryable upstream_error, not a fault
+# ---------------------------------------------------------------------------
+
+
+def _assert_unreachable_payload(data: dict[str, Any], identifier: str) -> None:
+    assert data["error"] == "upstream_error"
+    assert data["identifier"] == identifier
+    assert data["source"] == "openlibrary"
+    assert data["retryable"] is True
+
+
+@pytest.mark.parametrize(
+    "identifier",
+    ["9780201633610", "OL1168083W", "OL1429049M"],
+    ids=["isbn", "work", "edition"],
+)
+@pytest.mark.respx(base_url=OL_BASE)
+async def test_get_book_reports_unreachable_open_library(
+    respx_mock: respx.MockRouter,
+    mcp: FastMCP,
+    caplog: pytest.LogCaptureFixture,
+    identifier: str,
+) -> None:
+    respx_mock.route().mock(side_effect=httpx.ConnectError("reset"))
+    with caplog.at_level("INFO"):
+        async with Client(mcp) as client:
+            result = await client.call_tool("get_book", {"identifier": identifier})
+    _assert_unreachable_payload(json.loads(result.content[0].text), identifier)
+    assert not [r for r in caplog.records if r.levelname == "ERROR"]
+
+
+@pytest.mark.respx(base_url=OL_BASE)
+async def test_search_books_reports_unreachable_and_caches_nothing(
+    respx_mock: respx.MockRouter, mcp: FastMCP
+) -> None:
+    route = respx_mock.get("/search.json")
+    route.mock(side_effect=httpx.ConnectError("reset"))
+    async with Client(mcp) as client:
+        first = await client.call_tool("search_books", {"title": "Design Patterns"})
+        route.mock(return_value=httpx.Response(200, json=SAMPLE_SEARCH_RESPONSE))
+        second = await client.call_tool("search_books", {"title": "Design Patterns"})
+    _assert_unreachable_payload(json.loads(first.content[0].text), "Design Patterns")
+    assert json.loads(second.content[0].text)["books"][0]["title"] == "Design Patterns"
+
+
+@pytest.mark.respx(base_url=OL_BASE)
+async def test_recommend_books_reports_unreachable_open_library(
+    respx_mock: respx.MockRouter, mcp: FastMCP
+) -> None:
+    respx_mock.route().mock(side_effect=httpx.ReadTimeout("slow"))
+    async with Client(mcp) as client:
+        result = await client.call_tool(
+            "recommend_books", {"subject": "machine learning"}
+        )
+    _assert_unreachable_payload(json.loads(result.content[0].text), "machine learning")
