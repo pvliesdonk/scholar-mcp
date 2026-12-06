@@ -27,6 +27,18 @@ Use when finding or identifying books and book chapters through Open Library and
 
 File listing for scholar-books
 
+## `scholar-citation-check/SKILL.md`
+
+`skill://scholar-citation-check/SKILL.md` (text/markdown)
+
+Use when checking that a text's citations say what its sources say, such as a draft, a report or a text by another author; covers the order of checks, matching quotations and numbers in the source, retrieval status, how deep to read, verdicts, the per-claim record, sentences with several citations, and who runs the check.
+
+## `scholar-citation-check/_manifest`
+
+`skill://scholar-citation-check/_manifest` (application/json)
+
+File listing for scholar-citation-check
+
 ## `scholar-delegation/SKILL.md`
 
 `skill://scholar-delegation/SKILL.md` (text/markdown)

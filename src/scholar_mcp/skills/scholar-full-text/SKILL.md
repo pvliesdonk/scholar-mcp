@@ -65,6 +65,9 @@ descriptions are missing; the standard conversion is kept alongside. A
   record, and a later version may correct a figure.
 - Name the source of the copy (`pdf_source` or `source`) when you cite what
   it says.
+- When a passage you expect is missing from a conversion, suspect the
+  conversion before the source, and record "not in the conversion" rather
+  than "not supported".
 
 ## When no copy can be fetched
 
