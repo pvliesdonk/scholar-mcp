@@ -96,6 +96,9 @@ few minutes, so the call may answer with a job handle to poll using
 ``get_job_result`` rather than the result itself. Do not reason about EPO
 throttle states yourself.
 
+With ``citations``, resolving the cited papers draws on the shared
+Semantic Scholar rate budget.
+
 **Parameters**
 
 | Name | Type | Default | Description |

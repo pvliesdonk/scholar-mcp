@@ -136,6 +136,9 @@ async def generate_citations(
     call answers with a job handle to poll using ``get_job_result`` instead
     of the citations themselves.
 
+    Resolving papers draws on the shared Semantic Scholar rate budget; patent
+    numbers do not.
+
     Args:
         paper_ids: Paper identifiers (S2 IDs, DOIs, arXiv IDs, etc.) and
             patent numbers (``EP1234567A1``, ``US11234567B2``), in the order

@@ -23,6 +23,8 @@ a larger ``limit`` is capped at 100, so page further with ``offset``.
 Answers directly in normal use. Should the call run long it continues in
 the background and returns a job handle to poll with ``get_job_result``.
 
+Draws on the shared Semantic Scholar rate budget.
+
 **Parameters**
 
 | Name | Type | Default | Description |
@@ -67,6 +69,8 @@ hand) holds the paper, matched by its DOI or arXiv ID, the record also
 carries ``library``: the entry's ``citekey`` plus a ``file_exists`` flag
 checked when the call is made.
 
+Draws on the shared Semantic Scholar rate budget.
+
 **Parameters**
 
 | Name | Type | Default | Description |
@@ -108,6 +112,8 @@ short of that count.
 
 Answers directly in normal use. Should the call run long it continues in
 the background and returns a job handle to poll with ``get_job_result``.
+
+Draws on the shared Semantic Scholar rate budget.
 
 **Parameters**
 

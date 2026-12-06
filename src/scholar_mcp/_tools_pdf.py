@@ -641,6 +641,8 @@ async def fetch_paper_pdf(
     download usually takes 10-30 seconds and may be returned as a
     background job handle instead.
 
+    Draws on the shared Semantic Scholar rate budget.
+
     Args:
         identifier: Paper identifier (DOI, S2 ID, ARXIV:, etc.).
 
@@ -894,6 +896,8 @@ async def fetch_and_convert(
     ``text_offset``; the cached conversion makes later pages inexpensive.
     Set ``max_chars`` to null only when the client can accept the complete
     document in one response.
+
+    Draws on the shared Semantic Scholar rate budget.
 
     Args:
         identifier: Paper identifier (DOI, S2 ID, ARXIV:, etc.).

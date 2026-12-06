@@ -34,6 +34,8 @@ A PDF already in the cache or the library needs no download; a fresh
 download usually takes 10-30 seconds and may be returned as a
 background job handle instead.
 
+Draws on the shared Semantic Scholar rate budget.
+
 **Parameters**
 
 | Name | Type | Default | Description |
@@ -158,6 +160,8 @@ Markdown is returned in pages of at most 20,000 characters. When
 Set ``max_chars`` to null only when the client can accept the complete
 document in one response.
 
+Draws on the shared Semantic Scholar rate budget.
+
 **Parameters**
 
 | Name | Type | Default | Description |
@@ -269,6 +273,9 @@ Without one, call `convert_pdf_to_markdown` with the returned `pdf_path`.
 If a converted paper turns out to be the wrong document, call this
 tool again with replace=true: the stored PDF and its conversion are
 removed at once.
+
+With an identifier, resolving it draws on the shared Semantic Scholar
+rate budget.
 
 **Parameters**
 

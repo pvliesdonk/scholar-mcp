@@ -20,10 +20,11 @@ from fastmcp_pvl_core import (
 from fastmcp_pvl_core._tool_boundary import FAULT_MESSAGE
 
 from scholar_mcp._rate_limiter import S2_RETRY_CONTEXT
-from scholar_mcp._s2_jobs import register_s2_tool, throttle_reason
+from scholar_mcp._s2_jobs import S2_BUDGET_PHRASE, register_s2_tool, throttle_reason
 from tests.conftest import PlainClient, tasks_server
 
 if TYPE_CHECKING:
+    from fastmcp.client import Client
     from fastmcp_pvl_core import Jobs
 
 
@@ -33,6 +34,7 @@ def test_register_s2_tool_applies_tool_boundary(slow_jobs: Jobs) -> None:
 
     @register_s2_tool(mcp, slow_jobs)
     async def boom() -> dict[str, Any]:
+        """Draws on the shared Semantic Scholar rate budget."""
         raise RuntimeError("secret upstream detail")
 
     tools = asyncio.run(mcp.local_provider.list_tools())
@@ -52,6 +54,7 @@ async def test_promoted_s2_failure_reaches_the_poller_as_a_fault(jobs: Jobs) -> 
 
     @register_s2_tool(app, jobs, jobs_config=JobsConfig(soft_deadline_s=0.05))
     async def slow_boom() -> dict[str, Any]:
+        """Draws on the shared Semantic Scholar rate budget."""
         await asyncio.sleep(0.2)
         raise RuntimeError("secret upstream detail")
 
@@ -106,6 +109,7 @@ async def test_job_cap_ends_as_a_retry_later_tool_error(
 
     @register_s2_tool(app, capped, jobs_config=config)
     async def slow() -> dict[str, Any]:
+        """Draws on the shared Semantic Scholar rate budget."""
         context = S2_RETRY_CONTEXT.get()
         if throttle and context is not None:
             context.notify(0.5)
@@ -131,3 +135,105 @@ async def test_job_cap_ends_as_a_retry_later_tool_error(
     assert "Retry it later" in text
     assert cancelled == [True]
     assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+
+
+def test_register_s2_tool_refuses_a_description_without_the_budget(
+    slow_jobs: Jobs,
+) -> None:
+    """A Semantic Scholar tool that does not name the budget never registers (#823)."""
+    mcp = FastMCP("t")
+
+    with pytest.raises(ValueError, match=r"quiet.*shared Semantic Scholar rate budget"):
+
+        @register_s2_tool(mcp, slow_jobs)
+        async def quiet() -> dict[str, Any]:
+            """Fetch something from Semantic Scholar."""
+            return {}
+
+
+def test_register_s2_tool_ignores_the_budget_named_only_under_a_section(
+    slow_jobs: Jobs,
+) -> None:
+    """The phrase under ``Returns:`` is stripped from the wire, so it does not count."""
+    mcp = FastMCP("t")
+
+    with pytest.raises(ValueError, match="hidden"):
+
+        @register_s2_tool(mcp, slow_jobs)
+        async def hidden(identifier: str) -> dict[str, Any]:
+            """Fetch a paper.
+
+            Args:
+                identifier: The paper.
+
+            Returns:
+                A record; draws on the shared Semantic Scholar rate budget.
+            """
+            return {"identifier": identifier}
+
+
+def test_register_s2_tool_accepts_the_budget_wrapped_or_explicit(
+    slow_jobs: Jobs,
+) -> None:
+    """A phrase wrapped across lines, or an explicit description, counts."""
+    mcp = FastMCP("t")
+
+    @register_s2_tool(mcp, slow_jobs)
+    async def wrapped() -> dict[str, Any]:
+        """Fetch a paper.
+
+        Draws on the shared Semantic
+        Scholar rate budget.
+        """
+        return {}
+
+    @register_s2_tool(
+        mcp, slow_jobs, name="explicit", description=f"Draws on the {S2_BUDGET_PHRASE}."
+    )
+    async def _explicit() -> dict[str, Any]:
+        return {}
+
+    names = {t.name for t in asyncio.run(mcp.local_provider.list_tools())}
+    assert {"wrapped", "explicit"} <= names
+
+
+_EVERYTHING_VISIBLE = {
+    "SCHOLAR_MCP_READ_ONLY": "false",
+    "SCHOLAR_MCP_EPO_CONSUMER_KEY": "k",
+    "SCHOLAR_MCP_EPO_CONSUMER_SECRET": "s",
+}
+
+
+@pytest.mark.parametrize("server", [_EVERYTHING_VISIBLE], indirect=True, ids=["all"])
+async def test_semantic_scholar_tools_advertise_the_shared_budget(
+    client: Client[Any],
+) -> None:
+    """Each tool that draws on the budget says so where the client reads it (#823).
+
+    The set is every ``register_s2_tool`` registration this server exposes
+    (``create_upload_link`` needs an HTTP transport, so the guard alone covers
+    it); tools that never reach Semantic Scholar must not claim the budget.
+    """
+    s2_tools = {
+        "search_papers",
+        "get_paper",
+        "get_author",
+        "get_citations",
+        "get_references",
+        "get_citation_graph",
+        "find_bridge_papers",
+        "recommend_papers",
+        "batch_resolve",
+        "enrich_paper",
+        "generate_citations",
+        "fetch_paper_pdf",
+        "fetch_and_convert",
+        "get_patent",
+    }
+    tools = {
+        t.name: " ".join((t.description or "").split())
+        for t in await client.list_tools()
+    }
+    assert s2_tools <= tools.keys()
+    for name, description in tools.items():
+        assert (S2_BUDGET_PHRASE in description) == (name in s2_tools), name

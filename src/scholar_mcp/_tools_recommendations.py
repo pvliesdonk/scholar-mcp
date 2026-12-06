@@ -39,6 +39,8 @@ async def recommend_papers(
     Answers directly in normal use. Should the call run long it continues in
     the background and returns a job handle to poll with ``get_job_result``.
 
+    Draws on the shared Semantic Scholar rate budget.
+
     Args:
         positive_ids: 1-5 S2 paper IDs to use as positive examples.
         negative_ids: Optional S2 paper IDs to steer away from.

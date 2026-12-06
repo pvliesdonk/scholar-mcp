@@ -133,6 +133,8 @@ async def search_papers(
     Answers directly in normal use. Should the call run long it continues in
     the background and returns a job handle to poll with ``get_job_result``.
 
+    Draws on the shared Semantic Scholar rate budget.
+
     Args:
         query: A few distinctive keywords, such as ``SBOM completeness
             accuracy embedded``. Each added term narrows the match, so a long
@@ -207,6 +209,8 @@ async def get_paper(
     carries ``library``: the entry's ``citekey`` plus a ``file_exists`` flag
     checked when the call is made.
 
+    Draws on the shared Semantic Scholar rate budget.
+
     Args:
         identifier: Paper identifier: DOI, S2 paper ID, arXiv ID
             (prefix with ``ARXIV:``), ACM ID (``ACM:``), or PubMed ID
@@ -258,6 +262,8 @@ async def get_author(
 
     Answers directly in normal use. Should the call run long it continues in
     the background and returns a job handle to poll with ``get_job_result``.
+
+    Draws on the shared Semantic Scholar rate budget.
 
     Args:
         identifier: S2 author ID (numeric string) or free-text author name.

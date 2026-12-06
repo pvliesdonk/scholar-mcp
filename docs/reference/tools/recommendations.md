@@ -22,6 +22,8 @@ Returns at most 500 recommendations; a larger ``limit`` is capped at 500.
 Answers directly in normal use. Should the call run long it continues in
 the background and returns a job handle to poll with ``get_job_result``.
 
+Draws on the shared Semantic Scholar rate budget.
+
 **Parameters**
 
 | Name | Type | Default | Description |

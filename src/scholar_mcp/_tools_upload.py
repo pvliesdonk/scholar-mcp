@@ -157,6 +157,9 @@ def register_upload_tool(mcp: FastMCP, links: TransferLinks) -> None:
         tool again with replace=true: the stored PDF and its conversion are
         removed at once.
 
+        With an identifier, resolving it draws on the shared Semantic Scholar
+        rate budget.
+
         Args:
             identifier: Paper identifier (DOI, S2 ID, ARXIV:, etc.) the PDF
                 belongs to. Omit it for a document that is not a known paper.

@@ -243,6 +243,8 @@ async def get_citations(
     continues in the background and returns a job handle to poll with
     ``get_job_result``.
 
+    Draws on the shared Semantic Scholar rate budget.
+
     Args:
         identifier: Paper identifier (DOI, S2 ID, ARXIV:, etc.).
         fields: Field set preset for returned paper records.
@@ -355,6 +357,8 @@ async def get_references(
 
     Should the call run long it continues in the background and returns a
     job handle to poll with ``get_job_result``.
+
+    Draws on the shared Semantic Scholar rate budget.
 
     Args:
         identifier: Paper identifier (DOI, S2 ID, ARXIV:, etc.).
@@ -701,9 +705,9 @@ async def get_citation_graph(
     Performs BFS up to *depth* hops. Returns nodes (paper records) and
     directed edges. Hard-caps at *max_nodes* to prevent runaway expansion.
 
-    Traversal makes one rate-limited request per node, so anything past a
-    shallow, narrow graph runs long: expect a job handle to poll with
-    ``get_job_result`` rather than the graph itself.
+    Traversal makes one request per node against the shared Semantic Scholar
+    rate budget, so anything past a shallow, narrow graph runs long: expect a
+    job handle to poll with ``get_job_result`` rather than the graph itself.
 
     A Semantic Scholar throttle defers the same walk. Poll the job handle;
     the resumed graph does not mark the throttled request as partial.
@@ -926,9 +930,9 @@ async def find_bridge_papers(
     Uses BFS over the citation/reference graph. Uses cached
     citation and reference lists to minimise API calls.
 
-    The search walks outward one rate-limited request per node, so it
-    commonly runs long and returns a job handle to poll with
-    ``get_job_result`` rather than the path itself.
+    The search walks outward one request per node against the shared
+    Semantic Scholar rate budget, so it commonly runs long and returns a job
+    handle to poll with ``get_job_result`` rather than the path itself.
 
     A Semantic Scholar throttle defers the same search. Poll the job handle;
     the resumed search does not mark the throttled request as partial.
