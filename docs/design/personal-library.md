@@ -125,6 +125,19 @@ whether it is a PDF.
   groups are not valid tokens on their own. Joining leading groups to 10 or
   13 characters would fix it; it is left documented, since how Zotero
   separates ISBNs was not read in its code (see the reference page).
+- **A part of a volume is not indexed by ISBN** (#817). biblatex gives
+  `@incollection` an optional `isbn`, the collection's
+  (`reference/chapter-citation-entry-types.md`), and in one operator's
+  library of about 1,360 entries, 5 parts (4 `@inproceedings`, 1
+  `@incollection`) carry their volume's ISBN (#817). Such an entry marked
+  the volume's `get_book` record as held. An entry counts as a part when its type is `inbook`,
+  `incollection`, `inproceedings`, `conference`, `inreference`, `suppbook`
+  or `suppcollection`, or when it has a `booktitle` whatever its type
+  (`LibraryEntry.is_part`). It keeps its `isbn`, which `search_library`
+  shows, but `find_by_isbn` never returns it. A whole volume (`@book`,
+  `@proceedings`, `@collection`) and a report with its own ISBN still
+  match. A part's record pointing at its book ("the library holds a
+  chapter of this book") is not built; `search_library` finds the part.
 - **`number`** is kept as written, less its grouping braces: Zotero's
   BibLaTeX export protects a word with an inner capital, writing
   `{ISO} 9001:2015`, and a brace inside the identifier keeps it from
@@ -226,7 +239,8 @@ immutable `LibraryIndex` snapshot, after the one-`stat` reload check, and
 every lookup is on the snapshot, so a caller whose lookups must agree
 queries one snapshot: `get(citekey)` (case-insensitive), `find_by_doi`,
 `find_by_arxiv` and `find_by_isbn` (each one `LibraryEntry` or `None`; the
-first entry in file order wins a shared identifier), and `find_by_number` (a
+first entry in file order wins a shared identifier, and a part of a volume
+is never returned by ISBN), and `find_by_number` (a
 tuple). `entries`, or iterating the snapshot, gives every entry in file
 order, for search. `bib_path` and `root` are absolute.
 

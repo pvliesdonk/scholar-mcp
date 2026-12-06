@@ -99,6 +99,20 @@ _ISBN_SEPARATORS = re.compile(r"[-\s]")
 # A brace not escaped with a backslash is BibTeX grouping, not content.
 _GROUPING_BRACE = re.compile(r"(?<!\\)[{}]")
 _LIST_SEPARATORS = re.compile(r"[,;]")
+# Entry types that describe one part of a volume: a chapter, a paper in
+# proceedings, an article in a reference work. Their ``isbn`` names the
+# volume, so the ISBN index leaves them out (#817).
+_PART_TYPES = frozenset(
+    {
+        "conference",
+        "inbook",
+        "incollection",
+        "inproceedings",
+        "inreference",
+        "suppbook",
+        "suppcollection",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -135,6 +149,10 @@ class LibraryEntry:
             cannot be reached.
         is_pdf: Whether that file has the PDF marker ``%PDF-`` in its first
             KiB.
+        is_part: Whether the entry describes one part of a volume: its type
+            is a part type (``incollection``, ``inproceedings``, ...) or it
+            has a ``booktitle``. Its ``isbn`` names the volume, so the entry
+            is not found by ISBN.
     """
 
     citekey: str
@@ -151,6 +169,7 @@ class LibraryEntry:
     file_path: Path | None = None
     file_exists: bool = False
     is_pdf: bool = False
+    is_part: bool = False
 
 
 @dataclass(frozen=True)
@@ -159,7 +178,9 @@ class LibraryIndex:
 
     Where two entries share an identifier, the first in file order wins the
     single-valued indexes; :meth:`find_by_number` returns every match because
-    a ``number`` field is often an issue number many entries share.
+    a ``number`` field is often an issue number many entries share. An entry
+    for part of a volume is not indexed by ISBN, since its ISBN is the
+    volume's (``LibraryEntry.is_part``).
 
     Attributes:
         entries: Every entry, in file order.
@@ -199,7 +220,7 @@ class LibraryIndex:
                 by_doi.setdefault(entry.doi, entry)
             if entry.arxiv_id:
                 by_arxiv.setdefault(entry.arxiv_id, entry)
-            if entry.isbn:
+            if entry.isbn and not entry.is_part:
                 by_isbn.setdefault(entry.isbn, entry)
             if entry.number and (key := normalize_number(entry.number)):
                 by_number.setdefault(key, []).append(entry)
@@ -257,9 +278,10 @@ class LibraryIndex:
         return self._by_arxiv.get(key) if key else None
 
     def find_by_isbn(self, isbn: str) -> LibraryEntry | None:
-        """Return the entry whose ISBN matches *isbn*.
+        """Return the entry holding the book *isbn* names.
 
-        An ISBN-10 and its ISBN-13 form match each other.
+        An ISBN-10 and its ISBN-13 form match each other. An entry for part
+        of a volume never matches: its ISBN is the volume's.
 
         Args:
             isbn: An ISBN-10 or ISBN-13, with or without hyphens.
@@ -633,6 +655,7 @@ def _to_entry(block: BibEntry, root: Path) -> LibraryEntry:
         file_path=file_path,
         file_exists=file_exists,
         is_pdf=is_pdf,
+        is_part=block.entry_type.lower() in _PART_TYPES or "booktitle" in fields,
     )
 
 

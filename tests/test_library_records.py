@@ -229,6 +229,30 @@ async def test_get_book_marks_a_book_held_by_isbn(
     assert "library" not in cached
 
 
+async def test_get_book_is_not_marked_by_a_chapter_of_the_book(
+    library_service: Service, slow_jobs: Jobs, tmp_path: Path
+) -> None:
+    """A chapter's ISBN is its volume's; holding the chapter is not holding the book.
+
+    The part comes first in the file, as it did when the first entry per ISBN
+    won the index (#817).
+    """
+    bib = tmp_path / "parts.bib"
+    bib.write_text(
+        "@incollection{chapter3, title = {Widget Safety}, "
+        "booktitle = {The Widget Handbook}, pages = {10--20}, "
+        "isbn = {" + _HANDBOOK_ISBN + "}}\n",
+        encoding="utf-8",
+    )
+    library_service.library = PersonalLibrary(bib, root=tmp_path)
+    await library_service.cache.set_book_by_isbn(_HANDBOOK_ISBN, _HANDBOOK)
+    data = await _call(
+        library_service, slow_jobs, "get_book", {"identifier": _HANDBOOK_ISBN}
+    )
+    assert data["title"] == _HANDBOOK["title"]
+    assert "library" not in data
+
+
 async def test_get_book_without_a_match_is_unchanged(
     library_service: Service, slow_jobs: Jobs
 ) -> None:
