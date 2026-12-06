@@ -2283,6 +2283,28 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#pdf-conversion-with-a-docling-serve-that-requires-a-key" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PDF conversion with a docling-serve that requires a key
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#answers-that-say-what-went-wrong" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Answers that say what went wrong
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2304,7 +2326,7 @@
 
 
 <h1 id="36">3.6<a class="headerlink" href="#36" title="Permanent link">&para;</a></h1>
-<!-- notes-range-end: 53f86c520b77f7635e4c39ac276ed6b0295e06bf -->
+<!-- notes-range-end: a5164092a1e6ccbf5d4f7a3aae21c69c792d311c -->
 
 <!-- RELEASE-SUMMARY v3.6.0 START -->
 <p>Scholar MCP can use the documents you obtained yourself. Point it at a
@@ -2314,13 +2336,15 @@ copy of a standard, paper and book records say when you hold the item, and a
 new <code>search_library</code> tool finds an entry by citekey or by words. A new guide
 explains how to keep that file, with Zotero and Better BibTeX as the
 recommended setup. A second new tool, <code>create_download_link</code>, hands a PDF the
-server holds to a client on another machine through a one-time link. See
-Upgrading.</p>
+server holds to a client on another machine through a one-time link. PDF
+conversion now works with a docling-serve that requires an API key. The
+book tools say when Open Library did not answer, and <code>search_papers</code> says
+when a query may have been too long to match. See Upgrading.</p>
 <!-- RELEASE-SUMMARY v3.6.0 END -->
 
 <h2 id="upgrading">Upgrading<a class="headerlink" href="#upgrading" title="Permanent link">&para;</a></h2>
 <p>No step is needed. The personal library stays off until you set
-<code>SCHOLAR_MCP_LIBRARY_BIB</code>, and without it every tool behaves as before. Three
+<code>SCHOLAR_MCP_LIBRARY_BIB</code>, and without it every tool behaves as before. Four
 cases call for a look:</p>
 <ul>
 <li>If your server offered <code>create_upload_link</code> (HTTP, <code>SCHOLAR_MCP_BASE_URL</code>
@@ -2336,16 +2360,25 @@ cases call for a look:</p>
   refuses those patch releases. pip installs from PyPI and the Docker image
   are unaffected
   (<a href="https://github.com/pvliesdonk/scholar-mcp/pull/799">#799</a>).</li>
+<li>If you run a proxy that adds an <code>X-Api-Key</code> header in front of a
+  docling-serve that requires a key, you can set
+  <code>SCHOLAR_MCP_DOCLING_API_KEY</code> instead and remove the proxy
+  (<a href="https://github.com/pvliesdonk/scholar-mcp/pull/811">#811</a>).</li>
 </ul>
 <p><strong>Clients:</strong> nothing beyond reconnecting. The new tools are <code>search_library</code>
 and <code>create_download_link</code>. With a library configured, the paper fetch tools
 add <code>source: "library"</code> and a <code>citekey</code> to a result served from it, and
 <code>get_paper</code>, <code>batch_resolve</code>, <code>get_book</code> and <code>get_standard</code> add a <code>library</code>
-object to a record you hold.</p>
+object to a record you hold. When Open Library does not answer, <code>get_book</code>,
+<code>search_books</code>, <code>recommend_books</code> and each <code>ISBN:</code> entry of <code>batch_resolve</code>
+return <code>{"error": "upstream_error", "retryable": true}</code>, and <code>search_papers</code>
+may add a <code>hint</code> to a result.</p>
 <p><strong>State:</strong> the cache keeps everything. Library documents are read where they
 lie and never copied into the cache; the Markdown converted from them is
-cached like any other conversion.</p>
-<p><strong>Security posture:</strong> three changes.</p>
+cached like any other conversion. A <code>search_books</code> result that an earlier
+release cached as empty because Open Library answered with a server error is
+still served until it expires, at most 7 days after it was cached.</p>
+<p><strong>Security posture:</strong> four changes.</p>
 <ul>
 <li>The <code>/transfer/{token}</code> route sits outside authentication and used to
   accept uploads only. It can now also serve a PDF out: <code>create_download_link</code>
@@ -2366,6 +2399,10 @@ cached like any other conversion.</p>
   The <a href="../../reference/configuration-generator/">configuration generator</a> now mounts the bearer-tokens
   file read-only
   (<a href="https://github.com/pvliesdonk/fastmcp-server-template/pull/909">fastmcp-server-template#909</a>).</li>
+<li><code>SCHOLAR_MCP_DOCLING_API_KEY</code> is a new secret. When set, it is sent only to
+  docling-serve, and the startup log line reports <code>api_key=set</code> or
+  <code>api_key=unset</code>, never the value
+  (<a href="../../security-model/">security model</a>).</li>
 </ul>
 <h2 id="your-own-documents-as-one-more-source">Your own documents as one more source<a class="headerlink" href="#your-own-documents-as-one-more-source" title="Permanent link">&para;</a></h2>
 <p>Standards bought under licence, papers behind a paywall, vendor reports: an
@@ -2422,7 +2459,12 @@ the library this way:</p>
   (<a href="https://github.com/pvliesdonk/scholar-mcp/issues/355">#355</a>,
   <a href="https://github.com/pvliesdonk/scholar-mcp/pull/791">#791</a>). Papers that
   <code>batch_resolve</code> returns with its <code>compact</code> field set carry no mark, as that
-  set leaves the identifiers out.</li>
+  set leaves the identifiers out. An entry for part of a volume, a chapter or
+  a proceedings paper (an entry type such as <code>@inbook</code>, <code>@incollection</code> or
+  <code>@inproceedings</code>, or any entry with a <code>booktitle</code>), never marks the volume, even when
+  it carries the volume's ISBN: holding one chapter is not holding the book
+  (<a href="https://github.com/pvliesdonk/scholar-mcp/issues/817">#817</a>,
+  <a href="https://github.com/pvliesdonk/scholar-mcp/pull/830">#830</a>).</li>
 <li><code>get_standard</code> used to report a standard "with
   <code>full_text_available: false</code> and no full text, because the text is
   paywalled, even when the operator holds a licensed copy"
@@ -2430,7 +2472,12 @@ the library this way:</p>
   whose <code>number</code> field holds the standard's whole identifier, year included
   (<code>ISO 9001:2015</code>), now attaches to the record: <code>full_text_available</code> is
   true, and <code>fetch_full_text=true</code> converts your copy instead of downloading
-  (<a href="https://github.com/pvliesdonk/scholar-mcp/pull/794">#794</a>). The number
+  (<a href="https://github.com/pvliesdonk/scholar-mcp/pull/794">#794</a>). This covers
+  technical reports, specifications, PAS and guides (<code>ISO/IEC TR
+  27016:2014</code>, <code>IEC TS 62443-1-1:2009</code>) and publications joint with another
+  body (<code>ISO/SAE 21434:2021</code>), in either of the catalogue's spellings
+  (<code>IEC TR</code> or <code>IEC/TR</code>)
+  (<a href="https://github.com/pvliesdonk/scholar-mcp/pull/813">#813</a>). The number
   must match the record's identifier in full, so a copy of a base edition
   never stands in for the text of an amendment. File a national adoption under the
   international number. Mark a preview with <code>keywords = {preview}</code>: it is
@@ -2470,6 +2517,64 @@ seconds). <a href="../../deploy/transfer-links/">Transfer links</a> covers the r
 its answers, and
 <a href="../../use/pdf-conversion/#download-a-pdf-the-server-holds">PDF conversion</a> the
 tool.</p>
+<h2 id="pdf-conversion-with-a-docling-serve-that-requires-a-key">PDF conversion with a docling-serve that requires a key<a class="headerlink" href="#pdf-conversion-with-a-docling-serve-that-requires-a-key" title="Permanent link">&para;</a></h2>
+<p>A docling-serve started with <code>DOCLING_SERVE_API_KEY</code> rejects any request
+without an <code>X-Api-Key</code> header. Scholar MCP had no setting for that key, so
+reaching such an instance took a proxy that added the header.
+The contributor who asked for this runs one shared with other clients:
+"Turning the key off on docling-serve isn't an option for me because other
+clients share it." (<a href="https://github.com/pvliesdonk/scholar-mcp/issues/809">#809</a>,
+reported and implemented by
+<a href="https://github.com/salmonumbrella">@salmonumbrella</a> in
+<a href="https://github.com/pvliesdonk/scholar-mcp/pull/811">#811</a>)</p>
+<p>Set <code>SCHOLAR_MCP_DOCLING_API_KEY</code> to the same value as the instance's
+<code>DOCLING_SERVE_API_KEY</code>. Scholar MCP sends it as <code>X-Api-Key</code> on every request
+to docling-serve. Unset, no header is sent, as before. The
+<code>docling_configured</code> line at startup reports <code>api_key=set</code> or
+<code>api_key=unset</code>. See <a href="../../use/pdf-conversion/">PDF conversion</a>.</p>
+<h2 id="answers-that-say-what-went-wrong">Answers that say what went wrong<a class="headerlink" href="#answers-that-say-what-went-wrong" title="Permanent link">&para;</a></h2>
+<p>In each of these cases a tool misled a model about what had happened or where
+to look. The tools now say it, so the model retries, rephrases or searches in
+the right place instead of giving up.</p>
+<ul>
+<li><strong>Open Library not answering.</strong> When Open Library could not be reached,
+  <code>get_book</code> "failed with the generic server-fault message"
+  (<a href="https://github.com/pvliesdonk/scholar-mcp/issues/815">#815</a>). When it
+  answered with a server error, <code>get_book</code> and <code>batch_resolve</code> reported
+  <code>not_found</code>, <code>recommend_books</code> returned an empty list, and <code>search_books</code>
+  cached the empty list
+  (<a href="https://github.com/pvliesdonk/scholar-mcp/issues/835">#835</a>). In all of
+  these cases the book tools now return
+  <code>{"error": "upstream_error", "source": "openlibrary", "retryable": true}</code>
+  and cache nothing. A 429 is treated the same way. A book Open Library does
+  not hold is still reported as <code>not_found</code> or an empty result
+  (<a href="https://github.com/pvliesdonk/scholar-mcp/pull/836">#836</a>,
+  <a href="https://github.com/pvliesdonk/scholar-mcp/pull/839">#839</a>).</li>
+<li><strong>Long <code>search_papers</code> queries.</strong> A natural-language question returned
+  <code>{"total": 0}</code> "while four of its keywords return thousands of papers"
+  (<a href="https://github.com/pvliesdonk/scholar-mcp/issues/822">#822</a>). The <code>query</code>
+  parameter now asks for a few distinctive keywords
+  (<a href="https://github.com/pvliesdonk/scholar-mcp/pull/833">#833</a>). When a query
+  of six or more words matches fewer than ten papers, the result adds a
+  <code>hint</code> to retry with 3 to 5 keywords
+  (<a href="https://github.com/pvliesdonk/scholar-mcp/pull/840">#840</a>). A paper's full
+  title can match that paper alone, so a correct title search may carry the
+  hint too.</li>
+<li><strong>arXiv DOIs.</strong> <code>get_paper</code> given an arXiv DOI (<code>10.48550/arXiv.&lt;id&gt;</code>)
+  "returns <code>not_found</code> whenever Semantic Scholar's record does not happen to
+  hold that DOI"
+  (<a href="https://github.com/pvliesdonk/scholar-mcp/issues/816">#816</a>). The S2
+  tools now look such a DOI up by its arXiv identifier: <code>get_paper</code>,
+  <code>get_citations</code>, <code>get_references</code> and <code>batch_resolve</code>
+  (<a href="https://github.com/pvliesdonk/scholar-mcp/pull/834">#834</a>).</li>
+<li><strong>Standards bodies.</strong> <code>search_standards</code>' description named NIST, IETF, W3C
+  and ETSI, so "a model reading the description has no reason to search for
+  an ISO or IEC standard there"
+  (<a href="https://github.com/pvliesdonk/scholar-mcp/issues/821">#821</a>). It now
+  names every body it searches, ISO, IEC, IEEE, Common Criteria and
+  CEN/CENELEC included, and says that those come from the server's local
+  catalogue (<a href="https://github.com/pvliesdonk/scholar-mcp/pull/829">#829</a>).</li>
+</ul>
 <!-- PATCH-RELEASES-START -->
 <!-- PATCH-RELEASES-END -->
 
