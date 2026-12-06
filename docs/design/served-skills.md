@@ -128,8 +128,8 @@ there; where the text reads intact, the source does not hold the passage.
 ([#862](https://github.com/pvliesdonk/scholar-mcp/issues/862)) is the third
 activity skill: starting, resuming and updating a research project. It
 orients on `get_server_info`, field by field: `deployment` (read-only mode,
-and `operator_hidden_tools` to tell a tool the operator removed from one
-that needs credentials or write mode), `sources` (below), and the
+and `operator_hidden_tools`, a tool the operator removed, which credentials
+or write mode alone do not bring back), `sources` (below), and the
 `semantic_scholar` key status. From those it tells the user what the
 deployment cannot do and what the operator could enable (write mode, EPO
 credentials, a Semantic Scholar key, a personal library), and writes the
@@ -141,8 +141,9 @@ kept apart from what was not searched, open items, and a bibliography
 built from identifiers; plus an optional snippet for the project's
 agent-instructions file, written only if the user agrees. Resuming reads
 the records and server info first and closes the open items before new
-work, rerunning a search whose job handle has expired (pvl-core keeps job
-records for a limited time). Updating reruns the logged searches with a
+work: it follows a job handle that still answers, and reruns a search
+whose handle has expired (pvl-core keeps job records for a limited
+time). Updating reruns the logged searches with a
 year or date filter where the search has one and checks forward citations of the key sources, newer
 editions of cited standards, the legal status of cited patents and
 preprints since published, then records the date. The core's search-log

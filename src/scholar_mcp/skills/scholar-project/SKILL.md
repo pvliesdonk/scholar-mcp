@@ -22,21 +22,22 @@ operator could enable. Write the limits into the records as well: a kind
 of source this server cannot search goes on the "not searched" list, with
 the reason.
 
-- **`deployment`.** `read_only: true` hides the write tools, among them
-  those that fetch and convert a paper's PDF; the operator can turn on
-  write mode.
-  `operator_hidden_tools` lists the tools the operator removed on purpose.
-  A tool listed there is not missing for want of credentials or write
-  mode, so do not suggest either for it. `hidden_tools` and
-  `hidden_tags` list everything a client cannot see, whatever the reason.
+- **`deployment`.** `read_only: true` means no tool here can write, so
+  the tools that fetch and convert a paper's PDF are not offered; the
+  operator can turn on write mode. `hidden_tools` lists every tool a
+  client cannot see, whatever the reason, and `hidden_tags` the groups
+  none of whose tools is visible. `operator_hidden_tools` is the part of
+  `hidden_tools` the operator removed with an allow or deny list. Such a
+  tool stays hidden whatever else is enabled, so say that the operator
+  removed it; credentials or write mode alone will not bring it back.
 - **`sources`.** For papers, patents, standards and books, `search` says
   whether that kind can be searched here, and `full_text` whether a tool
   that returns the document's text is exposed.
   - Papers without `full_text`: claims about papers can be checked against
     abstracts only, and the works go on the copies-to-request list.
-  - Patents without `search`: patents cannot be searched here. Unless
-    `operator_hidden_tools` explains it, the operator needs EPO credentials
-    to enable them.
+  - Patents without `search`: patents cannot be searched here. The
+    operator needs EPO credentials to enable them, and must also lift the
+    list if `operator_hidden_tools` names the patent tools.
   - Standards with `full_text`: a route exists, not a text for every
     standard. A standard is readable only where its body publishes it or
     the operator holds a copy; a sold standard is a copy to request.
@@ -112,10 +113,10 @@ Research project: <the question, in one line>. Records: <where they are>.
 - Call get_server_info again and compare it with what the records say.
   A kind of source that was out of reach may now be readable, and one
   that was readable may not be.
-- Close the open items before new work. A job handle from an earlier
-  session has usually expired, because the server keeps job records only
-  for a limited time; rerun the search from the logged query, in the same
-  service. A search that never finished has no outcome yet, whatever the
+- Close the open items before new work. Follow a job handle that still
+  answers to its result. One from an earlier session has usually expired,
+  because the server keeps job records only for a limited time; then
+  rerun the search from the logged query, in the same service. A search that never finished has no outcome yet, whatever the
   notes say.
 - Treat the earlier session's notes and conclusions as drifted. Before
   writing from one, re-read the passage the ledger points to, not the

@@ -391,7 +391,7 @@ backlog; commit it to a package when it should ship in that cut.
 
 ## Revisions
 
-- **2026-12-06 (latest) — [evidenced: the `pyproject.toml` floor and
+- **2026-12-06 (pvl-core 10.4.0) — [evidenced: the `pyproject.toml` floor and
   fastmcp-pvl-core#707]:** pvl-core 10.4.0 shipped the `deployment` block
   and the extra blocks of `get_server_info`, so `063` no longer waits on
   them. The `063` entry under Packages drops that wait.
