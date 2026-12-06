@@ -39,13 +39,41 @@ Code users who install the plugin. A plugin user now gets the skill from the
 server, which works only where Claude Code supports skills over MCP; the
 contributor page lists the exceptions.
 
-`scholar-workflow` is interim. It declares no `requires-tools`, so it is
-served ungated, although it describes the write-tagged PDF tools that
-read-only mode hides (the default) and the patent tools that are hidden
-without EPO credentials. Its revision for the current server
-([#824](https://github.com/pvliesdonk/scholar-mcp/issues/824)) splits it so
-that each part is gated on the tools it describes. Until then a deployment
-that hides those tools still serves guidance about them.
+## Which skills, and how each is gated
+
+#824 splits the guidance into one core skill and one skill per kind of
+source. `scholar-workflow` is the core: the research method (where work
+would appear, a finished search against an unfinished one, a control for a
+zero, claims of absence, reading in full, checking identifiers, pacing and a
+search log) and routing by kind of source. It names no tool but
+`get_job_result`, which every deployment registers, so `requires-tools:
+get_job_result` serves it everywhere. The source skills (papers, full text,
+patents, books, standards) each carry the tools, identifiers and query
+shapes of one kind of source, and are added by #824's later pull requests.
+
+Three rules keep a skill from describing a tool the deployment hides:
+
+- **A skill names only the tools in its own `requires-tools`.**
+  `tests/test_skill_gating.py` scans each skill's text for every tool name
+  the server can register and fails on one the front matter does not list.
+  With that, pvl-core's gate is exact: a skill is served only where every tool
+  it talks about is exposed.
+- **No skill names another skill that is gated.** The core routes by kind of
+  source and each source skill's description triggers it, so the core never
+  points a read-only server at patents or full text it lacks.
+- **A tool that needs two hideable groups gets no skill.** `fetch_patent_pdf`
+  (write and patent) and the transfer links (write and an HTTP transport)
+  keep their guidance in their descriptions; a sequence that spans them
+  belongs in an instructions snippet whose `requires_tools` names them.
+
+The same test file builds the default server (read-only, no EPO
+credentials) and checks that every skill it serves names only tools it
+exposes, and that it serves exactly the skills whose required tools it
+exposes.
+
+A skill carries judgement: which tool, which query, when to stop. A fact a
+call depends on stays in the tool's description, a parameter or the result,
+because a client without skills over MCP never sees the skill.
 
 No stable scholar release may fall between serving the skill
 ([#825](https://github.com/pvliesdonk/scholar-mcp/issues/825)) and #824: a

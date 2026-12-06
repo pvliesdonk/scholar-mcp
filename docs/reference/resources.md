@@ -19,7 +19,7 @@ A resource is data this server serves at a URI, for a client to attach to the co
 
 `skill://scholar-workflow/SKILL.md` (text/markdown)
 
-Use when the user asks you to search, retrieve, or reason about scholarly sources (papers, patents, books, or standards); guides tool selection, chaining, and cross-domain workflows.
+Use when answering a research question from scholarly sources (papers, patents, books, standards); covers where to search, when a search counts as finished, how to check a zero result, and how to pace work across agents.
 
 ## `scholar-workflow/_manifest`
 
