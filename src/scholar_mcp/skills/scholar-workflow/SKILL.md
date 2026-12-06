@@ -1,6 +1,6 @@
 ---
 name: scholar-workflow
-description: Use when the user asks you to search, retrieve, or reason about scholarly sources — papers, patents, books, or standards — guides tool selection, chaining, and cross-domain workflows.
+description: Use when the user asks you to search, retrieve, or reason about scholarly sources (papers, patents, books, or standards); guides tool selection, chaining, and cross-domain workflows.
 ---
 
 # Working effectively with scholarly sources

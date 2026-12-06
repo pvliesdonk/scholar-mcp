@@ -21,6 +21,7 @@ src/scholar_mcp/
   resources.py         -- MCP resources; add domain resources here
   prompts.py           -- MCP prompts; add domain prompts here
   _rate_limiter.py     -- Rate limiter, retry, try-once + RateLimitedError
+  skills/              -- skills served over MCP (SEP-2640)
 ```
 <!-- DOMAIN-END -->
 
