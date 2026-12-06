@@ -37,10 +37,10 @@ throttle states yourself.
 
 | Name | Type | Default | Description |
 |---|---|---|---|
-| `query` | `string \| null` | `null` | Keyword search over patent titles and abstracts. Optional; omit when searching purely by inventor, applicant, CPC code, or date. |
+| `query` | `string \| null` | `null` | Keywords searched in patent titles and abstracts; every word must appear, in any order. Put a phrase in double quotes to match it exactly. Optional; omit when searching purely by inventor, applicant, CPC code, or date. |
 | `cpc_classification` | `string \| null` | `null` | CPC classification code to filter by, such as ``"H01M10/00"`` for lithium-ion batteries. |
-| `applicant` | `string \| null` | `null` | Applicant (assignee) name to filter by. |
-| `inventor` | `string \| null` | `null` | Inventor name to filter by. |
+| `applicant` | `string \| null` | `null` | Applicant (assignee) name to filter by; every word must appear, in any order. |
+| `inventor` | `string \| null` | `null` | Inventor name to filter by; every word must appear, in any order. |
 | `date_from` | `string \| null` | `null` | Earliest date (``YYYY-MM-DD``). |
 | `date_to` | `string \| null` | `null` | Latest date (``YYYY-MM-DD``). |
 | `date_type` | `publication \| filing \| priority` | `"publication"` | Date field to apply the range to: ``"publication"``, ``"filing"`` or ``"priority"``. |

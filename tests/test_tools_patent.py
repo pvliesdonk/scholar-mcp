@@ -63,23 +63,60 @@ _SEARCH_RESULT = {
 
 
 def test_build_cql_basic_query() -> None:
-    """Basic query maps to ta= CQL field."""
+    """A multi-word query matches all its words in title or abstract (#819)."""
     cql = _build_cql("machine learning")
-    assert cql == 'ta="machine learning"'
+    assert cql == 'ta all "machine learning"'
+
+
+def test_build_cql_single_word_query_keeps_equality() -> None:
+    """A one-word query needs no relation beyond ``=``."""
+    assert _build_cql("battery") == 'ta="battery"'
+
+
+def test_build_cql_query_words_match_in_any_order() -> None:
+    """The words of #819's probes reach EPO as one all-words clause, not a phrase.
+
+    ``ta="validation software bill of materials"`` matched 0 where the same
+    words as ``software bill of materials`` matched 91: OPS read the quoted
+    string as a phrase.
+    """
+    assert (
+        _build_cql("validation software bill of materials")
+        == 'ta all "validation software bill of materials"'
+    )
+
+
+def test_build_cql_quoted_run_is_a_phrase() -> None:
+    """A double-quoted run in the query is matched as a phrase, the rest as words."""
+    cql = _build_cql('"bill of materials"  sbom validation')
+    assert cql == 'ta="bill of materials" AND ta all "sbom validation"'
+
+
+def test_build_cql_query_of_only_a_phrase() -> None:
+    """A query that is one quoted phrase produces only the phrase clause."""
+    assert _build_cql('"software bill of materials"') == (
+        'ta="software bill of materials"'
+    )
+
+
+def test_build_cql_blank_query_is_no_criterion() -> None:
+    """A query with no words is no criterion, not an empty phrase."""
+    with pytest.raises(ValueError, match="At least one search criterion"):
+        _build_cql('  ""  ')
 
 
 def test_build_cql_with_applicant() -> None:
     """Applicant name is appended as pa= field."""
     cql = _build_cql("neural networks", applicant="ACME Corp")
-    assert 'ta="neural networks"' in cql
-    assert 'pa="ACME Corp"' in cql
+    assert 'ta all "neural networks"' in cql
+    assert 'pa all "ACME Corp"' in cql
     assert " AND " in cql
 
 
 def test_build_cql_with_inventor() -> None:
-    """Inventor name is appended as in= field."""
+    """An inventor's names match in any order, as EPO stores surname first."""
     cql = _build_cql("polymer synthesis", inventor="Jane Doe")
-    assert 'in="Jane Doe"' in cql
+    assert 'in all "Jane Doe"' in cql
 
 
 def test_build_cql_with_cpc() -> None:
@@ -140,8 +177,8 @@ def test_build_cql_all_params() -> None:
     assert len(parts) == 6
     assert any('ta="CRISPR"' in p for p in parts)
     assert any('cpc="C12N15/00"' in p for p in parts)
-    assert any('pa="BioTech Inc"' in p for p in parts)
-    assert any('in="Alice Smith"' in p for p in parts)
+    assert any('pa all "BioTech Inc"' in p for p in parts)
+    assert any('in all "Alice Smith"' in p for p in parts)
     assert any("pd within" in p for p in parts)
     assert any('pn="WO"' in p for p in parts)
 
@@ -153,10 +190,20 @@ def test_build_cql_strips_dashes_from_dates() -> None:
     assert "-" not in cql.split("pd")[1]
 
 
-def test_build_cql_escapes_quotes() -> None:
-    """User-supplied values containing double quotes are escaped in CQL."""
-    result = _build_cql('solar "cell"')
-    assert '\\"' in result or "'" in result
+def test_build_cql_quotes_cannot_break_out_of_a_clause() -> None:
+    """A quote meant to close the string early yields only quoted terms."""
+    cql = _build_cql('solar" OR ti="hack')
+    assert cql == 'ta="OR ti=" AND ta all "solar hack"'
+
+
+def test_build_cql_escapes_backslashes() -> None:
+    """A backslash in the caller's words is escaped inside the CQL string."""
+    assert _build_cql("solar\\ cell") == 'ta all "solar\\\\ cell"'
+
+
+def test_build_cql_drops_quotes_from_names() -> None:
+    """Quotes in an applicant name are dropped rather than ending the string."""
+    assert _build_cql(applicant='ACME "Corp"') == 'pa all "ACME Corp"'
 
 
 def test_build_cql_jurisdiction_escapes_injection() -> None:
@@ -188,8 +235,8 @@ def test_build_cql_inventor_only_omits_ta() -> None:
 def test_build_cql_applicant_only_omits_ta() -> None:
     """Applicant-only search produces just pa= without a ta= clause."""
     cql = _build_cql(applicant="ACME Corp")
-    assert cql == 'pa="ACME Corp"'
-    assert "ta=" not in cql
+    assert cql == 'pa all "ACME Corp"'
+    assert "ta" not in cql
 
 
 def test_build_cql_no_criteria_raises() -> None:
@@ -315,7 +362,7 @@ async def test_search_patents_uses_cache(
     service: Service, epo_client: EpoClient, slow_jobs: Jobs
 ) -> None:
     """search_patents returns cached result without calling EPO API."""
-    cql = 'ta="cached query"'
+    cql = 'ta all "cached query"'
     # Cache key includes CQL + range (default offset=0, limit=10 → range_begin=1, range_end=10)
     cache_key = f"{cql}|1-10"
     cached_data = {"total_count": 99, "references": []}
@@ -426,7 +473,7 @@ async def test_search_patents_with_filters(
         call_args.args[0] if call_args.args else call_args.kwargs.get("cql_query", "")
     )
     assert 'ta="battery"' in cql_used
-    assert 'pa="Tesla Inc"' in cql_used
+    assert 'pa all "Tesla Inc"' in cql_used
     assert 'cpc="H01M10/00"' in cql_used
     assert 'pn="EP"' in cql_used
 
