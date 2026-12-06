@@ -2,6 +2,31 @@
 
 <!-- version list -->
 
+## 3.6.0 (2026-12-06)
+
+### Features
+
+- read a BibTeX library of hand-obtained documents (#786)
+- serve the library copy from the paper fetch tools (#787)
+- find a library entry by citekey or words (#790)
+- mark paper and book records the personal library holds (#791)
+- mint download links for PDFs the server holds (#793)
+- a standard record uses the library copy of its text (#794)
+- send an API key to docling-serve (#811)
+
+### Bug Fixes
+
+- resolve the lock only for Python 3.11.5 and later (#799)
+- read the file, number, arXiv and ISBN forms Zotero and Better BibTeX write (#801)
+- attach copies of TR, TS, PAS, guide and ISO joint standards (#813)
+- name every body search_standards searches (#829)
+- leave chapters and proceedings papers out of the ISBN match (#830)
+- tell search_papers callers to send a few keywords (#833)
+- report an unreachable Open Library as a retryable upstream error (#836)
+- resolve an arXiv DataCite DOI by its arXiv ID (#834)
+- report an Open Library server error or rate limit as retryable (#839)
+- hint that a long search_papers query may be why it matched few papers (#840)
+
 ## 3.6.0-rc.2 (2026-12-06)
 
 ### Features
