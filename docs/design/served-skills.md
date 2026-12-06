@@ -53,8 +53,11 @@ tools, identifiers and query shapes of one kind of source.
 search query shape, forward and backward citations, recommendations,
 citation output, and `search_library` for library entries without a DOI or
 arXiv ID. It requires every tool it names, all of which every deployment
-registers. The skills for full text, patents, books and standards are added
-by #824's later pull requests.
+registers. `scholar-full-text` covers reading papers in full: which fetch
+tool to use, paged Markdown, library copies, checking that a copy is the
+right work, and copies to request. It requires the four write-tagged PDF
+tools, so a read-only server does not serve it. The skills for patents,
+books and standards are added by #824's later pull requests.
 
 Three rules keep a skill from describing a tool the deployment hides:
 
