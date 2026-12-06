@@ -12,13 +12,15 @@ When an entry names several files, the server takes the first one whose type is 
 
 ### An identifier that ties it to a record
 
-| What the document is | Write                                                                     | It then attaches to                                                                  |
-| -------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| A paper              | `doi`, or the arXiv identifier in `eprint` with `archivePrefix = {arXiv}` | the paper in `get_paper`, `batch_resolve`, `fetch_paper_pdf` and `fetch_and_convert` |
-| A book               | `isbn`                                                                    | the book in `get_book`                                                               |
-| A standard           | `number`, holding the identifier as `get_standard` reports it             | the standard in `get_standard`                                                       |
+| What the document is                                     | Write                                                                     | It then attaches to                                                                  |
+| -------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| A paper                                                  | `doi`, or the arXiv identifier in `eprint` with `archivePrefix = {arXiv}` | the paper in `get_paper`, `batch_resolve`, `fetch_paper_pdf` and `fetch_and_convert` |
+| A book, or a whole volume of proceedings or a collection | `isbn`                                                                    | the book in `get_book`                                                               |
+| A standard                                               | `number`, holding the identifier as `get_standard` reports it             | the standard in `get_standard`                                                       |
 
 The other forms of each identifier the server accepts are in [Describe each document](https://pvliesdonk.github.io/scholar-mcp/unstable/use/personal-library/#describe-each-document). An entry without any of these is still found by `search_library`, by its citation key or by words from its title, authors or year, but it never attaches to a record.
+
+A chapter or a paper in proceedings often carries the ISBN of the volume it appears in. That ISBN names the volume, so the entry never attaches to the volume's record: holding one chapter isn't holding the book. An entry counts as a part when its type is `@inbook`, `@incollection`, `@inproceedings`, `@conference`, `@inreference`, `@suppbook` or `@suppcollection`, or when it has a `booktitle`. Keep the `isbn` there for your citations, and find the part with `search_library`. To attach the volume, give it an entry of its own, such as `@book` or `@proceedings`.
 
 For a standard, write the whole identifier and nothing else. Give the edition year where the standard has one, as in `ISO 9001:2015`, and leave off any amendment or version after it. An identifier without a year, such as `RFC 9000`, is written as it stands. [Standards you hold](https://pvliesdonk.github.io/scholar-mcp/unstable/use/personal-library/#standards-you-hold) gives the full rules.
 

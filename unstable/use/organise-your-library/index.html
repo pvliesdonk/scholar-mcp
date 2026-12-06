@@ -2648,7 +2648,7 @@
 <td>the paper in <code>get_paper</code>, <code>batch_resolve</code>, <code>fetch_paper_pdf</code> and <code>fetch_and_convert</code></td>
 </tr>
 <tr>
-<td>A book</td>
+<td>A book, or a whole volume of proceedings or a collection</td>
 <td><code>isbn</code></td>
 <td>the book in <code>get_book</code></td>
 </tr>
@@ -2660,6 +2660,7 @@
 </tbody>
 </table>
 <p>The other forms of each identifier the server accepts are in <a href="../personal-library/#describe-each-document">Describe each document</a>. An entry without any of these is still found by <code>search_library</code>, by its citation key or by words from its title, authors or year, but it never attaches to a record.</p>
+<p>A chapter or a paper in proceedings often carries the ISBN of the volume it appears in. That ISBN names the volume, so the entry never attaches to the volume's record: holding one chapter isn't holding the book. An entry counts as a part when its type is <code>@inbook</code>, <code>@incollection</code>, <code>@inproceedings</code>, <code>@conference</code>, <code>@inreference</code>, <code>@suppbook</code> or <code>@suppcollection</code>, or when it has a <code>booktitle</code>. Keep the <code>isbn</code> there for your citations, and find the part with <code>search_library</code>. To attach the volume, give it an entry of its own, such as <code>@book</code> or <code>@proceedings</code>.</p>
 <p>For a standard, write the whole identifier and nothing else. Give the edition year where the standard has one, as in <code>ISO 9001:2015</code>, and leave off any amendment or version after it. An identifier without a year, such as <code>RFC 9000</code>, is written as it stands. <a href="../personal-library/#standards-you-hold">Standards you hold</a> gives the full rules.</p>
 <p>A national adoption whose text is identical to the international standard is filed under the international number: write <code>number = {ISO 9001:2015}</code> and keep the national designation in <code>note</code>. <a href="../personal-library/#standards-you-hold">Standards you hold</a> shows the entry.</p>
 <h3 id="the-keyword-preview-on-a-preview">The keyword <code>preview</code> on a preview<a class="headerlink" href="#the-keyword-preview-on-a-preview" title="Permanent link">&para;</a></h3>
