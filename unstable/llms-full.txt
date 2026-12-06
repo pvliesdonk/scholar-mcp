@@ -5289,7 +5289,7 @@ services:
 
 The setup, and the `library_loaded` log line that reports what was read, are in [Personal library](https://pvliesdonk.github.io/scholar-mcp/unstable/use/personal-library/index.md).
 
-The library matches on identifiers and never on titles. Each tool uses it this way:
+In this release the library matches on identifiers, not on titles. Matching a paper entry that has no DOI or arXiv identifier is tracked in [#814](https://github.com/pvliesdonk/scholar-mcp/issues/814). Each tool uses the library this way:
 
 - `fetch_paper_pdf` and `fetch_and_convert` look in the PDF cache, then the library, then the network. They match the identifier you pass before asking Semantic Scholar, because before this release "a DOI that Semantic Scholar does not know returns `not_found` and a throttled lookup fails, even when the library holds the file" ([#783](https://github.com/pvliesdonk/scholar-mcp/issues/783)). A result served from the library says `source: "library"` and names the entry's citekey ([#787](https://github.com/pvliesdonk/scholar-mcp/pull/787)).
 - `search_library` is new. It finds an entry by its exact citekey or by words from the entry, and returns it with its file's path, saying whether the file exists and is a PDF. To read the document, pass the path to `convert_pdf_to_markdown` ([#790](https://github.com/pvliesdonk/scholar-mcp/pull/790)). This is also the way to the text of a book you hold.

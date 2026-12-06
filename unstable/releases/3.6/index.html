@@ -2397,8 +2397,10 @@ restart. In a container, mount the folder read-only:</p>
 </code></pre></div>
 <p>The setup, and the <code>library_loaded</code> log line that reports what was read, are
 in <a href="../../use/personal-library/">Personal library</a>.</p>
-<p>The library matches on identifiers and never on titles. Each tool uses it
-this way:</p>
+<p>In this release the library matches on identifiers, not on titles. Matching
+a paper entry that has no DOI or arXiv identifier is tracked in
+<a href="https://github.com/pvliesdonk/scholar-mcp/issues/814">#814</a>. Each tool uses
+the library this way:</p>
 <ul>
 <li><code>fetch_paper_pdf</code> and <code>fetch_and_convert</code> look in the PDF cache, then the
   library, then the network. They match the identifier you pass before asking
