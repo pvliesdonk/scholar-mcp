@@ -55,7 +55,8 @@ def _long_query_hint(query: str, total: int) -> str | None:
         found = f"No papers matched this {terms}-term query"
         then = "before concluding that there are none"
     else:
-        found = f"Only {total} papers matched this {terms}-term query"
+        papers = "paper" if total == 1 else "papers"
+        found = f"Only {total} {papers} matched this {terms}-term query"
         then = "if these are not the papers you meant"
     return (
         f"{found}. Each added term narrows the match, so call search_papers "

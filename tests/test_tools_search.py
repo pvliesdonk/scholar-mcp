@@ -831,12 +831,25 @@ _QUESTION = (
     [
         (_QUESTION, 0, "No papers matched this 19-term query"),
         ("verify software bill of materials embedded device", 7, "Only 7 papers"),
+        (
+            "verify software bill of materials embedded device",
+            1,
+            "Only 1 paper matched",
+        ),
         ("one two three four five six", 0, "No papers matched this 6-term query"),
         ("one two three four five", 0, None),
         ("SBOM completeness accuracy embedded", 0, None),
         (_QUESTION, 10, None),
     ],
-    ids=["question-0", "keywords-7", "six-terms", "five-terms", "four-terms", "ten"],
+    ids=[
+        "question-0",
+        "keywords-7",
+        "keywords-1",
+        "six-terms",
+        "five-terms",
+        "four-terms",
+        "ten",
+    ],
 )
 def test_long_query_hint(query: str, total: int, expected: str | None) -> None:
     hint = _long_query_hint(query, total)
