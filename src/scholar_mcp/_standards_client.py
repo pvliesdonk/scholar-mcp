@@ -2301,13 +2301,14 @@ def _collect_search(
 
 
 class StandardsClient:
-    """Unified client for Tier 1 standards sources.
+    """Unified client for every standards body the server covers.
 
     Routes search and lookup requests to the appropriate source fetcher
-    (IETF, NIST, W3C, ETSI) based on the body parameter or identifier prefix.
+    (IETF, NIST, W3C, ETSI asked live; ISO, IEC, IEEE, CC, CEN from the synced
+    catalogue) based on the body parameter or identifier prefix.
 
-    All four source fetchers share a single ``httpx.AsyncClient``. ETSI
-    maintains an in-memory catalogue index to avoid per-query scraping.
+    The fetchers share a single ``httpx.AsyncClient``. ETSI maintains an
+    in-memory catalogue index to avoid per-query scraping.
 
     Args:
         http: Shared httpx async client. Closed by ``aclose()``.

@@ -1105,6 +1105,28 @@ async def test_get_sync_status_description_carries_no_docstring_sections(
     assert '{"runs": [...]}' in description
 
 
+async def test_search_standards_advertises_every_body_it_searches(
+    mcp: FastMCP,
+) -> None:
+    """The description and ``body`` name each body the client searches (#821).
+
+    The expected set comes from the client's own fetcher registry, so a body
+    added there without a description update fails here. ``ISO/IEC`` is left
+    out on purpose: as a filter it searches every synced body, so it is not
+    advertised.
+    """
+    client_bodies = set(StandardsClient(httpx.AsyncClient())._fetchers)
+    advertised = client_bodies - {"ISO/IEC"}
+    async with Client(mcp) as client:
+        tools = {t.name: t for t in await client.list_tools()}
+    tool = tools["search_standards"]
+    description = " ".join((tool.description or "").split())
+    body_text = tool.input_schema["properties"]["body"]["description"]
+
+    assert sorted(b for b in advertised if f"``{b}``" not in body_text) == []
+    assert sorted(b for b in advertised if b not in description) == []
+
+
 # ---------------------------------------------------------------------------
 # #645: a synced identifier is answered from its row, before the resolver
 # rewrites it. tests/conftest.py's _no_network fails any live fetch.
