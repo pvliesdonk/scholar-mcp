@@ -97,9 +97,9 @@ async def search_papers(
 
     Args:
         query: A few distinctive keywords, such as ``SBOM completeness
-            embedded``. Each added term narrows the match, so a long query
-            or a whole question can return a few unrelated papers or none.
-            Plain text, no query syntax.
+            accuracy embedded``. Each added term narrows the match, so a long
+            query or a whole question can return a few unrelated papers or
+            none. Plain text, no query syntax.
         fields: Field set preset: ``compact``, ``standard`` or ``full``.
         limit: Maximum results to return (max 100).
         offset: Pagination offset.
