@@ -2472,7 +2472,9 @@ results themselves.</p>
 </table>
 <p><strong>Returns</strong></p>
 <p><code>{"books": [...]}</code>: records with title, authors, publisher,
-year, ISBNs, Open Library IDs, cover URL, and subjects.</p>
+year, ISBNs, Open Library IDs, cover URL, and subjects; or
+<code>{"error": "upstream_error", "retryable": true}</code> when Open Library
+could not be reached.</p>
 <!-- DOMAIN-EXAMPLE-search_books-START -->
 <p>At least one of <code>query</code>, <code>title</code>, or <code>author</code> must be provided.</p>
 <p>When only <code>query</code> is given, it is first tried as a title search (better relevance) and falls back to free-text if no results are found. When <code>author</code> is given with multiple tokens (such as "Frank Duffy") and initial results are thin, a broadened search is automatically attempted to catch name variants (such as Frank → Francis).</p>
@@ -2552,7 +2554,9 @@ when the call is made.</p>
 </tbody>
 </table>
 <p><strong>Returns</strong></p>
-<p>The book record, or <code>{"error": "not_found"}</code> if not found. A book
+<p>The book record, or <code>{"error": "not_found"}</code> if not found, or
+<code>{"error": "upstream_error", "retryable": true}</code> when Open Library
+could not be reached. A book
 the personal library holds also carries <code>library</code>, <code>{"citekey", "file_exists"}</code>; any other book has no such key.</p>
 <!-- DOMAIN-EXAMPLE-get_book-START -->
 <p><strong>Identifier formats:</strong></p>
@@ -2675,7 +2679,9 @@ topic, sorted by edition count (a proxy for popularity).</p>
 </table>
 <p><strong>Returns</strong></p>
 <p><code>{"books": [...]}</code>, book records sorted by popularity; the list
-is empty when Open Library knows no such subject.</p>
+is empty when Open Library knows no such subject.
+<code>{"error": "upstream_error", "retryable": true}</code> when Open Library
+could not be reached.</p>
 <!-- DOMAIN-EXAMPLE-recommend_books-START -->
 <p>The response is <code>{"books": [...]}</code>, the same wrapper <code>search_books</code> uses; an unknown subject gives <code>{"books": []}</code>. Each record has the same shape as <code>search_books</code> results, with fields populated from the Open Library subject API (title, authors, Open Library work ID, cover URL). ISBN and edition fields are <code>null</code> since subject results are work-level.</p>
 <p>Results are cached for 7 days, keyed by the normalized subject slug. Up to 50 results are fetched and cached; the <code>limit</code> parameter slices the cached pool on return.</p>
