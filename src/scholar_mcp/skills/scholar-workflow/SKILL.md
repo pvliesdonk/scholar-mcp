@@ -1,210 +1,175 @@
 ---
 name: scholar-workflow
-description: Use when the user asks you to search, retrieve, or reason about scholarly sources (papers, patents, books, or standards); guides tool selection, chaining, and cross-domain workflows.
+description: Use when answering a research question from scholarly sources (papers, patents, books, standards); covers where to search, when a search counts as finished, how to check a zero result, and how to pace work across agents.
+metadata:
+  requires-tools: get_job_result
 ---
 
-# Working effectively with scholarly sources
+# Researching a question with scholarly sources
 
-When the user asks about academic literature, prior art, citations, patents,
-books, or standards, use the scholar-mcp tools as described below. The server
-covers four source domains: **papers**, **patents**, **books**, and
-**standards**. Each domain has its own tools, but they cross-reference
-naturally — a paper may cite a patent, a patent's NPL section may reference a
-paper, and a paper with an ISBN is automatically enriched with book metadata.
+This skill is the method. The source skills this server offers, one per kind
+of source, say which tool to call and how to shape a query for it; load each
+one whose sources the question touches. Where this skill and a tool's
+description or result disagree, the tool wins: it describes this deployment.
 
-## Choosing the right search entry point
+## Plan where the work would appear
 
-| User intent | Tool | Key parameters |
-|---|---|---|
-| Find papers on a topic | `search_papers` | `query`, `year_start`/`year_end`, `fields_of_study`, `venue`, `min_citations`, `sort` |
-| Look up a specific paper | `get_paper` | `identifier` — DOI, S2 ID, `ARXIV:id`, `ACM:id`, `PMID:id` |
-| Find an author's work | `get_author` | Numeric S2 author ID for profile, or name string for disambiguation |
-| Find patents | `search_patents` | `query`, `cpc_classification`, `applicant`, `inventor`, `jurisdiction`, date filters |
-| Look up a specific patent | `get_patent` | `patent_number`, `sections` (biblio, claims, description, family, legal, citations) |
-| Find books | `search_books` | Prefer `title`/`author` over `query` — dedicated indexes give better recall |
-| Look up a book by ISBN | `get_book` | `identifier` — ISBN-10, ISBN-13, OL work ID, or edition ID |
-| Find a standard | `search_standards` | `query`, optional `body` filter (NIST, IETF, W3C, ETSI, ISO, IEC, IEEE, CC, CEN) |
-| Normalise a messy citation | `resolve_standard_identifier` | `raw` — e.g. "rfc9000", "nist 800-53", "wcag 2.2" |
-| Resolve a mixed list of IDs | `batch_resolve` | `identifiers` — mix of DOIs, S2 IDs, patent numbers, `ISBN:` prefixed ISBNs |
+Before the first search, ask where work on the question would be published
+or practised, and search every kind that applies:
 
-**Domain-sticky traversal:** a paper's references mostly point to other
-papers; a patent's family members are other patents; a standard often cites
-other standards. Follow the domain naturally — don't switch tools mid-chain
-unless the data leads you there (e.g. a patent's NPL citations resolve to
-papers).
+- scholarly papers, in more than one discipline when the question crosses
+  fields;
+- standards and certification schemes;
+- patents;
+- books, including chapters in edited volumes;
+- sources outside this server: legislation in its current consolidated text,
+  vendor and product documentation, practitioner reports. Name them as not
+  searched here rather than leaving them out silently.
 
-## Literature search strategies
+Write down what was consciously left out. A list of "not searched" kinds is
+part of the answer.
 
-### Broad survey
+## A search is finished only when it answered
 
-1. `search_papers` with a broad query. Use `sort="citations"` and
-   `min_citations` to surface influential work quickly.
-2. Pick the most relevant hit and call `get_citations` to see who built on it.
-3. Call `get_references` on the same paper to see what it builds on.
-4. If the topic spans disciplines, use `fields_of_study` to split searches
-   (e.g. search once for "Computer Science", once for "Medicine").
+Separate three outcomes:
 
-### Targeted lookup
+- **An answer.** `not_found`, an empty list, or a list of results. Only this
+  outcome can support a statement about what exists.
+- **Not finished.** A job handle not yet polled to `completed`, a
+  `rate_limited` result, an error marked `retryable`, a result marked
+  `partial`. The search has no outcome yet.
+- **Failed.** A server fault or any other error. The search has no outcome.
 
-- When the user gives a DOI, arXiv ID, or other identifier, go straight to
-  `get_paper`. Don't search first.
-- For author-centric queries, `get_author` with a name returns up to 5
-  disambiguation candidates. Ask the user to pick before fetching
-  publications — don't guess.
+Follow every job handle with get_job_result until it reports `completed` or
+`failed`, honouring `retry_after_s`. A throttled job keeps working while you
+poll and can take many minutes; a job you stopped polling is not a search that
+found nothing. If your client moves a long call to the background, follow
+that to its result in the same way before you close the search.
 
-### Patent prior art
+Rerun a search that did not finish in the same service once the limit
+lifts. A search in another service may be added beside it; it never replaces
+it, because the two cover different records.
 
-1. `search_patents` with keywords, CPC codes, or applicant names.
-2. `get_patent` with `sections=["biblio", "citations"]` — the citations
-   section includes NPL references automatically resolved to S2 papers.
-3. `get_citing_patents` finds patents that cite a given paper (coverage is
-   incomplete — EPO OPS does not capture all citations).
+Record each failure as a failure, with the query exactly as sent, so that
+someone can rerun it. Never write it up as "nothing relevant".
 
-### Standards lookup
+## A zero needs a control
 
-- `resolve_standard_identifier` handles messy input ("rfc 9000",
-  "NIST SP 800-53 rev5") and normalises to canonical form. Use it first when
-  the user gives an informal name.
-- `get_standard` with `fetch_full_text=true` downloads and converts the
-  standard via docling (requires `SCHOLAR_MCP_DOCLING_URL`). Conversion takes
-  minutes, so expect a job handle rather than the record; poll it with
-  `get_job_result`. A conversion that fails still returns the record, with the
-  reason in `full_text_error`.
+A search can return zero because nothing exists, or because the query did
+not suit the tool. Before recording a zero, run a control query that must
+hit: one distinctive word of the query, or the title of a work you know
+exists. If the control also returns zero, the tool or the query shape is the
+problem, not the literature.
 
-## Citation graph traversal
+## A list cut short is unfinished
 
-### Forward and backward citations
+When a result reports more matches than it returned, write "first N of M"
+and either page on or narrow the query until the relevant work fits. A
+relevance-ranked list cut at N screens the topic only when the query is
+narrow enough that relevant work would rank within N. Never present the
+first page of a large result as the whole.
 
-- `get_citations` — papers that cite a given paper (forward). Supports year,
-  field, and minimum citation count filters.
-- `get_references` — papers cited by a given paper (backward).
-- Both return paginated results. Use `offset` for additional pages.
+## Shape queries for recall
 
-### BFS graph expansion
+- Short queries and their variants find more than one long question. Use
+  three to five distinctive words, then vary them.
+- Use the words the field itself uses, not the words of the claim you are
+  testing. A query that paraphrases the claim finds only what you already
+  knew.
+- Look for a recent survey or review early: it maps the field and its
+  terms, and it is a good further-reading item.
 
-`get_citation_graph` does breadth-first expansion from 1–10 seed papers.
+## Claims that something does not exist
 
-- `depth` 1 is usually sufficient for a neighbourhood view. Depth 2–3
-  expands rapidly — always set `max_nodes` to cap growth.
-- `direction="both"` finds the densest cluster but doubles API calls per hop.
-  Use `"citations"` or `"references"` when the user has a clear direction.
-- Combine with `year_start`/`year_end` and `min_citations` to keep results
-  focused. When filters are active, the tool fetches more candidates per node
-  to compensate for filtering losses.
+"Nothing published does X", "the first", "the only" and "the nearest" are
+claims of absence. They need more than a few empty searches:
 
-### Bridge papers
+- Scope the claim: the domain, setting and party it covers. One study in a
+  setting the claim did not exclude falsifies an unscoped "no study".
+- Search the adjacent settings the scope excludes: another platform,
+  sector or party often holds the counter-example.
+- Take the one to three works the claim rests on and go through everything
+  that cites them: titles first, then the abstracts and texts of those that
+  bear on the claim. Work that contradicts a claim usually cites the work the
+  claim relied on. A citation index covers part of the literature, so
+  coverage gaps mean a short list is not proof.
+- References a work cites matter less for a claim of absence, but they show
+  where the field's work sits.
 
-`find_bridge_papers` finds the shortest citation path between two papers.
-Useful for connecting seemingly unrelated work. Searches up to `max_depth`
-hops (default 4). Use `direction="both"` for best coverage.
+## Read what bears on a claim
 
-## Recommendations
+- A hit that may contradict or narrow a claim is read in full. A title, an
+  abstract, a search snippet or a summary written by a tool is not a read.
+- Read every page of a long text that bears on the claim; tools that return
+  text in pages say how to get the next one.
+- When the full text cannot be obtained, list the work under "copies to
+  request" with its identifier, separately from "not searched": it was
+  found, and someone can usually supply it. Do not drop it, and do not skip
+  requesting a copy because the work is not yet cited.
+- Keep what a source shows apart from what you infer from it.
+- Read a standard in its specification, and a law in its current
+  consolidated text with its corrigenda and amendments.
+- A thin hint, such as a one-line release note, points to a primary
+  document to read. It is neither evidence to cite nor a reason to drop the
+  point.
 
-`recommend_papers` takes 1–5 positive paper IDs and optional negative IDs.
-The positive examples define the topic; negatives steer away from unwanted
-areas. For best results, pick positive examples that span the desired topic
-rather than clustering around one sub-area.
+## Check what you were given
 
-`recommend_books` takes a subject string (e.g. "machine learning", "algorithms")
-and returns popular books from Open Library sorted by edition count.
+- Treat earlier notes and drafts as drifted earlier work. Check every fact
+  against a source, then correct it or mark it as not established.
+- Work out what the reader needs from the research; do not reduce it to one
+  yes-or-no question.
+- A method that works only under a condition the question says is missing
+  is related work, not an answer. A source saying something should be done
+  is not saying how. A funded project without published results is a lead,
+  not a result.
 
-## Citation generation
+## Identifiers and metadata are claims
 
-`generate_citations` produces BibTeX, CSL-JSON, or RIS for up to 100 papers.
+- When you look a work up by an identifier, compare the returned title and
+  authors with what you expected. An identifier from earlier notes can name
+  a different work.
+- Never guess an identifier or a URL. Mark bibliographic details recalled
+  from memory as such until a lookup confirms them.
+- A work cited in a published paper may not exist. Record "not found to
+  exist", which is not the same as "could not obtain".
+- Prefer the version of record: a preprint may have a published version, and
+  a later version may correct a figure.
 
-- `enrich=true` (the default) adds OpenAlex venue metadata for more complete
-  BibTeX entries (journal names, volumes, pages).
-- Unresolved paper IDs are included in the output with a "not found" note
-  rather than silently dropped.
+## Copies the operator holds
 
-## Enrichment
+A record that carries `library` is one the operator holds a copy of in this
+server's personal library; `file_exists` says whether the file is present.
+The mark is matched on the record's own identifiers, so its absence does not
+mean the operator holds no copy.
 
-- **Book enrichment** is automatic: any paper with an ISBN in `externalIds`
-  gets a `book_metadata` field (publisher, edition, cover URL, subjects)
-  from Open Library. No extra tool call needed.
-- `enrich_paper` adds OpenAlex fields (affiliations, funders, OA status,
-  concepts) on demand. Useful when the user needs institutional or funding
-  context beyond what S2 provides.
+## Pacing and parallel agents
 
-## Full-text retrieval and PDF conversion
+- Several tools draw on one shared Semantic Scholar rate budget; their
+  descriptions say so. Every client and agent using this server shares it,
+  so parallel calls slow each other down rather than finish sooner. Keep one
+  caller of those tools at a time, and prefer one batch call to many single
+  lookups.
+- Other upstream services have limits of their own; a tool reports a limit
+  as `rate_limited` or as a `retryable` error. Pace the next calls instead of
+  retrying at once.
+- When several agents research in parallel, brief each with the purpose of
+  the work and the standard its record will be judged by, including that a
+  record does not close on a search that did not finish.
+- The agent that did a piece of research is not an impartial reviewer of
+  it. Have a different agent, or a person, review the record.
+- Keep an agent's transcript until its record has been reviewed: it is
+  where unrecorded queries can be recovered.
 
-PDF tools are write-tagged and hidden in read-only mode (the default). The
-user must set `SCHOLAR_MCP_READ_ONLY=false` and have a running docling-serve
-instance (`SCHOLAR_MCP_DOCLING_URL`) for Markdown conversion.
+## Keep a search log
 
-### Papers
+Keep an append-only log of every search, one entry per query, holding:
 
-- `fetch_paper_pdf` downloads the PDF with automatic fallback: S2 open-access
-  → ArXiv → PubMed Central → Unpaywall.
-- `fetch_and_convert` does fetch + convert in one call — usually what users
-  want.
-- `fetch_pdf_by_url` handles arbitrary PDF URLs (e.g. an author's website).
-- `convert_pdf_to_markdown` converts a local PDF file to Markdown — use this
-  when you already have the PDF on disk (e.g. a paywalled paper obtained
-  manually). Accepts an absolute `file_path`.
+- the date;
+- the service or tool;
+- the query exactly as sent, with its filters and year range;
+- the outcome: the count, what was relevant, or the failure in its own
+  words.
 
-### Patents
-
-- `fetch_patent_pdf` downloads via authenticated EPO OPS. Not all patents
-  have PDFs available (older patents, some WO publications).
-
-### Standards
-
-- `get_standard` with `fetch_full_text=true` fetches and converts in one call.
-
-### VLM enrichment
-
-Pass `use_vlm=true` to `fetch_and_convert`, `fetch_pdf_by_url`,
-`fetch_patent_pdf`, or `convert_pdf_to_markdown` for better formula and figure
-extraction. (`get_standard` uses docling internally but does not expose the VLM
-flag.) Requires `SCHOLAR_MCP_VLM_API_URL` and `SCHOLAR_MCP_VLM_API_KEY`.
-VLM and standard conversions are cached separately — switching modes never
-overwrites previous results.
-
-## Handling background work
-
-Tools answer directly when the work is quick, including on a cache hit. When
-it runs long — a docling conversion, an EPO throttle being waited out, a
-citation-graph walk making one request per node — they hand back a job handle
-instead:
-
-```json
-{"status": "working", "job_id": "hwex4wg6taLmasPZWPM7gQ",
- "poll_with": "get_job_result", "retry_after_s": 5.0, "message": "..."}
-```
-
-Poll with `get_job_result(job_id="hwex4wg6taLmasPZWPM7gQ")`. While running the
-response carries `running_for_s` and `retry_after_s`; when it finishes,
-`status` is `completed` with a `result` object, or `failed` with an `error`.
-
-Don't poll in a tight loop. Honour `retry_after_s`; otherwise expect 10–30
-seconds for a PDF download and 1–5 minutes for a conversion, longer with VLM.
-
-When Semantic Scholar throttles, a tool that calls it hands back a job
-straight away instead of waiting. That job is not a failure: the work goes on
-inside it, and it completes if you keep polling. Under heavy throttling that
-can take tens of minutes; if Semantic Scholar never relents, the job ends with
-`{"error": "rate_limited", "retryable": true}`. Every client of one server
-shares a single Semantic Scholar rate budget, so firing many calls in
-parallel, or running several agents against the same server, slows each call
-down rather than finishing sooner.
-
-A search whose job you stopped polling has no result, which is not the same
-as a search that found nothing. Report it as not completed, never as "searched,
-nothing found".
-
-Job records expire, so retrieve a result soon after it completes. A job id
-belongs to the caller that created it and cannot be polled by anyone else.
-
-## Do not
-
-- Do not call `search_papers` when the user gives a specific identifier —
-  use `get_paper` directly.
-- Do not call `get_author` with a name and then silently pick the first
-  candidate — ask the user to disambiguate.
-- Do not set `depth` > 2 in `get_citation_graph` without also setting a
-  tight `max_nodes` cap — the graph expands exponentially.
-- Do not use `fetch_pdf_by_url` for EPO OPS patent URLs — they require
-  authentication. Use `fetch_patent_pdf` instead.
-- Do not forget `batch_resolve` when the user gives a mixed list of
-  identifiers — it routes each to the correct backend automatically.
+A dated, verbatim log is what lets someone audit a conclusion, find the
+searches that never finished, and rerun them.
