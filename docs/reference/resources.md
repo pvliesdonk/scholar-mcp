@@ -15,6 +15,18 @@ kind: reference
 
 A resource is data this server serves at a URI, for a client to attach to the conversation rather than for the model to call. In Claude Code, mention one as `@<server>:<uri>`, where `<server>` is the name you gave this server when you added it; a resource template takes its parameters in the URI.
 
+## `scholar-full-text/SKILL.md`
+
+`skill://scholar-full-text/SKILL.md` (text/markdown)
+
+Use when a paper has to be read in full rather than judged by its abstract; covers which fetch tool to use, reading paged Markdown to the end, library copies, checking that a copy is the right work, and what to do when no copy can be fetched.
+
+## `scholar-full-text/_manifest`
+
+`skill://scholar-full-text/_manifest` (application/json)
+
+File listing for scholar-full-text
+
 ## `scholar-papers/SKILL.md`
 
 `skill://scholar-papers/SKILL.md` (text/markdown)
