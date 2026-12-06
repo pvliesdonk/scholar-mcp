@@ -19,7 +19,7 @@ from fastmcp_pvl_core import Jobs, JobsConfig, register_job_tools
 from mcp.types import TextContent
 
 from scholar_mcp._record_types import PaperRecord
-from scholar_mcp._tools_search import register_search_tools
+from scholar_mcp._tools_search import _long_query_hint, register_search_tools
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
 
@@ -814,3 +814,74 @@ async def test_get_author_caches_a_record_fetched_for_a_later_page(
     cached = await service.cache.get_author("12345")
     assert cached is not None
     assert len(cached["papers"]) == 12
+
+
+# ---------------------------------------------------------------------------
+# #832: a long query's empty or near-empty result says length may be the cause
+# ---------------------------------------------------------------------------
+
+_QUESTION = (
+    "how can manufacturers verify that the software bill of materials "
+    "delivered with an embedded device is complete and accurate"
+)
+
+
+@pytest.mark.parametrize(
+    ("query", "total", "expected"),
+    [
+        (_QUESTION, 0, "No papers matched this 19-term query"),
+        ("verify software bill of materials embedded device", 7, "Only 7 papers"),
+        (
+            "verify software bill of materials embedded device",
+            1,
+            "Only 1 paper matched",
+        ),
+        ("one two three four five six", 0, "No papers matched this 6-term query"),
+        ("one two three four five", 0, None),
+        ("SBOM completeness accuracy embedded", 0, None),
+        (_QUESTION, 10, None),
+    ],
+    ids=[
+        "question-0",
+        "keywords-7",
+        "keywords-1",
+        "six-terms",
+        "five-terms",
+        "four-terms",
+        "ten",
+    ],
+)
+def test_long_query_hint(query: str, total: int, expected: str | None) -> None:
+    hint = _long_query_hint(query, total)
+    if expected is None:
+        assert hint is None
+    else:
+        assert hint is not None
+        assert hint.startswith(expected)
+        assert "search_papers" in hint
+
+
+@pytest.mark.respx(base_url=S2_BASE)
+async def test_search_papers_hints_at_length_for_a_long_query_that_matched_none(
+    respx_mock: respx.MockRouter, mcp: FastMCP
+) -> None:
+    respx_mock.get("/paper/search").mock(
+        return_value=httpx.Response(200, json={"total": 0, "offset": 0})
+    )
+    async with Client(mcp) as client:
+        result = await client.call_tool("search_papers", {"query": _QUESTION})
+    data = json.loads(result.content[0].text)
+    assert data["total"] == 0
+    assert data["hint"].startswith("No papers matched this 19-term query")
+
+
+@pytest.mark.respx(base_url=S2_BASE)
+async def test_search_papers_gives_no_hint_for_a_short_query(
+    respx_mock: respx.MockRouter, mcp: FastMCP
+) -> None:
+    respx_mock.get("/paper/search").mock(
+        return_value=httpx.Response(200, json={"total": 0, "offset": 0})
+    )
+    async with Client(mcp) as client:
+        result = await client.call_tool("search_papers", {"query": "quantum"})
+    assert "hint" not in json.loads(result.content[0].text)

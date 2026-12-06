@@ -153,6 +153,18 @@ throttle policy.
   106969` with a zero-knowledge-proof paper first, against the specification's
   "Hyphenated query terms yield no matches". [observed: production
   `search_papers`, 2026-12-06] The server does not rewrite hyphens.
+- The server adds a `hint` to a `search_papers` result when a query of six or
+  more terms matched fewer than ten papers, advising a retry with 3 to 5
+  keywords (#832). Both thresholds are a heuristic fitted to the three
+  observations above, not a Semantic Scholar rule; it makes no second request
+  to check. [pins: tests/test_tools_search.py::test_long_query_hint,
+  tests/test_tools_search.py::test_search_papers_hints_at_length_for_a_long_query_that_matched_none]
+- A paper's full title can match that paper alone, so the hint also fires
+  on a correct hit: the 10-word title `Software Bills of Materials Are
+  Required. Are We There Yet?` returned `total: 1`, that paper, while the
+  10-word BERT title returned `total: 44` with BERT first. [observed:
+  production `search_papers`, 2026-12-06] The hint is worded for that case
+  ("if these are not the papers you meant").
 
 ### Graph endpoint shape
 

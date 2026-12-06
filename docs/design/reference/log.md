@@ -26,7 +26,7 @@ now sends a DataCite DOI as `ARXIV:<id>`.
 [Semantic Scholar API](semantic-scholar-api.md) gains a section on relevance
 search queries (#822), from the swagger's `/paper/search` and
 `/paper/search/bulk` parameters and three production `search_papers` calls.
-A 20-word question and a 9-keyword query matched no or few unrelated papers
+A 19-word question and a 9-keyword query matched no or few unrelated papers
 where 4 keywords matched thousands; a hyphenated term matched, against the
 specification's "Hyphenated query terms yield no matches". The 2026-09 claim
 that paper search takes `sort` was wrong: relevance search has no `sort`

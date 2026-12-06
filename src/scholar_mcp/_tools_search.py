@@ -1,9 +1,9 @@
 """Search and retrieval MCP tools.
 
 How Semantic Scholar's relevance search treats a query, which the
-``search_papers`` ``query`` description is written from, is recorded in
-``docs/design/reference/semantic-scholar-api.md`` ("Relevance search
-queries").
+``search_papers`` ``query`` description and its long-query ``hint`` are
+written from, is recorded in ``docs/design/reference/semantic-scholar-api.md``
+("Relevance search queries").
 """
 
 from __future__ import annotations
@@ -24,6 +24,44 @@ from .domain import Service
 
 if TYPE_CHECKING:
     from fastmcp_pvl_core import Jobs, JobsConfig
+
+
+# A query of this many terms or more that matched fewer than _FEW_MATCHES
+# papers gets a hint (#832). A heuristic from three observations: 4 terms
+# matched 4,726 papers, 9 terms 9 unrelated ones, a 19-word question none.
+_LONG_QUERY_TERMS = 6
+_FEW_MATCHES = 10
+
+
+def _long_query_hint(query: str, total: int) -> str | None:
+    """Return advice for a long query that matched few papers, or ``None``.
+
+    Semantic Scholar's relevance search narrows with every added term, so a
+    long query's empty or near-empty result does not show that the papers
+    are absent.
+
+    Args:
+        query: The query sent to Semantic Scholar.
+        total: The number of papers it reported matching.
+
+    Returns:
+        The hint for the result's ``hint`` key, or ``None`` when the query
+        is short or matched enough papers.
+    """
+    terms = len(query.split())
+    if terms < _LONG_QUERY_TERMS or total >= _FEW_MATCHES:
+        return None
+    if total == 0:
+        found = f"No papers matched this {terms}-term query"
+        then = "before concluding that there are none"
+    else:
+        papers = "paper" if total == 1 else "papers"
+        found = f"Only {total} {papers} matched this {terms}-term query"
+        then = "if these are not the papers you meant"
+    return (
+        f"{found}. Each added term narrows the match, so call search_papers "
+        f"again with 3 to 5 distinctive keywords {then}."
+    )
 
 
 def _covers_author_page(cached: dict[str, Any], needed: int) -> bool:
@@ -112,7 +150,9 @@ async def search_papers(
         service: Injected service.
 
     Returns:
-        A mapping with ``data`` (list of papers) and ``total``.
+        A mapping with ``data`` (list of papers) and ``total``. A query of six
+        or more terms that matched fewer than ten papers also carries
+        ``hint``, advice to retry with fewer keywords.
     """
     year: str | None = None
     if year_start is not None and year_end is not None:
@@ -130,7 +170,7 @@ async def search_papers(
     fos = ",".join(fields_of_study) if fields_of_study else None
 
     try:
-        return await service.s2.search_papers(
+        result = await service.s2.search_papers(
             query,
             fields=FIELD_SETS[fields],
             limit=clamp_limit(limit, SEARCH_LIMIT_MAX),
@@ -145,6 +185,11 @@ async def search_papers(
         if exc.response.status_code == 404:
             return {"error": "not_found", "identifier": query}
         return s2_error_payload(exc)
+    total = result.get("total")
+    hint = _long_query_hint(
+        query, total if isinstance(total, int) else len(result.get("data") or [])
+    )
+    return {**result, "hint": hint} if hint else result
 
 
 async def get_paper(
