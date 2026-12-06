@@ -47,9 +47,14 @@ would appear, a finished search against an unfinished one, a control for a
 zero, claims of absence, reading in full, checking identifiers, pacing and a
 search log) and routing by kind of source. It names no tool but
 `get_job_result`, which every deployment registers, so `requires-tools:
-get_job_result` serves it everywhere. The source skills (papers, full text,
-patents, books, standards) each carry the tools, identifiers and query
-shapes of one kind of source, and are added by #824's later pull requests.
+get_job_result` serves it everywhere. The source skills each carry the
+tools, identifiers and query shapes of one kind of source.
+`scholar-papers` covers Semantic Scholar papers: identifiers and versions,
+search query shape, forward and backward citations, recommendations,
+citation output, and `search_library` for library entries without a DOI or
+arXiv ID. It requires every tool it names, all of which every deployment
+registers. The skills for full text, patents, books and standards are added
+by #824's later pull requests.
 
 Three rules keep a skill from describing a tool the deployment hides:
 
