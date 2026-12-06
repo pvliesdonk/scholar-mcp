@@ -286,13 +286,15 @@ def make_server(
     # Stated up front, not only in the throttle deferral: an agent planning a
     # fan-out (parallel calls, or several subagents on one server) needs it
     # before the first 429, when the deferral reason is too late (#569).
-    # Every client shares one S2Client and so one pacing/backoff state.
+    # Every client shares one S2Client and so one pacing/backoff state. Which
+    # tools draw on it is said in each one's description, which
+    # register_s2_tool enforces (#823), so this sentence names no set.
     instructions_for(mcp).add(
-        "All Semantic Scholar-backed tools share one rate budget across every "
-        "client and agent using this server, so parallel calls or parallel "
-        "agents slow each other down rather than finish sooner; for many known "
-        "identifiers, prefer one batch_resolve call over separate get_paper "
-        "calls.",
+        "Tools whose description says they draw on the shared Semantic Scholar "
+        "rate budget share one rate budget across every client and agent using "
+        "this server, so parallel calls or parallel agents slow each other down "
+        "rather than finish sooner; for many known identifiers, prefer one "
+        "batch_resolve call over separate get_paper calls.",
         role=InstructionRole.WORKFLOWS,
         requires_tools=("search_papers", "batch_resolve", "get_paper"),
     )

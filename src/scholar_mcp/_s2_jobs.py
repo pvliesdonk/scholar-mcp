@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import inspect
 import logging
+import re
 from typing import TYPE_CHECKING, Any, cast
 
 from fastmcp.exceptions import ToolError
@@ -23,6 +25,16 @@ if TYPE_CHECKING:
 
     from fastmcp import FastMCP
     from fastmcp_pvl_core import Jobs
+
+# Every tool registered here names the budget it draws on in its description,
+# so a model planning parallel work can tell which calls compete for it (#823).
+S2_BUDGET_PHRASE = "shared Semantic Scholar rate budget"
+
+# A Google-style section header ends the part of a docstring FastMCP publishes.
+_SECTION_HEADER = re.compile(
+    r"^\s*(Args|Arguments|Parameters|Returns|Yields|Raises|Examples?):\s*$",
+    re.MULTILINE,
+)
 
 # Share of the job record's TTL a throttled body may spend retrying, so its
 # answer is recorded before the record expires.
@@ -158,6 +170,28 @@ async def _run_s2_body(
         await asyncio.gather(signal, return_exceptions=True)
 
 
+def _published_description(fn: Callable[..., Any], tool_kwargs: dict[str, Any]) -> str:
+    """Return the part of a tool's description that reaches the client.
+
+    Args:
+        fn: The tool function.
+        tool_kwargs: The FastMCP tool metadata, which may set ``description``.
+
+    Returns:
+        The explicit ``description``, or the docstring up to its first
+        section header, with each run of whitespace collapsed to one space so
+        that a phrase wrapped across lines still reads as one.
+    """
+    explicit = tool_kwargs.get("description")
+    if explicit is not None:
+        text = str(explicit)
+    else:
+        doc = inspect.getdoc(fn) or ""
+        header = _SECTION_HEADER.search(doc)
+        text = doc if header is None else doc[: header.start()]
+    return " ".join(text.split())
+
+
 def register_s2_tool(
     mcp: FastMCP,
     jobs: Jobs,
@@ -166,6 +200,10 @@ def register_s2_tool(
     **tool_kwargs: Any,
 ) -> Callable[[Callable[..., Coroutine[Any, Any, dict[str, Any]]]], Any]:
     """Register a dual-mode tool that defers immediately on S2 throttling.
+
+    The tool's published description must say that it draws on the
+    :data:`S2_BUDGET_PHRASE`, so that no Semantic Scholar tool reaches a
+    client without saying so.
 
     Args:
         mcp: Server that exposes the tool.
@@ -176,11 +214,21 @@ def register_s2_tool(
 
     Returns:
         Decorator preserving the tool's signature and description.
+
+    Raises:
+        ValueError: From the decorator, when the tool's published description
+            does not contain :data:`S2_BUDGET_PHRASE`.
     """
     config = jobs_config or JobsConfig()
 
     def decorator(fn: Callable[..., Coroutine[Any, Any, dict[str, Any]]]) -> Any:
         tool_name = tool_kwargs.get("name") or fn.__name__
+        if S2_BUDGET_PHRASE not in _published_description(fn, tool_kwargs):
+            msg = (
+                f"{tool_name}: a Semantic Scholar tool's description must say "
+                f"it draws on the {S2_BUDGET_PHRASE} (#823)"
+            )
+            raise ValueError(msg)
 
         @functools.wraps(fn)
         async def wrapper(*args: Any, **kwargs: Any) -> dict[str, Any]:

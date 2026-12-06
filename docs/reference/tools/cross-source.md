@@ -34,6 +34,9 @@ hand) holds a paper or book, its record carries ``library``: the entry's
 Papers match by the DOI or arXiv ID in their ``externalIds``, which the
 ``compact`` field set leaves out; books match by ISBN.
 
+Paper identifiers draw on the shared Semantic Scholar rate budget; patent
+numbers and ISBNs do not.
+
 **Parameters**
 
 | Name | Type | Default | Description |
@@ -68,6 +71,8 @@ requested enrichment fields. Results are cached for 30 days.
 A cached record answers immediately. Should the lookup run long it
 continues in the background and returns a job handle to poll with
 ``get_job_result``.
+
+Draws on the shared Semantic Scholar rate budget.
 
 **Parameters**
 

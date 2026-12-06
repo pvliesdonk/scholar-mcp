@@ -27,6 +27,9 @@ Enrichment fans out per paper, so a large batch can take a while; such a
 call answers with a job handle to poll using ``get_job_result`` instead
 of the citations themselves.
 
+Resolving papers draws on the shared Semantic Scholar rate budget; patent
+numbers do not.
+
 **Parameters**
 
 | Name | Type | Default | Description |

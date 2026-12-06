@@ -262,4 +262,5 @@ def test_instructions_state_the_shared_s2_budget_up_front() -> None:
     """
     text = make_server().instructions or ""
     assert "share one rate budget across every client and agent" in text
+    assert "draw on the shared Semantic Scholar rate budget" in text
     assert "batch_resolve" in text

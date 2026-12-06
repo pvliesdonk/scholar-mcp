@@ -329,6 +329,9 @@ async def get_patent(
     ``get_job_result`` rather than the result itself. Do not reason about EPO
     throttle states yourself.
 
+    With ``citations``, resolving the cited papers draws on the shared
+    Semantic Scholar rate budget.
+
     Args:
         patent_number: Patent number in any common format, such as
             ``"EP1234567A1"``, ``"WO2024/123456"`` or ``"US11,234,567B2"``.

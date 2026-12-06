@@ -301,6 +301,9 @@ async def batch_resolve(
     Papers match by the DOI or arXiv ID in their ``externalIds``, which the
     ``compact`` field set leaves out; books match by ISBN.
 
+    Paper identifiers draw on the shared Semantic Scholar rate budget; patent
+    numbers and ISBNs do not.
+
     Args:
         identifiers: List of S2 IDs, DOIs (prefixed ``DOI:``), plain DOIs,
             patent numbers (such as ``EP1234567A1`` or ``US11234567B2``),
@@ -433,6 +436,8 @@ async def enrich_paper(
     A cached record answers immediately. Should the lookup run long it
     continues in the background and returns a job handle to poll with
     ``get_job_result``.
+
+    Draws on the shared Semantic Scholar rate budget.
 
     Args:
         identifier: S2 paper ID or DOI (prefix ``DOI:``).
