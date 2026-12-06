@@ -128,8 +128,8 @@ index holds the argument for the direction and order.
 ### Guidance for agents
 
 - **[stated]** The guidance on using this server is a skill the server serves
-  over MCP (SEP-2640), not only the copy shipped in the Claude Code plugin, so
-  that every client and every deployment receives it
+  over MCP (SEP-2640), and the Claude Code plugin carries no copy, so that
+  every client and every deployment receives the same one
   ([#825](https://github.com/pvliesdonk/scholar-mcp/issues/825)). Its revision
   for the current server ([#824](https://github.com/pvliesdonk/scholar-mcp/issues/824))
   is a package of its own.
@@ -306,11 +306,18 @@ index holds the argument for the direction and order.
   (minor):** the `040` follow-ups named under the standards direction,
   approved by the maintainer, and the standards matching defect the
   release-candidate tests found.
-- **[derived]** `065` is independent of `062` and `063`, with one exception:
-  the skill in `063` describes how `search_standards` matches a query
+- **[stated]** From the merge of
+  [#825](https://github.com/pvliesdonk/scholar-mcp/issues/825) until
+  [#824](https://github.com/pvliesdonk/scholar-mcp/issues/824) lands, no
+  package is released ahead of `063`. **[derived]** A stable cut in that window
+  would ship the ungated interim skill to every client, and a plugin that has
+  dropped its own copy of the skill.
+- **[derived]** `065` follows `063` for that reason, and otherwise depends on
+  neither `062` nor `063`, with one exception: the skill in `063` describes how
+  `search_standards` matches a query
   ([#820](https://github.com/pvliesdonk/scholar-mcp/issues/820)). If `065` has not shipped by
   then, the skill says the behaviour is being fixed, as #824 allows, rather
-  than waiting. Reorder by renaming.
+  than waiting. Renaming `065` ahead of `063` is not an option until #824 lands.
 
 Do not copy item lists or progress here. An issue with no milestone is
 backlog; commit it to a package when it should ship in that cut.

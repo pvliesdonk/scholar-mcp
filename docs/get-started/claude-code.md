@@ -35,6 +35,10 @@ claude plugin install scholar-mcp@pvliesdonk
 
 The shell form installs at user scope unless `--scope project` or `--scope local` says otherwise, and the plugin loads when Claude Code next starts.
 
+## The workflow skill
+
+Claude Code receives the `scholar-workflow` skill from the server over MCP. From the next stable release, the plugin no longer bundles a copy. A client or setup that does not support skills over MCP does not get it: `claude -p`, cloud sessions, the Agent SDK, and Team or Enterprise organisations until an Owner turns on skills over MCP.
+
 ## The command
 
 Without the plugin, install the server as a command, then register it with Claude Code:
