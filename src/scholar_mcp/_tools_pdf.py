@@ -759,8 +759,8 @@ async def convert_pdf_to_markdown(
             to 20 matches with their ``offset`` and ``end``; pass the last
             one's ``end`` as ``text_offset`` for the rest. Matching ignores
             case, extra spaces and line breaks, quote and dash style, soft
-            hyphens and words hyphenated at a line break; ``exact`` marks a
-            verbatim match.
+            hyphens, and hyphens and dashes between letters; ``exact`` marks
+            a verbatim match.
             ``find_total`` 0 means no match from ``text_offset`` on.
 
     Returns:
@@ -930,8 +930,8 @@ async def fetch_and_convert(
             to 20 matches with their ``offset`` and ``end``; pass the last
             one's ``end`` as ``text_offset`` for the rest. Matching ignores
             case, extra spaces and line breaks, quote and dash style, soft
-            hyphens and words hyphenated at a line break; ``exact`` marks a
-            verbatim match.
+            hyphens, and hyphens and dashes between letters; ``exact`` marks
+            a verbatim match.
             ``find_total`` 0 means no match from ``text_offset`` on.
 
     Returns:
@@ -1066,8 +1066,8 @@ async def fetch_pdf_by_url(
             to 20 matches with their ``offset`` and ``end``; pass the last
             one's ``end`` as ``text_offset`` for the rest. Matching ignores
             case, extra spaces and line breaks, quote and dash style, soft
-            hyphens and words hyphenated at a line break; ``exact`` marks a
-            verbatim match.
+            hyphens, and hyphens and dashes between letters; ``exact`` marks
+            a verbatim match.
             ``find_total`` 0 means no match from ``text_offset`` on.
 
     Returns:

@@ -1,7 +1,7 @@
 """Find a string in converted document text, verbatim or normalised (#859).
 
 Converted Markdown differs from the words a reader quotes in ways that do not
-change the text: soft hyphens, words hyphenated at a line break, runs of
+change the text: soft hyphens, hyphens left at a line break, runs of
 whitespace, curly quotes, dash variants and case. Matching first looks for the
 string verbatim, then for it after normalising both sides. Normalising keeps,
 for every character it produces, the offset of the original character it came
@@ -25,10 +25,16 @@ _FOLD_TABLE = str.maketrans(
     }
 )
 
-# A soft hyphen, a hyphen ending a line, or a run of whitespace. ``\s``
-# includes the no-break space and line breaks.
-_SPECIAL_RE = re.compile(r"\u00ad|-[^\S\n]*\n\s*|\s+")
-_SOFT_HYPHEN = "\u00ad"
+# The hyphen and the dashes the fold table maps to "-", and a letter.
+_DASH = r"[-\u2010-\u2015\u2212]"
+_LETTER = r"[^\W\d_]"
+
+# A soft hyphen with any whitespace after it; a hyphen or dash between two
+# letters, with any whitespace after it; or a run of whitespace. ``\s``
+# includes the no-break space and line breaks. A dash next to a digit or any
+# other non-letter is not special, so a sign or a range (``-5``,
+# ``2010-2020``) stays in the text.
+_SPECIAL_RE = re.compile(rf"\u00ad\s*|(?<={_LETTER}){_DASH}\s*(?={_LETTER})|\s+")
 
 
 @dataclass(frozen=True)
@@ -65,8 +71,8 @@ def _fold_chunk(chunk: str, base: int, out: list[str], starts: array[int]) -> No
     """Append a chunk with no special characters, folded, to *out*.
 
     Args:
-        chunk: Original text holding no soft hyphen, line-end hyphen or
-            whitespace.
+        chunk: Original text holding nothing the special-character pattern
+            matches.
         base: Offset of the chunk in the original text.
         out: Normalised pieces so far; extended in place.
         starts: Original offsets so far; extended in place.
@@ -84,34 +90,27 @@ def _fold_chunk(chunk: str, base: int, out: list[str], starts: array[int]) -> No
         starts.extend([base + index] * len(piece))
 
 
-def _special_piece(text: str, match: re.Match[str]) -> str:
-    """Return what a soft hyphen, line-end hyphen or whitespace run becomes.
+def _special_piece(token: str) -> str:
+    """Return what a match of the special-character pattern becomes.
 
     Args:
-        text: The original text.
-        match: A match of the special-character pattern in *text*.
+        token: The matched text.
 
     Returns:
-        ``""`` for a soft hyphen and for a hyphen that breaks a word across
-        lines (the next line starts with a lowercase letter); ``"-"`` plus a
-        space for any other line-end hyphen; a single space for whitespace.
+        A single space for a whitespace run; ``""`` for a soft hyphen or a
+        dash between letters, together with the whitespace after it.
     """
-    token = match.group()
-    if token == _SOFT_HYPHEN:
-        return ""
-    if not token.startswith("-"):
-        return " "
-    following = text[match.end() : match.end() + 1]
-    return "" if following.islower() else "- "
+    return " " if token[0].isspace() else ""
 
 
 def normalise(text: str, *, base: int = 0) -> NormalisedText:
     """Normalise *text* for matching, keeping each character's origin.
 
-    Soft hyphens are removed, a hyphen followed by a line break and a
-    lowercase letter is joined, whitespace runs (no-break spaces and line
+    A soft hyphen is removed with any whitespace after it, and so is a
+    hyphen or dash between two letters (``risk- based`` and ``risk-based``
+    both become ``riskbased``). Whitespace runs (no-break spaces and line
     breaks included) become one space, curly quotes and primes become
-    straight, dash variants become ``-``, and case is folded.
+    straight, every other dash becomes ``-``, and case is folded.
 
     Args:
         text: The text to normalise.
@@ -126,11 +125,9 @@ def normalise(text: str, *, base: int = 0) -> NormalisedText:
     cursor = 0
     for match in _SPECIAL_RE.finditer(text):
         _fold_chunk(text[cursor : match.start()], base + cursor, out, starts)
-        piece = _special_piece(text, match)
-        out.append(piece)
-        if piece == "- ":
-            starts.extend((base + match.start(), base + match.start() + 1))
-        elif piece:
+        piece = _special_piece(match.group())
+        if piece:
+            out.append(piece)
             starts.append(base + match.start())
         cursor = match.end()
     _fold_chunk(text[cursor:], base + cursor, out, starts)

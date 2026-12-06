@@ -111,7 +111,7 @@ document in one response.
 | `use_vlm` | `boolean` | `false` | Use VLM enrichment for formulas and figures. Falls back to standard conversion if VLM is not configured and reports the reason in ``vlm_skip_reason``. |
 | `text_offset` | `integer` | `0` | Character offset at which the Markdown page starts. |
 | `max_chars` | `integer \| null` | `20000` | Maximum Markdown characters to return, capped at 20,000. Pass ``null`` for the complete text. |
-| `find` | `string \| null` | `null` | Word or phrase to look for in the Markdown, such as a quotation to check. The page then starts just before the first match at or after ``text_offset``, and ``find_matches`` lists up to 20 matches with their ``offset`` and ``end``; pass the last one's ``end`` as ``text_offset`` for the rest. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens and words hyphenated at a line break; ``exact`` marks a verbatim match. ``find_total`` 0 means no match from ``text_offset`` on. |
+| `find` | `string \| null` | `null` | Word or phrase to look for in the Markdown, such as a quotation to check. The page then starts just before the first match at or after ``text_offset``, and ``find_matches`` lists up to 20 matches with their ``offset`` and ``end``; pass the last one's ``end`` as ``text_offset`` for the rest. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens, and hyphens and dashes between letters; ``exact`` marks a verbatim match. ``find_total`` 0 means no match from ``text_offset`` on. |
 
 **Returns**
 
@@ -174,7 +174,7 @@ Draws on the shared Semantic Scholar rate budget.
 | `use_vlm` | `boolean` | `false` | Use VLM enrichment for formula/figure extraction. Falls back to standard conversion if VLM is not configured and reports the reason in ``vlm_skip_reason``. |
 | `text_offset` | `integer` | `0` | Character offset at which the Markdown page starts. |
 | `max_chars` | `integer \| null` | `20000` | Maximum Markdown characters to return, capped at 20,000. Pass ``null`` for the complete text. |
-| `find` | `string \| null` | `null` | Word or phrase to look for in the Markdown, such as a quotation to check. The page then starts just before the first match at or after ``text_offset``, and ``find_matches`` lists up to 20 matches with their ``offset`` and ``end``; pass the last one's ``end`` as ``text_offset`` for the rest. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens and words hyphenated at a line break; ``exact`` marks a verbatim match. ``find_total`` 0 means no match from ``text_offset`` on. |
+| `find` | `string \| null` | `null` | Word or phrase to look for in the Markdown, such as a quotation to check. The page then starts just before the first match at or after ``text_offset``, and ``find_matches`` lists up to 20 matches with their ``offset`` and ``end``; pass the last one's ``end`` as ``text_offset`` for the rest. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens, and hyphens and dashes between letters; ``exact`` marks a verbatim match. ``find_total`` 0 means no match from ``text_offset`` on. |
 
 **Returns**
 
@@ -242,7 +242,7 @@ document in one response.
 | `use_vlm` | `boolean` | `false` | Use VLM enrichment for formulas and figures. |
 | `text_offset` | `integer` | `0` | Character offset at which the Markdown page starts. |
 | `max_chars` | `integer \| null` | `20000` | Maximum Markdown characters to return, capped at 20,000. Pass ``null`` for the complete text. |
-| `find` | `string \| null` | `null` | Word or phrase to look for in the Markdown, such as a quotation to check. The page then starts just before the first match at or after ``text_offset``, and ``find_matches`` lists up to 20 matches with their ``offset`` and ``end``; pass the last one's ``end`` as ``text_offset`` for the rest. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens and words hyphenated at a line break; ``exact`` marks a verbatim match. ``find_total`` 0 means no match from ``text_offset`` on. |
+| `find` | `string \| null` | `null` | Word or phrase to look for in the Markdown, such as a quotation to check. The page then starts just before the first match at or after ``text_offset``, and ``find_matches`` lists up to 20 matches with their ``offset`` and ``end``; pass the last one's ``end`` as ``text_offset`` for the rest. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens, and hyphens and dashes between letters; ``exact`` marks a verbatim match. ``find_total`` 0 means no match from ``text_offset`` on. |
 
 **Returns**
 

@@ -410,9 +410,9 @@ async def get_patent(
             lists up to 20 matches with their ``field``, ``offset`` and
             ``end``, description first; pass the last description match's
             ``end`` as ``text_offset`` for more. Matching ignores case,
-            extra spaces and line breaks, quote and dash style, soft hyphens
-            and words hyphenated at a line break; ``exact`` marks a verbatim
-            match.
+            extra spaces and line breaks, quote and dash style, soft hyphens,
+            and hyphens and dashes between letters; ``exact`` marks a
+            verbatim match.
             ``find_total`` 0 means neither holds one, the description
             counted from ``text_offset``.
         service: Injected service.
@@ -617,8 +617,8 @@ async def fetch_patent_pdf(
             to 20 matches with their ``offset`` and ``end``; pass the last
             one's ``end`` as ``text_offset`` for the rest. Matching ignores
             case, extra spaces and line breaks, quote and dash style, soft
-            hyphens and words hyphenated at a line break; ``exact`` marks a
-            verbatim match.
+            hyphens, and hyphens and dashes between letters; ``exact`` marks
+            a verbatim match.
             ``find_total`` 0 means no match from ``text_offset`` on.
 
     Returns:

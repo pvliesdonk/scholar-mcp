@@ -107,7 +107,7 @@ Semantic Scholar rate budget.
 | `sections` | `array of biblio \| claims \| description \| family \| legal \| citations \| null` | `null` | Sections to include in the response. Defaults to ``["biblio"]``. Available sections: biblio, claims, description, family, legal, citations. |
 | `text_offset` | `integer` | `0` | Character offset in the description at which the page starts. |
 | `max_chars` | `integer \| null` | `20000` | Maximum description characters to return, capped at 20,000; null returns the rest of the description. |
-| `find` | `string \| null` | `null` | Word or phrase to look for in the description and claims, such as a quotation to check. The description page then starts just before the first description match at or after ``text_offset``; claims are searched whole. ``find_matches`` lists up to 20 matches with their ``field``, ``offset`` and ``end``, description first; pass the last description match's ``end`` as ``text_offset`` for more. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens and words hyphenated at a line break; ``exact`` marks a verbatim match. ``find_total`` 0 means neither holds one, the description counted from ``text_offset``. |
+| `find` | `string \| null` | `null` | Word or phrase to look for in the description and claims, such as a quotation to check. The description page then starts just before the first description match at or after ``text_offset``; claims are searched whole. ``find_matches`` lists up to 20 matches with their ``field``, ``offset`` and ``end``, description first; pass the last description match's ``end`` as ``text_offset`` for more. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens, and hyphens and dashes between letters; ``exact`` marks a verbatim match. ``find_total`` 0 means neither holds one, the description counted from ``text_offset``. |
 
 **Returns**
 
@@ -288,7 +288,7 @@ document in one response.
 | `use_vlm` | `boolean` | `false` | Use VLM enrichment for formulas and figures (requires VLM to be configured). |
 | `text_offset` | `integer` | `0` | Character offset at which the Markdown page starts. |
 | `max_chars` | `integer \| null` | `20000` | Maximum Markdown characters to return, capped at 20,000. Pass ``null`` for the complete text. |
-| `find` | `string \| null` | `null` | Word or phrase to look for in the Markdown, such as a quotation to check. The page then starts just before the first match at or after ``text_offset``, and ``find_matches`` lists up to 20 matches with their ``offset`` and ``end``; pass the last one's ``end`` as ``text_offset`` for the rest. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens and words hyphenated at a line break; ``exact`` marks a verbatim match. ``find_total`` 0 means no match from ``text_offset`` on. |
+| `find` | `string \| null` | `null` | Word or phrase to look for in the Markdown, such as a quotation to check. The page then starts just before the first match at or after ``text_offset``, and ``find_matches`` lists up to 20 matches with their ``offset`` and ``end``; pass the last one's ``end`` as ``text_offset`` for the rest. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens, and hyphens and dashes between letters; ``exact`` marks a verbatim match. ``find_total`` 0 means no match from ``text_offset`` on. |
 
 **Returns**
 

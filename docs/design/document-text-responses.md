@@ -39,11 +39,13 @@ Matching (`_text_find.find_in_text`) runs two passes over the text from
 1. Verbatim occurrences of `find`, reported with `exact: true`.
 2. Occurrences after normalising both sides, reported with `exact: false`
    where they do not overlap a verbatim one, so no span is counted twice.
-   Normalising removes soft hyphens, joins a hyphen followed by a line break
-   and a lowercase letter, collapses whitespace runs (no-break spaces and
-   line breaks included) to one space, maps curly quotes and primes to
-   straight quotes and Unicode hyphens, en and em dashes and the minus sign
-   to `-`, and folds case.
+   Normalising removes a soft hyphen together with any whitespace after it,
+   and removes a hyphen or dash that has a letter directly before it and a
+   letter after it once whitespace is skipped, together with that
+   whitespace (#868). It collapses whitespace runs (no-break spaces and line
+   breaks included) to one space, maps curly quotes and primes to straight
+   quotes, maps every other Unicode hyphen, en or em dash and minus sign to
+   `-`, and folds case.
 
 Normalising keeps, for each character it produces, the offset of the
 original character it came from, so every match is reported in offsets of the
@@ -75,14 +77,19 @@ matches in `find_matches`, inside the same cap of 20, and `find_total` counts
 both. Description first keeps stepping useful: claims matches repeat on every
 call, while description matches move on with `text_offset`.
 
-Docling's Markdown leaves two common artefacts these rules do not join, both
-seen in this project's cached conversions on 2026-12-06. A paragraph is
-joined into one line, so a hyphen that ended a line inside it stays as `-`
-and a space (`risk- based`); and a soft hyphen usually comes followed by
-whitespace. A hyphen followed by a line break and a lowercase letter also
-occurs, less often, and is joined. `-` plus a space
-before a lowercase letter is ambiguous between a broken word and a broken
-compound (`risk-based`), so both cases are left as written; #868 tracks
-them. The fixtures under `tests/fixtures/docling/` hold real conversion
-excerpts with artefacts that do occur: double-spaced justified text and a
-sentence split at a page break.
+The hyphen rule follows what docling writes. It joins each paragraph into one
+line, so a hyphen that ended a line inside it is left followed by a space
+(`risk- based`, `https://www.us- cert.gov`), and a soft hyphen usually comes
+followed by whitespace. Neither form shows whether the hyphen belonged to a
+compound (`risk-based`) or broke a word (`communi- cation`), so the rule
+removes it between letters on both sides of the match: `risk- based`,
+`risk-based` and `riskbased` all normalise to `riskbased`, and
+`communi- cation` to `communication`. A "letter" is `[^\W\d_]`. A hyphen or
+dash next to a digit or any other non-letter is kept, folded to `-`, so a
+sign or a range never disappears: `-5` does not match `5`, and `2010–2020`
+matches `2010-2020`. The cost is that a hyphen left with a space before a
+digit (`M- 19-03`) still does not match `M-19-03`.
+
+The fixtures under `tests/fixtures/docling/` hold real conversion excerpts
+with these artefacts: double-spaced justified text, a sentence split at a
+page break, and hyphens left with a space after them.

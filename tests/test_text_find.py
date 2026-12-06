@@ -65,11 +65,51 @@ def test_line_break_hyphenation_is_joined() -> None:
     assert _spans(text, "hyphenated word") == [("hyphen-\nated word", False)]
 
 
-def test_hyphen_before_a_capital_on_the_next_line_is_kept() -> None:
-    text = "the Anglo-\nSaxon chronicle"
+def test_hyphen_between_letters_joins_whatever_the_case() -> None:
+    text = "the Smith-\nJones chronicle"
 
-    assert _spans(text, "anglo- saxon") == [("Anglo-\nSaxon", False)]
-    assert _spans(text, "anglosaxon") == []
+    assert _spans(text, "smithjones") == [("Smith-\nJones", False)]
+    assert _spans(text, "Smith-Jones") == [("Smith-\nJones", False)]
+
+
+def test_hyphen_left_with_a_space_matches_the_compound() -> None:
+    """Docling leaves ``risk- based`` where a line broke at the hyphen (#868)."""
+    text = "a risk- based approach and a risk-based one"
+
+    assert _spans(text, "risk-based approach") == [("risk- based approach", False)]
+    assert _spans(text, "risk-based") == [
+        ("risk- based", False),
+        ("risk-based", True),
+    ]
+
+
+def test_word_broken_with_a_hyphen_and_a_space_matches_the_word() -> None:
+    assert _spans("good communi- cation", "communication") == [
+        ("communi- cation", False)
+    ]
+
+
+def test_soft_hyphen_followed_by_a_space_is_removed_with_it() -> None:
+    text = f"the infor{SOFT_HYPHEN} mation model"
+
+    assert _spans(text, "information model") == [
+        (f"infor{SOFT_HYPHEN} mation model", False)
+    ]
+
+
+def test_a_sign_never_disappears() -> None:
+    text = "a drop of 5 degrees, x5 and x 5"
+
+    assert _spans(text, "-5") == []
+    assert _spans(text, "of -5 degrees") == []
+    assert _spans(text, "x-5") == []
+
+
+def test_a_range_matches_across_dash_style() -> None:
+    text = f"from 2010{EN_DASH}2020"
+
+    assert _spans(text, "2010-2020") == [(f"2010{EN_DASH}2020", False)]
+    assert _spans(text, "20102020") == []
 
 
 def test_whitespace_runs_and_no_break_spaces_collapse() -> None:
@@ -174,3 +214,28 @@ def test_real_conversion_sentence_split_at_a_page_break() -> None:
     assert text[matches[0].offset : matches[0].end] == (
         "divided into its\n\ntwo logical components"
     )
+
+
+def test_real_conversion_hyphen_left_with_a_space() -> None:
+    """A URL broken at its hyphen matches; one broken before a digit does not."""
+    text = (_DOCLING / "nist_sp800_207_references.md").read_text(encoding="utf-8")
+
+    letters = find_in_text(text, "https://www.whitehouse.gov/wp-content/uploads")
+    digits = find_in_text(text, "OMB Memorandum M-19-03")
+
+    assert len(letters) == 1
+    assert letters[0].exact is False
+    assert text[letters[0].offset : letters[0].end] == (
+        "https://www.whitehouse.gov/wp- content/uploads"
+    )
+    # A dash before a digit keeps its space, so this stays unmatched (#868).
+    assert digits == []
+
+
+def test_real_conversion_range_matches_across_dash_style() -> None:
+    text = (_DOCLING / "nist_sp800_207_front_matter.md").read_text(encoding="utf-8")
+
+    matches = find_in_text(text, f"NIST.SP.800{EN_DASH}207")
+
+    assert len(matches) == 1
+    assert text[matches[0].offset : matches[0].end] == "NIST.SP.800-207"
