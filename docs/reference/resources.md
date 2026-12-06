@@ -27,6 +27,18 @@ Use when finding or identifying books and book chapters through Open Library and
 
 File listing for scholar-books
 
+## `scholar-delegation/SKILL.md`
+
+`skill://scholar-delegation/SKILL.md` (text/markdown)
+
+Use when running research with several agents, such as a lead that hands parts of a question to other agents or agents that search in parallel; covers agent briefs, pacing on the shared Semantic Scholar budget, raw-text reads, when a record may close, relayed findings, the merge scan, and independent review.
+
+## `scholar-delegation/_manifest`
+
+`skill://scholar-delegation/_manifest` (application/json)
+
+File listing for scholar-delegation
+
 ## `scholar-full-text/SKILL.md`
 
 `skill://scholar-full-text/SKILL.md` (text/markdown)
@@ -79,7 +91,7 @@ File listing for scholar-standards
 
 `skill://scholar-workflow/SKILL.md` (text/markdown)
 
-Use when answering a research question from scholarly sources (papers, patents, books, standards); covers where to search, when a search counts as finished, how to check a zero result, and how to pace work across agents.
+Use when answering a research question from scholarly sources (papers, patents, books, standards); covers where to search, when a search counts as finished, how to check a zero result, and how to pace calls on a shared rate budget.
 
 ## `scholar-workflow/_manifest`
 
