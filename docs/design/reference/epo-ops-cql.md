@@ -8,6 +8,9 @@ generated:
   by: process:researching-references
   at: 2026-12-06T18:30:00+01:00
 stale_after: 2027-12-06T18:30:00+01:00
+verified:
+  - by: process:researching-references
+    at: 2026-12-06T19:15:00+01:00
 status: draft
 sources:
   - id: ops-guide
@@ -125,8 +128,11 @@ range](epo-ops-search.md)) and the date relations. `_build_cql` in
 
 - Classic Espacenet does not search stop words such as FOR, WITH, THE, BUT,
   AND, OF and ANY, and refuses apostrophes, hyphens and slashes in the
-  worldwide database. [source: espacenet-limitations] [unverified] for OPS:
-  the OPS guide says neither.
+  worldwide database. [source: espacenet-limitations] The OPS guide says
+  neither.
+- On OPS a stop word is not unmatchable: `ta="of"` matched 74,973,246
+  publications, about the whole database, rather than none. [observed:
+  `search_patents(query="of")` on the production server, 3.6.0, 2026-12-06]
 
 ### How names are stored
 
@@ -136,9 +142,11 @@ range](epo-ops-search.md)) and the date relations. `_build_cql` in
   [observed: the inventor names in the EPO biblio responses under
   `tests/fixtures/`; see also [EPO OPS bibliographic
   responses](epo-ops-biblio.md), "Parties in several name formats"]
-  [unverified] that the `in` and `pa` indexes search the same surname-first
-  form; the guide describes them only as "an inventor name" and "an
-  applicant name".
+- The `in` index matches the surname-first form as a phrase:
+  `in="Jason Thorne"` matched 4 publications and `in="Thorne Jason"` 105.
+  [observed: two `search_patents(inventor=...)` calls on the production
+  server, 3.6.0, 2026-12-06] [unverified] that `pa` behaves the same; the
+  guide describes it only as "an applicant name".
 
 ## Where this project departs from the subject
 
@@ -158,5 +166,5 @@ range](epo-ops-search.md)) and the date relations. `_build_cql` in
   word in each matches: the guide says only "title or abstract".
 - Whether OPS matches terms case-insensitively: not documented, and every
   query observed so far was lower case.
-- Whether a stop word such as "of" inside an `all` string is ignored or
-  makes the clause unmatchable on OPS. #819's follow-up probe settles it.
+- Whether a stop word inside an `all` string is ignored, as the lone `of`
+  above suggests, or matched; either way it does not empty the result.
