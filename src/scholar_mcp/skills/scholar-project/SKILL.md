@@ -116,8 +116,8 @@ Research project: <the question, in one line>. Records: <where they are>.
 - Close the open items before new work. Follow a job handle that still
   answers to its result. One from an earlier session has usually expired,
   because the server keeps job records only for a limited time; then
-  rerun the search from the logged query, in the same service. A search that never finished has no outcome yet, whatever the
-  notes say.
+  rerun the search from the logged query, in the same service. A search
+  that never finished has no outcome yet, whatever the notes say.
 - Treat the earlier session's notes and conclusions as drifted. Before
   writing from one, re-read the passage the ledger points to, not the
   note.
