@@ -56,8 +56,13 @@ arXiv ID. It requires every tool it names, all of which every deployment
 registers. `scholar-full-text` covers reading papers in full: which fetch
 tool to use, paged Markdown, library copies, checking that a copy is the
 right work, and copies to request. It requires the four write-tagged PDF
-tools, so a read-only server does not serve it. The skills for patents,
-books and standards are added by #824's later pull requests.
+tools, so a read-only server does not serve it. `scholar-patents` covers
+EPO patents: numbers, kind codes and families, query shape, reading claims
+and descriptions, legal events, and the literature patents cite or are
+cited by. It requires the three read-only patent tools, so a server without
+EPO credentials does not serve it; `fetch_patent_pdf`, which also needs
+write mode, stays out of it. The skills for books and standards are added
+by #824's later pull requests.
 
 Three rules keep a skill from describing a tool the deployment hides:
 

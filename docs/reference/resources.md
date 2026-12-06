@@ -39,6 +39,18 @@ Use when finding, identifying or following the citations of scholarly papers thr
 
 File listing for scholar-papers
 
+## `scholar-patents/SKILL.md`
+
+`skill://scholar-patents/SKILL.md` (text/markdown)
+
+Use when searching patents or prior art through the European Patent Office; covers patent numbers and families, query shape for `search_patents`, reading claims and descriptions, cited and citing literature, and what a zero or a busy EPO means.
+
+## `scholar-patents/_manifest`
+
+`skill://scholar-patents/_manifest` (application/json)
+
+File listing for scholar-patents
+
 ## `scholar-workflow/SKILL.md`
 
 `skill://scholar-workflow/SKILL.md` (text/markdown)
