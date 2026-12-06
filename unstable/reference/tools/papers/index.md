@@ -27,7 +27,7 @@ Answers directly in normal use. Should the call run long it continues in the bac
 
 **Returns**
 
-A mapping with `data` (list of papers) and `total`.
+A mapping with `data` (list of papers) and `total`. A query of six or more terms that matched fewer than ten papers also carries `hint`, advice to retry with fewer keywords.
 
 **Field sets:**
 

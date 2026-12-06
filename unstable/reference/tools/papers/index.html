@@ -2483,7 +2483,9 @@ the background and returns a job handle to poll with <code>get_job_result</code>
 </tbody>
 </table>
 <p><strong>Returns</strong></p>
-<p>A mapping with <code>data</code> (list of papers) and <code>total</code>.</p>
+<p>A mapping with <code>data</code> (list of papers) and <code>total</code>. A query of six
+or more terms that matched fewer than ten papers also carries
+<code>hint</code>, advice to retry with fewer keywords.</p>
 <!-- DOMAIN-EXAMPLE-search_papers-START -->
 <p><strong>Field sets:</strong></p>
 <ul>
