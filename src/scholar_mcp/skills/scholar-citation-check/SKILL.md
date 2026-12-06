@@ -63,10 +63,12 @@ passage cover how a sentence is written or corrected.
 - With no match, search a shorter, distinctive part of the quotation to
   find the passage, then compare the whole quotation with it and record
   each difference.
-- When no part is found either, suspect the conversion before the
-  source: text can be lost at a column or page break, in a table, or at
-  a cut-off end. Record "not in the conversion" and the claim as not
-  checked, never as not supported.
+- When no part is found either, check the conversion before the source:
+  read the text where the passage should be (its section or page, a
+  table, the end of the text). Where the conversion is broken or cut off
+  there, record "not in the conversion" and the claim as not checked.
+  Where it reads intact, the source does not hold the quotation: record
+  it as not supported.
 - Never answer a failed match by turning the quotation into a paraphrase.
   That moves it from a check settled by the text to one settled by
   judgement.

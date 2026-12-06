@@ -121,7 +121,8 @@ repeating them; the core requires only `get_job_result`, which this skill
 also requires, so the core is served wherever this skill is and the
 pointer never reaches a skill the deployment hides. `scholar-full-text`
 gains one line with it: a passage missing from a conversion is recorded
-as "not in the conversion", not as "not supported".
+as "not in the conversion" only where the conversion is broken or cut off
+there; where the text reads intact, the source does not hold the passage.
 
 Three rules keep a skill from describing a tool the deployment hides:
 
