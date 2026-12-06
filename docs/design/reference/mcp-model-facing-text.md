@@ -157,6 +157,10 @@ sources:
     title: FastMCP docs, Skills provider
     resource: https://gofastmcp.com/servers/providers/skills
     accessed: 2026-09-23
+  - id: fastmcp-pvl-core-skills
+    title: fastmcp-pvl-core, docs/reference/fastmcp-skills.md (Claude Code as the client; read from Claude Code's MCP documentation)
+    resource: https://github.com/pvliesdonk/fastmcp-pvl-core/blob/main/docs/reference/fastmcp-skills.md
+    accessed: 2026-12-06
   - id: mvm-design-baseline
     title: markdown-vault-mcp, docs/design/design.md (client-facing surface budget, before markdown-vault-mcp#1601)
     resource: https://github.com/pvliesdonk/markdown-vault-mcp/blob/a92b98f7511b5e09d38cc5a5deac92234c0bbd79/docs/design/design.md
@@ -459,7 +463,10 @@ skill turns these facts into a recipe; this page holds the evidence.
   NOT serve a skill that exceeds either limit". [source: sep-2640]
 - Host support as of 2026-09: prototypes in gemini-cli, codex and
   fast-agent; "Claude Code: prototyped internally at Anthropic; not yet
-  public". [source: sep-2640]
+  public". [source: sep-2640] Claude Code has since shipped it: as of
+  2026-12-06 skills over MCP are a public beta in Claude Code v2.1.331 and
+  later, and off by default for Team and Enterprise organisations until an
+  Owner turns them on. [source: fastmcp-pvl-core-skills]
 - FastMCP's `SkillsDirectoryProvider` (`mcp.add_provider(...)`) exposes a
   skill directory's files as `skill://<name>/...` resources plus a
   synthetic `skill://<name>/_manifest` JSON listing sizes and SHA-256

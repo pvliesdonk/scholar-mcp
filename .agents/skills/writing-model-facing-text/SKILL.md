@@ -91,7 +91,7 @@ a failure.
 | How it is implemented, links to framework docs | a `#` comment |
 | What comes back and each way the call ends, for the reader of the site | the `Returns:` and `Raises:` docstring sections: FastMCP strips them from the wire, and `scripts/gen_reference.py` publishes them on the tool's reference page, so they are held to site quality |
 | Policy the client enforces (confirm before deleting) | nowhere on the server: the client owns the human in the loop |
-| A long procedure, worked examples, a workflow that spans many calls | a skill served over MCP (SEP-2640; FastMCP's `SkillsDirectoryProvider`), pointed at from instructions; never the only home of a fact a call depends on |
+| A long procedure, worked examples, a workflow that spans many calls | a skill under `src/<package>/skills/`, served over MCP (SEP-2640), pointed at from instructions; never the only home of a fact a call depends on |
 
 ## Recipe: a tool
 
@@ -132,17 +132,26 @@ drops the snippet when a required tool is hidden, so name the tools in
 
 ## Skills served over MCP
 
-SEP-2640 (Final) ships a skill directory as `skill://<name>/SKILL.md`
-resources, and FastMCP's `SkillsDirectoryProvider` does the same today
-under a URI shape the working group is still reconciling. A host that
-implements it shows the model the skill's name and description and loads
-the body only when the model asks; any other client sees ordinary
-resources, and every host treats the body as untrusted text the user may
-decline to load. So a skill is where the long workflow goes, and its
-frontmatter description follows the tool-description recipe above. It is
-never where the one sentence a call depends on goes: that stays in the
-description, the parameter or the result, and instructions may name the
-skill's URI for hosts that can read it.
+SEP-2640 (Final) exposes each file of a skill folder as a `skill://` resource.
+A generated server serves every folder under `src/<package>/skills/`:
+`make_server` hands that folder to pvl-core's `register_skills`
+(`docs/contribute/served-skills.md`). A host that implements the
+extension shows the model the skill's name and description and loads the
+body only when the model asks; any other client sees ordinary resources,
+and every host treats the body as untrusted text the user may decline to
+load. So a skill is where the long workflow goes, and its frontmatter
+description follows the tool-description recipe above. It is never where
+the one sentence a call depends on goes: that stays in the description,
+the parameter or the result, and instructions may name the skill's URI
+for hosts that can read it.
+
+A skill about tools a deployment can hide names them in its frontmatter
+as `metadata.requires-tools`: one string of tool names separated by spaces
+(`requires-tools: search read`), never a YAML list. pvl-core serves the
+skill only while every named tool is exposed after tag visibility and the
+operator's tool allow- and denylist. An instructions snippet that names a
+gated skill's URI passes the same tools as `requires_tools=`, so the
+pointer goes when the skill does.
 
 The test case is markdown-vault-mcp's PARA guide (about 4,500 words):
 a folder layout, a frontmatter
@@ -150,9 +159,9 @@ schema per note type, a five-stage capture-to-archive loop and the tool
 sequence for each stage. No call depends on any of it, so none of it
 belongs in a tool description or in instructions, which already cannot
 hold it; the model needs all of it the moment a user says "run my PARA
-vault". That is a skill: `skills/para/SKILL.md` served by the provider,
-one instructions sentence naming its URI, and the tool descriptions
-unchanged. The same holds for a Zettelkasten or research-workflow guide.
+vault". That is a skill: `src/<package>/skills/para/SKILL.md`, one
+instructions sentence naming its URI, and the tool descriptions unchanged.
+The same holds for a Zettelkasten or research-workflow guide.
 
 ## Recipe: a resource or prompt
 

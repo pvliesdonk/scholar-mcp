@@ -69,3 +69,4 @@ gh secret set CLAUDE_CODE_OAUTH_TOKEN
 - [Template updates](template-updates.md): applying the weekly template update.
 - [Repository protection](repository-protection.md): rulesets, required checks and bypass.
 - [Integration branches](integration-branches.md): landing an epic as one merge.
+- [Served skills](served-skills.md): serving agent skills from the package over MCP.
