@@ -735,6 +735,71 @@ def test_only_the_first_of_two_books_isbns_is_indexed(tmp_path: Path) -> None:
     assert index.find_by_isbn("9780306406157") is None
 
 
+_VOLUME_ISBN = "9780306406157"
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "@incollection{part, title = {A Chapter}, booktitle = {A Handbook}",
+        "@inproceedings{part, title = {A Paper}, booktitle = {Proc. Widgets}",
+        "@conference{part, title = {A Paper}, booktitle = {Proc. Widgets}",
+        "@inbook{part, title = {A Handbook}, chapter = {3}",
+        "@inreference{part, title = {Widget}, booktitle = {The Encyclopedia}",
+        "@suppbook{part, title = {Foreword}",
+        "@suppcollection{part, title = {Introduction}",
+        "@misc{part, title = {A Chapter}, booktitle = {A Handbook}",
+        "@article{part, title = {A Paper}, booktitle = {Proc. Widgets}",
+    ],
+    ids=[
+        "incollection",
+        "inproceedings",
+        "conference",
+        "inbook",
+        "inreference",
+        "suppbook",
+        "suppcollection",
+        "misc-with-booktitle",
+        "article-with-booktitle",
+    ],
+)
+def test_a_part_of_a_volume_is_not_found_by_the_volumes_isbn(
+    tmp_path: Path, entry: str
+) -> None:
+    """A part's ISBN names its volume, so it never stands for the book (#817)."""
+    index = _index_of(tmp_path, entry + ", isbn = {978-0-306-40615-7}}")
+    part = _indexed(index, "part")
+    assert part.is_part
+    assert part.isbn == _VOLUME_ISBN
+    assert index.find_by_isbn(_VOLUME_ISBN) is None
+
+
+@pytest.mark.parametrize(
+    "entry_type", ["book", "techreport", "manual", "proceedings", "collection"]
+)
+def test_a_whole_volume_with_its_own_isbn_is_found(
+    tmp_path: Path, entry_type: str
+) -> None:
+    """A book, a report with its own ISBN or a whole volume still matches."""
+    index = _index_of(
+        tmp_path, "@" + entry_type + "{whole, isbn = {978-0-306-40615-7}}"
+    )
+    assert not _indexed(index, "whole").is_part
+    assert index.find_by_isbn(_VOLUME_ISBN) is _indexed(index, "whole")
+
+
+def test_the_volume_wins_its_isbn_over_a_part_written_before_it(
+    tmp_path: Path,
+) -> None:
+    """File order no longer decides between a volume and one of its parts."""
+    index = _index_of(
+        tmp_path,
+        "@incollection{part, booktitle = {A Handbook}, isbn = {9780306406157}}\n"
+        "@book{volume, title = {A Handbook}, isbn = {0-306-40615-2}}",
+    )
+    assert index.find_by_isbn(_VOLUME_ISBN) is _indexed(index, "volume")
+
+
 def test_jabref_escaped_comma_in_keywords_is_split(tmp_path: Path) -> None:
     """JabRef may escape a separator as ``\\,``; the loader splits at it anyway."""
     index = _index_of(tmp_path, r"@misc{k, keywords = {safety\, widgets; preview}}")
