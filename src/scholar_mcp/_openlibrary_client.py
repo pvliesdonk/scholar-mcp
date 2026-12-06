@@ -1,4 +1,9 @@
-"""Open Library API client for book metadata."""
+"""Open Library API client for book metadata.
+
+Which statuses Open Library answers for a missing record, and what it
+documents about rate limits, is recorded in
+``docs/design/reference/openlibrary-error-statuses.md``.
+"""
 
 from __future__ import annotations
 

@@ -4,6 +4,15 @@ Newest first. One entry per research pass.
 
 ## 2026-12-06
 
+### Open Library answers for missing records and rate limits
+
+New page [Open Library answers for missing records and rate limits](openlibrary-error-statuses.md)
+for #835, from eight unkeyed requests for records that do not exist and
+Open Library's developers page. Every missing record answered 404 or an
+empty 200, none 5xx, so reading a 5xx or 429 as "no answer" loses no
+`not_found`. The page documents 1 request per second unidentified and 3
+identified, and no status code for going over.
+
 ### Semantic Scholar API: one DOI per paper
 
 [Semantic Scholar API](semantic-scholar-api.md) gains "One DOI per paper"
