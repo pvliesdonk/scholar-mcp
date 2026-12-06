@@ -14,6 +14,8 @@ A library copy is the operator's own file, returned in place with source `librar
 
 A PDF already in the cache or the library needs no download; a fresh download usually takes 10-30 seconds and may be returned as a background job handle instead.
 
+Draws on the shared Semantic Scholar rate budget.
+
 **Parameters**
 
 | Name         | Type     | Default  | Description                                  |
@@ -98,6 +100,8 @@ VLM and standard results are cached separately (`<name>.md` vs `<name>_vlm.md`),
 
 Markdown is returned in pages of at most 20,000 characters. When `next_offset` is present, call this tool again with that value as `text_offset`; the cached conversion makes later pages inexpensive. Set `max_chars` to null only when the client can accept the complete document in one response.
 
+Draws on the shared Semantic Scholar rate budget.
+
 **Parameters**
 
 | Name          | Type              | Default  | Description                                                                                                                                               |
@@ -180,6 +184,8 @@ The response body must begin with `%PDF-` before it is cached or sent to docling
 Create a one-time link for uploading a PDF this server cannot fetch.
 
 Use it when this server could not fetch a paper's PDF and the user can download it through their own library. Send the file as the body of an HTTP PUT to the returned `url`, outside the conversation. Never read it into the conversation. With an identifier, call `fetch_and_convert` with the same identifier once the upload is done. Without one, call `convert_pdf_to_markdown` with the returned `pdf_path`. If a converted paper turns out to be the wrong document, call this tool again with replace=true: the stored PDF and its conversion are removed at once.
+
+With an identifier, resolving it draws on the shared Semantic Scholar rate budget.
 
 **Parameters**
 

@@ -10,6 +10,8 @@ Usually completes in a few seconds. Returns at most 100 papers per call; a large
 
 Answers directly in normal use. Should the call run long it continues in the background and returns a job handle to poll with `get_job_result`.
 
+Draws on the shared Semantic Scholar rate budget.
+
 **Parameters**
 
 | Name              | Type                             | Default       | Description                                                                                                                                                                                                               |
@@ -45,6 +47,8 @@ A cached paper answers immediately. Otherwise the record is fetched and enriched
 
 When the server's personal library (documents the operator obtained by hand) holds the paper, matched by its DOI or arXiv ID, the record also carries `library`: the entry's `citekey` plus a `file_exists` flag checked when the call is made.
 
+Draws on the shared Semantic Scholar rate budget.
+
 **Parameters**
 
 | Name         | Type     | Default  | Description                                                                                                   |
@@ -72,6 +76,8 @@ If *identifier* looks like a numeric S2 author ID, fetches the author directly. 
 A direct lookup returns one page of publications, `limit` long from `offset`; `next_offset` is present when more follow. Semantic Scholar can list fewer publications than `paperCount`, so the last page may end short of that count.
 
 Answers directly in normal use. Should the call run long it continues in the background and returns a job handle to poll with `get_job_result`.
+
+Draws on the shared Semantic Scholar rate budget.
 
 **Parameters**
 

@@ -16,18 +16,18 @@ When EPO reports itself busy this waits for it to clear, which can take a few mi
 
 **Parameters**
 
-| Name                 | Type                                | Default         | Description                                                                                                                      |
-| -------------------- | ----------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `query`              | `string \| null`                    | `null`          | Keyword search over patent titles and abstracts. Optional; omit when searching purely by inventor, applicant, CPC code, or date. |
-| `cpc_classification` | `string \| null`                    | `null`          | CPC classification code to filter by, such as `"H01M10/00"` for lithium-ion batteries.                                           |
-| `applicant`          | `string \| null`                    | `null`          | Applicant (assignee) name to filter by.                                                                                          |
-| `inventor`           | `string \| null`                    | `null`          | Inventor name to filter by.                                                                                                      |
-| `date_from`          | `string \| null`                    | `null`          | Earliest date (`YYYY-MM-DD`).                                                                                                    |
-| `date_to`            | `string \| null`                    | `null`          | Latest date (`YYYY-MM-DD`).                                                                                                      |
-| `date_type`          | `publication \| filing \| priority` | `"publication"` | Date field to apply the range to: `"publication"`, `"filing"` or `"priority"`.                                                   |
-| `jurisdiction`       | `string \| null`                    | `null`          | Restrict to a single patent authority, such as `"EP"`, `"WO"` or `"US"`.                                                         |
-| `limit`              | `integer`                           | `10`            | Maximum results to return (default 10, max 100).                                                                                 |
-| `offset`             | `integer`                           | `0`             | Pagination offset (0-based).                                                                                                     |
+| Name                 | Type                                | Default         | Description                                                                                                                                                                                                                |
+| -------------------- | ----------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `query`              | `string \| null`                    | `null`          | Keywords searched in patent titles and abstracts; every word must appear, in any order. Put a phrase in double quotes to match it exactly. Optional; omit when searching purely by inventor, applicant, CPC code, or date. |
+| `cpc_classification` | `string \| null`                    | `null`          | CPC classification code to filter by, such as `"H01M10/00"` for lithium-ion batteries.                                                                                                                                     |
+| `applicant`          | `string \| null`                    | `null`          | Applicant (assignee) name to filter by; every word must appear, in any order.                                                                                                                                              |
+| `inventor`           | `string \| null`                    | `null`          | Inventor name to filter by; every word must appear, in any order.                                                                                                                                                          |
+| `date_from`          | `string \| null`                    | `null`          | Earliest date (`YYYY-MM-DD`).                                                                                                                                                                                              |
+| `date_to`            | `string \| null`                    | `null`          | Latest date (`YYYY-MM-DD`).                                                                                                                                                                                                |
+| `date_type`          | `publication \| filing \| priority` | `"publication"` | Date field to apply the range to: `"publication"`, `"filing"` or `"priority"`.                                                                                                                                             |
+| `jurisdiction`       | `string \| null`                    | `null`          | Restrict to a single patent authority, such as `"EP"`, `"WO"` or `"US"`.                                                                                                                                                   |
+| `limit`              | `integer`                           | `10`            | Maximum results to return (default 10, max 100).                                                                                                                                                                           |
+| `offset`             | `integer`                           | `0`             | Pagination offset (0-based).                                                                                                                                                                                               |
 
 **Returns**
 
@@ -48,6 +48,8 @@ Get detailed information about a single patent.
 Accepts patent numbers in any format (EP, WO, US, etc.). By default returns bibliographic data only; use the sections parameter to request additional detail (claims, description, family members, legal status, cited references). Claims and description come as Markdown: one numbered block per claim, and description paragraphs under `##` section headings with their paragraph numbers (`[0001]`). The description is paged; when `next_offset` is present, call again with that value as `text_offset`. Claims and description are null when EPO holds no full text for the publication; `fetch_patent_pdf` then has the document. When sections includes 'citations', non-patent literature references are resolved on a best-effort basis: one with a DOI or arXiv ID to a Semantic Scholar `paper`, otherwise one with an ISBN to an Open Library `book`. A reference with neither may carry a title-matched `candidate` with `confidence: "unconfirmed"`: verify it before citing it. Every reference keeps its raw citation string, plus its `isbn` when it has one.
 
 When EPO reports itself busy this waits for it to clear, which can take a few minutes, so the call may answer with a job handle to poll using `get_job_result` rather than the result itself. Do not reason about EPO throttle states yourself.
+
+With `citations`, resolving the cited papers draws on the shared Semantic Scholar rate budget.
 
 **Parameters**
 

@@ -2549,7 +2549,7 @@ claude<span class="w"> </span>mcp<span class="w"> </span>add<span class="w"> </s
 <p>Find the three most cited papers on retrieval-augmented generation and show how they cite each other.</p>
 </blockquote>
 <p>That uses search and the citation graph. PDF download and conversion need write mode and a docling-serve; <a href="../../use/pdf-conversion/">PDF conversion</a> covers both.</p>
-<p>Claude Code receives the <code>scholar-workflow</code> skill from the server over MCP. From the next stable release, the plugin no longer bundles a copy. A client or setup that does not support skills over MCP does not get it: <code>claude -p</code>, cloud sessions, the Agent SDK, and Team or Enterprise organisations until an Owner turns on skills over MCP.</p>
+<p>Claude Code receives the server's skills over MCP: <code>scholar-workflow</code> on research method, and one skill each for papers, full text, patents, books and standards. The server offers a source skill only when it exposes the tools that skill names, so a read-only server leaves out <code>scholar-full-text</code> and a server without EPO credentials leaves out <code>scholar-patents</code>. From the next stable release, the plugin no longer bundles a copy. A client or setup that does not support skills over MCP does not get it: <code>claude -p</code>, cloud sessions, the Agent SDK, and Team or Enterprise organisations until an Owner turns on skills over MCP.</p>
 <!-- DOMAIN-CLAUDE-CODE-FIRST-TASK-END -->
 
 <h2 id="next">Next<a class="headerlink" href="#next" title="Permanent link">&para;</a></h2>

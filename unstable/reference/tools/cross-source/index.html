@@ -2425,6 +2425,8 @@ hand) holds a paper or book, its record carries <code>library</code>: the entry'
 <code>citekey</code> plus a <code>file_exists</code> flag checked when the call is made.
 Papers match by the DOI or arXiv ID in their <code>externalIds</code>, which the
 <code>compact</code> field set leaves out; books match by ISBN.</p>
+<p>Paper identifiers draw on the shared Semantic Scholar rate budget; patent
+numbers and ISBNs do not.</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>
@@ -2473,6 +2475,7 @@ requested enrichment fields. Results are cached for 30 days.</p>
 <p>A cached record answers immediately. Should the lookup run long it
 continues in the background and returns a job handle to poll with
 <code>get_job_result</code>.</p>
+<p>Draws on the shared Semantic Scholar rate budget.</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>

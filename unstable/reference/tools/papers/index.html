@@ -2437,6 +2437,7 @@
 a larger <code>limit</code> is capped at 100, so page further with <code>offset</code>.</p>
 <p>Answers directly in normal use. Should the call run long it continues in
 the background and returns a job handle to poll with <code>get_job_result</code>.</p>
+<p>Draws on the shared Semantic Scholar rate budget.</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>
@@ -2533,6 +2534,7 @@ a job handle to poll with <code>get_job_result</code>.</p>
 hand) holds the paper, matched by its DOI or arXiv ID, the record also
 carries <code>library</code>: the entry's <code>citekey</code> plus a <code>file_exists</code> flag
 checked when the call is made.</p>
+<p>Draws on the shared Semantic Scholar rate budget.</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>
@@ -2578,6 +2580,7 @@ can list fewer publications than <code>paperCount</code>, so the last page may e
 short of that count.</p>
 <p>Answers directly in normal use. Should the call run long it continues in
 the background and returns a job handle to poll with <code>get_job_result</code>.</p>
+<p>Draws on the shared Semantic Scholar rate budget.</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>

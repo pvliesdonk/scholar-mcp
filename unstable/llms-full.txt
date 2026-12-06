@@ -368,7 +368,7 @@ The key is optional: without one, requests share Semantic Scholar's public capac
 
 That uses search and the citation graph. PDF download and conversion need write mode and a docling-serve; [PDF conversion](https://pvliesdonk.github.io/scholar-mcp/unstable/use/pdf-conversion/index.md) covers both.
 
-Claude Code receives the `scholar-workflow` skill from the server over MCP. From the next stable release, the plugin no longer bundles a copy. A client or setup that does not support skills over MCP does not get it: `claude -p`, cloud sessions, the Agent SDK, and Team or Enterprise organisations until an Owner turns on skills over MCP.
+Claude Code receives the server's skills over MCP: `scholar-workflow` on research method, and one skill each for papers, full text, patents, books and standards. The server offers a source skill only when it exposes the tools that skill names, so a read-only server leaves out `scholar-full-text` and a server without EPO credentials leaves out `scholar-patents`. From the next stable release, the plugin no longer bundles a copy. A client or setup that does not support skills over MCP does not get it: `claude -p`, cloud sessions, the Agent SDK, and Team or Enterprise organisations until an Owner turns on skills over MCP.
 
 ## Next
 
@@ -1781,7 +1781,7 @@ Each caller may hold at most `SCHOLAR_MCP_JOBS_MAX_PER_SUBJECT` job records (256
 
 When Semantic Scholar throttles a tool that calls it, a plain MCP call returns a handle straight away, with a `retry_after_s` hint and a `reason` telling the caller to keep polling. The work may run for up to five sixths of `SCHOLAR_MCP_JOBS_RESULT_TTL_S` (about 50 minutes by default), and the reason gives that bound in minutes. It also says that a job still running has no answer yet, so its outcome is unknown. The original work keeps going inside the job, and a graph walk resumes at the node it had reached. If Semantic Scholar keeps refusing, the job completes before its record expires with `{"error": "rate_limited", "retryable": true}`. Other HTTP errors from Semantic Scholar come back as the tool's usual error response.
 
-Every client of the server shares one Semantic Scholar rate budget, because the server paces its requests and backs off as a single Semantic Scholar client, not per caller. Several agents searching in parallel through one server each wait longer. They don't finish sooner. The server's instructions say this at session start, so an agent can plan for it before the first throttle rather than learn it from a deferral.
+Every client of the server shares one Semantic Scholar rate budget, because the server paces its requests and backs off as a single Semantic Scholar client, not per caller. Several agents searching in parallel through one server each wait longer. They don't finish sooner. The server's instructions say this at session start, so an agent can plan for it before the first throttle rather than learn it from a deferral. Each tool that draws on the budget says so in its description, so an agent can tell which calls compete for it: `search_papers`, `get_paper`, `get_author`, `enrich_paper`, `recommend_papers`, the citation and graph tools, `fetch_paper_pdf` and `fetch_and_convert`; `batch_resolve` and `generate_citations` for their papers; `get_patent` with its `citations` section; and `create_upload_link` with an identifier.
 
 ## EPO traffic light
 
@@ -3237,6 +3237,8 @@ Usually completes in a few seconds. Returns at most 100 papers per call; a large
 
 Answers directly in normal use. Should the call run long it continues in the background and returns a job handle to poll with `get_job_result`.
 
+Draws on the shared Semantic Scholar rate budget.
+
 **Parameters**
 
 | Name              | Type                             | Default       | Description                                                                                                                                                                                                               |
@@ -3272,6 +3274,8 @@ A cached paper answers immediately. Otherwise the record is fetched and enriched
 
 When the server's personal library (documents the operator obtained by hand) holds the paper, matched by its DOI or arXiv ID, the record also carries `library`: the entry's `citekey` plus a `file_exists` flag checked when the call is made.
 
+Draws on the shared Semantic Scholar rate budget.
+
 **Parameters**
 
 | Name         | Type     | Default  | Description                                                                                                   |
@@ -3300,6 +3304,8 @@ A direct lookup returns one page of publications, `limit` long from `offset`; `n
 
 Answers directly in normal use. Should the call run long it continues in the background and returns a job handle to poll with `get_job_result`.
 
+Draws on the shared Semantic Scholar rate budget.
+
 **Parameters**
 
 | Name         | Type      | Default  | Description                                               |
@@ -3325,6 +3331,8 @@ Fetch papers that cite the given paper (forward citations).
 Returns at most 1000 citing papers per call; a larger `limit` is capped at 1000, so page further with `offset`.
 
 Paging deeply to satisfy `min_citations` can run long; such a call continues in the background and returns a job handle to poll with `get_job_result`.
+
+Draws on the shared Semantic Scholar rate budget.
 
 **Parameters**
 
@@ -3353,6 +3361,8 @@ Returns at most 1000 references per call; a larger `limit` is capped at 1000, so
 
 Should the call run long it continues in the background and returns a job handle to poll with `get_job_result`.
 
+Draws on the shared Semantic Scholar rate budget.
+
 **Parameters**
 
 | Name         | Type                          | Default     | Description                                  |
@@ -3374,7 +3384,7 @@ Traverse the citation graph from one or more seed papers.
 
 Performs BFS up to *depth* hops. Returns nodes (paper records) and directed edges. Hard-caps at *`max_nodes`* to prevent runaway expansion.
 
-Traversal makes one rate-limited request per node, so anything past a shallow, narrow graph runs long: expect a job handle to poll with `get_job_result` rather than the graph itself.
+Traversal makes one request per node against the shared Semantic Scholar rate budget, so anything past a shallow, narrow graph runs long: expect a job handle to poll with `get_job_result` rather than the graph itself.
 
 A Semantic Scholar throttle defers the same walk. Poll the job handle; the resumed graph does not mark the throttled request as partial.
 
@@ -3432,7 +3442,7 @@ Find the shortest citation path between two papers.
 
 Uses BFS over the citation/reference graph. Uses cached citation and reference lists to minimise API calls.
 
-The search walks outward one rate-limited request per node, so it commonly runs long and returns a job handle to poll with `get_job_result` rather than the path itself.
+The search walks outward one request per node against the shared Semantic Scholar rate budget, so it commonly runs long and returns a job handle to poll with `get_job_result` rather than the path itself.
 
 A Semantic Scholar throttle defers the same search. Poll the job handle; the resumed search does not mark the throttled request as partial.
 
@@ -3484,6 +3494,8 @@ Returns at most 500 recommendations; a larger `limit` is capped at 500.
 
 Answers directly in normal use. Should the call run long it continues in the background and returns a job handle to poll with `get_job_result`.
 
+Draws on the shared Semantic Scholar rate budget.
+
 **Parameters**
 
 | Name           | Type                          | Default      | Description                                    |
@@ -3515,6 +3527,8 @@ Identifiers fan out across three upstream sources, so a large batch runs long an
 
 When the server's personal library (documents the operator obtained by hand) holds a paper or book, its record carries `library`: the entry's `citekey` plus a `file_exists` flag checked when the call is made. Papers match by the DOI or arXiv ID in their `externalIds`, which the `compact` field set leaves out; books match by ISBN.
 
+Paper identifiers draw on the shared Semantic Scholar rate budget; patent numbers and ISBNs do not.
+
 **Parameters**
 
 | Name          | Type                          | Default      | Description                                                                                                                                                              |
@@ -3538,6 +3552,8 @@ Fetch OpenAlex metadata to supplement Semantic Scholar data.
 Resolves the paper's DOI from S2, then queries OpenAlex for the requested enrichment fields. Results are cached for 30 days.
 
 A cached record answers immediately. Should the lookup run long it continues in the background and returns a job handle to poll with `get_job_result`.
+
+Draws on the shared Semantic Scholar rate budget.
 
 **Parameters**
 
@@ -3574,6 +3590,8 @@ Looks first in this server's cache and in the operator's personal library, then 
 A library copy is the operator's own file, returned in place with source `library` and the entry's `citekey`; when Semantic Scholar has no record of the paper, `library_entry` carries the entry's own title, authors and identifiers.
 
 A PDF already in the cache or the library needs no download; a fresh download usually takes 10-30 seconds and may be returned as a background job handle instead.
+
+Draws on the shared Semantic Scholar rate budget.
 
 **Parameters**
 
@@ -3659,6 +3677,8 @@ VLM and standard results are cached separately (`<name>.md` vs `<name>_vlm.md`),
 
 Markdown is returned in pages of at most 20,000 characters. When `next_offset` is present, call this tool again with that value as `text_offset`; the cached conversion makes later pages inexpensive. Set `max_chars` to null only when the client can accept the complete document in one response.
 
+Draws on the shared Semantic Scholar rate budget.
+
 **Parameters**
 
 | Name          | Type              | Default  | Description                                                                                                                                               |
@@ -3742,6 +3762,8 @@ Create a one-time link for uploading a PDF this server cannot fetch.
 
 Use it when this server could not fetch a paper's PDF and the user can download it through their own library. Send the file as the body of an HTTP PUT to the returned `url`, outside the conversation. Never read it into the conversation. With an identifier, call `fetch_and_convert` with the same identifier once the upload is done. Without one, call `convert_pdf_to_markdown` with the returned `pdf_path`. If a converted paper turns out to be the wrong document, call this tool again with replace=true: the stored PDF and its conversion are removed at once.
 
+With an identifier, resolving it draws on the shared Semantic Scholar rate budget.
+
 **Parameters**
 
 | Name         | Type             | Default | Description                                                                                                       |
@@ -3821,6 +3843,8 @@ Papers are resolved through Semantic Scholar and can be enriched with OpenAlex a
 
 Enrichment fans out per paper, so a large batch can take a while; such a call answers with a job handle to poll using `get_job_result` instead of the citations themselves.
 
+Resolving papers draws on the shared Semantic Scholar rate budget; patent numbers do not.
+
 **Parameters**
 
 | Name              | Type                        | Default    | Description                                                                                                                                                                |
@@ -3867,18 +3891,18 @@ When EPO reports itself busy this waits for it to clear, which can take a few mi
 
 **Parameters**
 
-| Name                 | Type                                | Default         | Description                                                                                                                      |
-| -------------------- | ----------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `query`              | `string \| null`                    | `null`          | Keyword search over patent titles and abstracts. Optional; omit when searching purely by inventor, applicant, CPC code, or date. |
-| `cpc_classification` | `string \| null`                    | `null`          | CPC classification code to filter by, such as `"H01M10/00"` for lithium-ion batteries.                                           |
-| `applicant`          | `string \| null`                    | `null`          | Applicant (assignee) name to filter by.                                                                                          |
-| `inventor`           | `string \| null`                    | `null`          | Inventor name to filter by.                                                                                                      |
-| `date_from`          | `string \| null`                    | `null`          | Earliest date (`YYYY-MM-DD`).                                                                                                    |
-| `date_to`            | `string \| null`                    | `null`          | Latest date (`YYYY-MM-DD`).                                                                                                      |
-| `date_type`          | `publication \| filing \| priority` | `"publication"` | Date field to apply the range to: `"publication"`, `"filing"` or `"priority"`.                                                   |
-| `jurisdiction`       | `string \| null`                    | `null`          | Restrict to a single patent authority, such as `"EP"`, `"WO"` or `"US"`.                                                         |
-| `limit`              | `integer`                           | `10`            | Maximum results to return (default 10, max 100).                                                                                 |
-| `offset`             | `integer`                           | `0`             | Pagination offset (0-based).                                                                                                     |
+| Name                 | Type                                | Default         | Description                                                                                                                                                                                                                |
+| -------------------- | ----------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `query`              | `string \| null`                    | `null`          | Keywords searched in patent titles and abstracts; every word must appear, in any order. Put a phrase in double quotes to match it exactly. Optional; omit when searching purely by inventor, applicant, CPC code, or date. |
+| `cpc_classification` | `string \| null`                    | `null`          | CPC classification code to filter by, such as `"H01M10/00"` for lithium-ion batteries.                                                                                                                                     |
+| `applicant`          | `string \| null`                    | `null`          | Applicant (assignee) name to filter by; every word must appear, in any order.                                                                                                                                              |
+| `inventor`           | `string \| null`                    | `null`          | Inventor name to filter by; every word must appear, in any order.                                                                                                                                                          |
+| `date_from`          | `string \| null`                    | `null`          | Earliest date (`YYYY-MM-DD`).                                                                                                                                                                                              |
+| `date_to`            | `string \| null`                    | `null`          | Latest date (`YYYY-MM-DD`).                                                                                                                                                                                                |
+| `date_type`          | `publication \| filing \| priority` | `"publication"` | Date field to apply the range to: `"publication"`, `"filing"` or `"priority"`.                                                                                                                                             |
+| `jurisdiction`       | `string \| null`                    | `null`          | Restrict to a single patent authority, such as `"EP"`, `"WO"` or `"US"`.                                                                                                                                                   |
+| `limit`              | `integer`                           | `10`            | Maximum results to return (default 10, max 100).                                                                                                                                                                           |
+| `offset`             | `integer`                           | `0`             | Pagination offset (0-based).                                                                                                                                                                                               |
 
 **Returns**
 
@@ -3899,6 +3923,8 @@ Get detailed information about a single patent.
 Accepts patent numbers in any format (EP, WO, US, etc.). By default returns bibliographic data only; use the sections parameter to request additional detail (claims, description, family members, legal status, cited references). Claims and description come as Markdown: one numbered block per claim, and description paragraphs under `##` section headings with their paragraph numbers (`[0001]`). The description is paged; when `next_offset` is present, call again with that value as `text_offset`. Claims and description are null when EPO holds no full text for the publication; `fetch_patent_pdf` then has the document. When sections includes 'citations', non-patent literature references are resolved on a best-effort basis: one with a DOI or arXiv ID to a Semantic Scholar `paper`, otherwise one with an ISBN to an Open Library `book`. A reference with neither may carry a title-matched `candidate` with `confidence: "unconfirmed"`: verify it before citing it. Every reference keeps its raw citation string, plus its `isbn` when it has one.
 
 When EPO reports itself busy this waits for it to clear, which can take a few minutes, so the call may answer with a job handle to poll using `get_job_result` rather than the result itself. Do not reason about EPO throttle states yourself.
+
+With `citations`, resolving the cited papers draws on the shared Semantic Scholar rate budget.
 
 **Parameters**
 
@@ -4424,11 +4450,71 @@ None.
 
 A resource is data this server serves at a URI, for a client to attach to the conversation rather than for the model to call. In Claude Code, mention one as `@<server>:<uri>`, where `<server>` is the name you gave this server when you added it; a resource template takes its parameters in the URI.
 
+## `scholar-books/SKILL.md`
+
+`skill://scholar-books/SKILL.md` (text/markdown)
+
+Use when finding or identifying books and book chapters through Open Library and Google Books; covers ISBNs and Open Library IDs, title and author search, what an excerpt is and is not, and an upstream error against a book that does not exist.
+
+## `scholar-books/_manifest`
+
+`skill://scholar-books/_manifest` (application/json)
+
+File listing for scholar-books
+
+## `scholar-full-text/SKILL.md`
+
+`skill://scholar-full-text/SKILL.md` (text/markdown)
+
+Use when a paper has to be read in full rather than judged by its abstract; covers which fetch tool to use, reading paged Markdown to the end, library copies, checking that a copy is the right work, and what to do when no copy can be fetched.
+
+## `scholar-full-text/_manifest`
+
+`skill://scholar-full-text/_manifest` (application/json)
+
+File listing for scholar-full-text
+
+## `scholar-papers/SKILL.md`
+
+`skill://scholar-papers/SKILL.md` (text/markdown)
+
+Use when finding, identifying or following the citations of scholarly papers through Semantic Scholar; covers paper identifiers and versions, query shape for `search_papers`, forward and backward citations, recommendations and citation output.
+
+## `scholar-papers/_manifest`
+
+`skill://scholar-papers/_manifest` (application/json)
+
+File listing for scholar-papers
+
+## `scholar-patents/SKILL.md`
+
+`skill://scholar-patents/SKILL.md` (text/markdown)
+
+Use when searching patents or prior art through the European Patent Office; covers patent numbers and families, query shape for `search_patents`, reading claims and descriptions, cited and citing literature, and what a zero or a busy EPO means.
+
+## `scholar-patents/_manifest`
+
+`skill://scholar-patents/_manifest` (application/json)
+
+File listing for scholar-patents
+
+## `scholar-standards/SKILL.md`
+
+`skill://scholar-standards/SKILL.md` (text/markdown)
+
+Use when identifying, finding or reading technical standards (NIST, IETF, W3C, ETSI, ISO, IEC, IEEE, Common Criteria, CEN/CENELEC); covers resolving a citation to its identifier, which bodies are searched live and which from a catalogue, editions and revisions, partial answers, and full text.
+
+## `scholar-standards/_manifest`
+
+`skill://scholar-standards/_manifest` (application/json)
+
+File listing for scholar-standards
+
 ## `scholar-workflow/SKILL.md`
 
 `skill://scholar-workflow/SKILL.md` (text/markdown)
 
-Use when the user asks you to search, retrieve, or reason about scholarly sources (papers, patents, books, or standards); guides tool selection, chaining, and cross-domain workflows.
+Use when answering a research question from scholarly sources (papers, patents, books, standards); covers where to search, when a search counts as finished, how to check a zero result, and how to pace work across agents.
 
 ## `scholar-workflow/_manifest`
 

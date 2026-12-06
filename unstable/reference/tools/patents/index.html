@@ -2483,7 +2483,7 @@ throttle states yourself.</p>
 <td><code>query</code></td>
 <td><code>string \| null</code></td>
 <td><code>null</code></td>
-<td>Keyword search over patent titles and abstracts. Optional; omit when searching purely by inventor, applicant, CPC code, or date.</td>
+<td>Keywords searched in patent titles and abstracts; every word must appear, in any order. Put a phrase in double quotes to match it exactly. Optional; omit when searching purely by inventor, applicant, CPC code, or date.</td>
 </tr>
 <tr>
 <td><code>cpc_classification</code></td>
@@ -2495,13 +2495,13 @@ throttle states yourself.</p>
 <td><code>applicant</code></td>
 <td><code>string \| null</code></td>
 <td><code>null</code></td>
-<td>Applicant (assignee) name to filter by.</td>
+<td>Applicant (assignee) name to filter by; every word must appear, in any order.</td>
 </tr>
 <tr>
 <td><code>inventor</code></td>
 <td><code>string \| null</code></td>
 <td><code>null</code></td>
-<td>Inventor name to filter by.</td>
+<td>Inventor name to filter by; every word must appear, in any order.</td>
 </tr>
 <tr>
 <td><code>date_from</code></td>
@@ -2583,6 +2583,8 @@ it has one.</p>
 few minutes, so the call may answer with a job handle to poll using
 <code>get_job_result</code> rather than the result itself. Do not reason about EPO
 throttle states yourself.</p>
+<p>With <code>citations</code>, resolving the cited papers draws on the shared
+Semantic Scholar rate budget.</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>

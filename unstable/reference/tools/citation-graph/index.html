@@ -2460,6 +2460,7 @@ at 1000, so page further with <code>offset</code>.</p>
 <p>Paging deeply to satisfy <code>min_citations</code> can run long; such a call
 continues in the background and returns a job handle to poll with
 <code>get_job_result</code>.</p>
+<p>Draws on the shared Semantic Scholar rate budget.</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>
@@ -2534,6 +2535,7 @@ continues in the background and returns a job handle to poll with
 1000, so page further with <code>offset</code>.</p>
 <p>Should the call run long it continues in the background and returns a
 job handle to poll with <code>get_job_result</code>.</p>
+<p>Draws on the shared Semantic Scholar rate budget.</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>
@@ -2582,9 +2584,9 @@ job handle to poll with <code>get_job_result</code>.</p>
 <p>Traverse the citation graph from one or more seed papers.</p>
 <p>Performs BFS up to <em>depth</em> hops. Returns nodes (paper records) and
 directed edges. Hard-caps at <em><code>max_nodes</code></em> to prevent runaway expansion.</p>
-<p>Traversal makes one rate-limited request per node, so anything past a
-shallow, narrow graph runs long: expect a job handle to poll with
-<code>get_job_result</code> rather than the graph itself.</p>
+<p>Traversal makes one request per node against the shared Semantic Scholar
+rate budget, so anything past a shallow, narrow graph runs long: expect a
+job handle to poll with <code>get_job_result</code> rather than the graph itself.</p>
 <p>A Semantic Scholar throttle defers the same walk. Poll the job handle;
 the resumed graph does not mark the throttled request as partial.</p>
 <p>A failed upstream request does not abort the walk. When one happens,
@@ -2691,9 +2693,9 @@ otherwise successful walk.</p>
 <p>Find the shortest citation path between two papers.</p>
 <p>Uses BFS over the citation/reference graph. Uses cached
 citation and reference lists to minimise API calls.</p>
-<p>The search walks outward one rate-limited request per node, so it
-commonly runs long and returns a job handle to poll with
-<code>get_job_result</code> rather than the path itself.</p>
+<p>The search walks outward one request per node against the shared
+Semantic Scholar rate budget, so it commonly runs long and returns a job
+handle to poll with <code>get_job_result</code> rather than the path itself.</p>
 <p>A Semantic Scholar throttle defers the same search. Poll the job handle;
 the resumed search does not mark the throttled request as partial.</p>
 <p>A failed upstream request does not abort the search. When one happens,

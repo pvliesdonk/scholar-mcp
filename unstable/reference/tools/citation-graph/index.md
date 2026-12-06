@@ -10,6 +10,8 @@ Returns at most 1000 citing papers per call; a larger `limit` is capped at 1000,
 
 Paging deeply to satisfy `min_citations` can run long; such a call continues in the background and returns a job handle to poll with `get_job_result`.
 
+Draws on the shared Semantic Scholar rate budget.
+
 **Parameters**
 
 | Name              | Type                          | Default     | Description                                                                                                                                                                                                                                                                                                                       |
@@ -37,6 +39,8 @@ Returns at most 1000 references per call; a larger `limit` is capped at 1000, so
 
 Should the call run long it continues in the background and returns a job handle to poll with `get_job_result`.
 
+Draws on the shared Semantic Scholar rate budget.
+
 **Parameters**
 
 | Name         | Type                          | Default     | Description                                  |
@@ -58,7 +62,7 @@ Traverse the citation graph from one or more seed papers.
 
 Performs BFS up to *depth* hops. Returns nodes (paper records) and directed edges. Hard-caps at *`max_nodes`* to prevent runaway expansion.
 
-Traversal makes one rate-limited request per node, so anything past a shallow, narrow graph runs long: expect a job handle to poll with `get_job_result` rather than the graph itself.
+Traversal makes one request per node against the shared Semantic Scholar rate budget, so anything past a shallow, narrow graph runs long: expect a job handle to poll with `get_job_result` rather than the graph itself.
 
 A Semantic Scholar throttle defers the same walk. Poll the job handle; the resumed graph does not mark the throttled request as partial.
 
@@ -116,7 +120,7 @@ Find the shortest citation path between two papers.
 
 Uses BFS over the citation/reference graph. Uses cached citation and reference lists to minimise API calls.
 
-The search walks outward one rate-limited request per node, so it commonly runs long and returns a job handle to poll with `get_job_result` rather than the path itself.
+The search walks outward one request per node against the shared Semantic Scholar rate budget, so it commonly runs long and returns a job handle to poll with `get_job_result` rather than the path itself.
 
 A Semantic Scholar throttle defers the same search. Poll the job handle; the resumed search does not mark the throttled request as partial.
 

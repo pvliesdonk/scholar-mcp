@@ -2513,6 +2513,7 @@ title, authors and identifiers.</p>
 <p>A PDF already in the cache or the library needs no download; a fresh
 download usually takes 10-30 seconds and may be returned as a
 background job handle instead.</p>
+<p>Draws on the shared Semantic Scholar rate budget.</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>
@@ -2651,6 +2652,7 @@ includes a <code>vlm_skip_reason</code> field explaining why.</p>
 <code>text_offset</code>; the cached conversion makes later pages inexpensive.
 Set <code>max_chars</code> to null only when the client can accept the complete
 document in one response.</p>
+<p>Draws on the shared Semantic Scholar rate budget.</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>
@@ -2800,6 +2802,8 @@ Without one, call <code>convert_pdf_to_markdown</code> with the returned <code>p
 If a converted paper turns out to be the wrong document, call this
 tool again with replace=true: the stored PDF and its conversion are
 removed at once.</p>
+<p>With an identifier, resolving it draws on the shared Semantic Scholar
+rate budget.</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>
