@@ -40,7 +40,9 @@ the background and returns a job handle to poll with ``get_job_result``.
 
 **Returns**
 
-A mapping with ``data`` (list of papers) and ``total``.
+A mapping with ``data`` (list of papers) and ``total``. A query of six
+or more terms that matched fewer than ten papers also carries
+``hint``, advice to retry with fewer keywords.
 
 <!-- DOMAIN-EXAMPLE-search_papers-START -->
 **Field sets:**
