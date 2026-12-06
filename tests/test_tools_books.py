@@ -553,13 +553,15 @@ async def test_recommend_books_serves_the_cache_as_a_mapping(
 
 
 @pytest.mark.respx(base_url=OL_BASE)
-async def test_recommend_books_upstream_failure_is_an_empty_mapping(
+async def test_recommend_books_upstream_failure_is_a_retryable_mapping(
     respx_mock: respx.MockRouter, mcp: FastMCP
 ) -> None:
     respx_mock.get("/subjects/algorithms.json").mock(return_value=httpx.Response(500))
     async with Client(mcp) as client:
         result = await client.call_tool("recommend_books", {"subject": "algorithms"})
-    assert result.structured_content == {"books": []}
+    assert result.structured_content is not None
+    assert result.structured_content["error"] == "upstream_error"
+    assert result.structured_content["retryable"] is True
 
 
 COVERS_BASE = "https://covers.openlibrary.org"
@@ -860,8 +862,18 @@ async def test_search_books_promotes_when_slow(service: Service, jobs: Jobs) -> 
 
 
 # ---------------------------------------------------------------------------
-# #815: an unreachable Open Library is a retryable upstream_error, not a fault
+# #815, #835: Open Library not answering is a retryable upstream_error, not a
+# fault and not an answer that holds nothing
 # ---------------------------------------------------------------------------
+
+
+# How the mock answers: no response, a server error, a rate limit.
+_NO_ANSWER: list[dict[str, Any]] = [
+    {"side_effect": httpx.ConnectError("reset")},
+    {"return_value": httpx.Response(503)},
+    {"return_value": httpx.Response(429)},
+]
+_NO_ANSWER_IDS = ["connect", "503", "429"]
 
 
 def _assert_unreachable_payload(data: dict[str, Any], identifier: str) -> None:
@@ -871,6 +883,7 @@ def _assert_unreachable_payload(data: dict[str, Any], identifier: str) -> None:
     assert data["retryable"] is True
 
 
+@pytest.mark.parametrize("failure", _NO_ANSWER, ids=_NO_ANSWER_IDS)
 @pytest.mark.parametrize(
     "identifier",
     ["9780201633610", "OL1168083W", "OL1429049M"],
@@ -882,8 +895,9 @@ async def test_get_book_reports_unreachable_open_library(
     mcp: FastMCP,
     caplog: pytest.LogCaptureFixture,
     identifier: str,
+    failure: dict[str, Any],
 ) -> None:
-    respx_mock.route().mock(side_effect=httpx.ConnectError("reset"))
+    respx_mock.route().mock(**failure)
     with caplog.at_level("INFO"):
         async with Client(mcp) as client:
             result = await client.call_tool("get_book", {"identifier": identifier})
@@ -891,27 +905,53 @@ async def test_get_book_reports_unreachable_open_library(
     assert not [r for r in caplog.records if r.levelname == "ERROR"]
 
 
+@pytest.mark.parametrize("failure", _NO_ANSWER, ids=_NO_ANSWER_IDS)
 @pytest.mark.respx(base_url=OL_BASE)
 async def test_search_books_reports_unreachable_and_caches_nothing(
-    respx_mock: respx.MockRouter, mcp: FastMCP
+    respx_mock: respx.MockRouter, mcp: FastMCP, failure: dict[str, Any]
 ) -> None:
     route = respx_mock.get("/search.json")
-    route.mock(side_effect=httpx.ConnectError("reset"))
+    route.mock(**failure)
     async with Client(mcp) as client:
         first = await client.call_tool("search_books", {"title": "Design Patterns"})
-        route.mock(return_value=httpx.Response(200, json=SAMPLE_SEARCH_RESPONSE))
+        route.mock(
+            return_value=httpx.Response(200, json=SAMPLE_SEARCH_RESPONSE),
+            side_effect=None,
+        )
         second = await client.call_tool("search_books", {"title": "Design Patterns"})
     _assert_unreachable_payload(json.loads(first.content[0].text), "Design Patterns")
     assert json.loads(second.content[0].text)["books"][0]["title"] == "Design Patterns"
 
 
+@pytest.mark.parametrize("failure", _NO_ANSWER, ids=_NO_ANSWER_IDS)
 @pytest.mark.respx(base_url=OL_BASE)
 async def test_recommend_books_reports_unreachable_open_library(
-    respx_mock: respx.MockRouter, mcp: FastMCP
+    respx_mock: respx.MockRouter, mcp: FastMCP, failure: dict[str, Any]
 ) -> None:
-    respx_mock.route().mock(side_effect=httpx.ReadTimeout("slow"))
+    respx_mock.route().mock(**failure)
     async with Client(mcp) as client:
         result = await client.call_tool(
             "recommend_books", {"subject": "machine learning"}
         )
     _assert_unreachable_payload(json.loads(result.content[0].text), "machine learning")
+
+
+@pytest.mark.respx(base_url=OL_BASE)
+async def test_get_book_by_work_reports_an_author_open_library_failed(
+    respx_mock: respx.MockRouter, mcp: FastMCP, service: Service
+) -> None:
+    """A work whose author lookup failed is not cached without that author."""
+    respx_mock.get("/works/OL1168083W.json").mock(
+        return_value=httpx.Response(200, json=SAMPLE_WORK_RESPONSE)
+    )
+    respx_mock.get("/works/OL1168083W/editions.json").mock(
+        return_value=httpx.Response(200, json={"entries": []})
+    )
+    respx_mock.get("/authors/OL239963A.json").mock(
+        return_value=httpx.Response(200, json=SAMPLE_AUTHOR_GAMMA)
+    )
+    respx_mock.get("/authors/OL239964A.json").mock(return_value=httpx.Response(503))
+    async with Client(mcp) as client:
+        result = await client.call_tool("get_book", {"identifier": "OL1168083W"})
+    _assert_unreachable_payload(json.loads(result.content[0].text), "OL1168083W")
+    assert await service.cache.get_book_by_work("OL1168083W") is None

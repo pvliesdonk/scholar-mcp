@@ -39,7 +39,7 @@ results themselves.
 ``{"books": [...]}``: records with title, authors, publisher,
 year, ISBNs, Open Library IDs, cover URL, and subjects; or
 ``{"error": "upstream_error", "retryable": true}`` when Open Library
-could not be reached.
+did not answer.
 
 <!-- DOMAIN-EXAMPLE-search_books-START -->
 At least one of `query`, `title`, or `author` must be provided.
@@ -109,7 +109,7 @@ when the call is made.
 
 The book record, or ``{"error": "not_found"}`` if not found, or
 ``{"error": "upstream_error", "retryable": true}`` when Open Library
-could not be reached. A book
+did not answer. A book
 the personal library holds also carries ``library``, ``{"citekey", "file_exists"}``; any other book has no such key.
 
 <!-- DOMAIN-EXAMPLE-get_book-START -->
@@ -199,7 +199,7 @@ topic, sorted by edition count (a proxy for popularity).
 ``{"books": [...]}``, book records sorted by popularity; the list
 is empty when Open Library knows no such subject.
 ``{"error": "upstream_error", "retryable": true}`` when Open Library
-could not be reached.
+did not answer.
 
 <!-- DOMAIN-EXAMPLE-recommend_books-START -->
 The response is `{"books": [...]}`, the same wrapper `search_books` uses; an unknown subject gives `{"books": []}`. Each record has the same shape as `search_books` results, with fields populated from the Open Library subject API (title, authors, Open Library work ID, cover URL). ISBN and edition fields are `null` since subject results are work-level.

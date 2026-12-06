@@ -1,4 +1,9 @@
-"""Open Library API client for book metadata."""
+"""Open Library API client for book metadata.
+
+Which statuses Open Library answers for a missing record, and what it
+documents about rate limits, is recorded in
+``docs/design/reference/openlibrary-error-statuses.md``.
+"""
 
 from __future__ import annotations
 
@@ -48,16 +53,18 @@ def _filter_by_author(docs: list[dict[str, Any]], author: str) -> list[dict[str,
 
 
 class OpenLibraryUnavailableError(Exception):
-    """Open Library sent no response: the connection failed or timed out.
+    """Open Library gave no answer to a request.
 
-    Distinct from an answer that holds nothing (``None`` or ``[]``): nobody
-    can say whether the book exists, so a tool must not report it as
-    ``not_found`` (#815).
+    Either no response came back (the connection failed or timed out, #815),
+    or the response was a server error or a rate limit, status 5xx or 429
+    (#835). Distinct from an answer that holds nothing (``None`` or ``[]``):
+    nobody can say whether the book exists, so a tool must not report it as
+    ``not_found`` or cache it as an empty result.
     """
 
 
 def openlibrary_unavailable_payload(identifier: str) -> dict[str, Any]:
-    """Map an unreachable Open Library to a payload distinct from ``not_found``.
+    """Map an unanswered Open Library request to a payload distinct from ``not_found``.
 
     Args:
         identifier: What the caller asked about: an ISBN, an Open Library ID,
@@ -72,7 +79,7 @@ def openlibrary_unavailable_payload(identifier: str) -> dict[str, Any]:
         "source": "openlibrary",
         "retryable": True,
         "detail": (
-            "Open Library could not be reached, so whether it holds this is "
+            "Open Library did not answer, so whether it holds this is "
             "unknown. The request was fine; retry it later."
         ),
     }
@@ -82,8 +89,9 @@ class OpenLibraryClient:
     """Thin async client for the Open Library API.
 
     Every method raises :class:`OpenLibraryUnavailableError` when Open Library
-    sends no response. ``None`` or ``[]`` means it answered and holds nothing,
-    or answered with an HTTP error status, which is logged.
+    sends no response, a server error (5xx) or a rate limit (429). ``None`` or
+    ``[]`` means it answered and holds nothing, or answered with another HTTP
+    error status, which is logged.
 
     Args:
         http_client: Pre-configured httpx.AsyncClient pointed at openlibrary.org.
@@ -104,19 +112,26 @@ class OpenLibraryClient:
             params: Query parameters.
 
         Returns:
-            The response, whatever its status.
+            The response, with any status below 500 except 429.
 
         Raises:
-            OpenLibraryUnavailableError: When no response came back.
+            OpenLibraryUnavailableError: When no response came back, or the
+                status is 5xx or 429.
         """
         await self._limiter.acquire()
         try:
-            return await self._client.get(path, params=params)
+            r = await self._client.get(path, params=params)
         except httpx.TransportError as exc:
             logger.warning(
                 "openlibrary_unreachable path=%s error=%s", path, type(exc).__name__
             )
             raise OpenLibraryUnavailableError(path) from exc
+        if r.status_code >= 500 or r.status_code == 429:
+            logger.warning(
+                "openlibrary_unavailable path=%s status=%d", path, r.status_code
+            )
+            raise OpenLibraryUnavailableError(path)
+        return r
 
     async def search(
         self,

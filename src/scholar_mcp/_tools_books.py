@@ -72,7 +72,7 @@ async def search_books(
         ``{"books": [...]}``: records with title, authors, publisher,
         year, ISBNs, Open Library IDs, cover URL, and subjects; or
         ``{"error": "upstream_error", "retryable": true}`` when Open Library
-        could not be reached.
+        did not answer.
     """
     if not query and not title and not author:
         return {"error": "provide at least one of query, title, or author"}
@@ -192,7 +192,7 @@ async def get_book(
     Returns:
         The book record, or ``{"error": "not_found"}`` if not found, or
         ``{"error": "upstream_error", "retryable": true}`` when Open Library
-        could not be reached. A book
+        did not answer. A book
         the personal library holds also carries ``library``, ``{"citekey", "file_exists"}``; any other book has no such key.
     """
     cleaned = identifier.strip()
@@ -335,7 +335,7 @@ async def recommend_books(
         ``{"books": [...]}``, book records sorted by popularity; the list
         is empty when Open Library knows no such subject.
         ``{"error": "upstream_error", "retryable": true}`` when Open Library
-        could not be reached.
+        did not answer.
     """
     limit = max(1, min(limit, 50))
     slug = normalize_subject(subject)
