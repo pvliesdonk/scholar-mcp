@@ -154,3 +154,52 @@ stable release in that window would hand every client the ungated interim
 skill. Both issues sit in the same release package, `063 workflow-skill`,
 under the `ships-atomically` epic
 [#846](https://github.com/pvliesdonk/scholar-mcp/issues/846).
+
+## What a deployment reads in full (`get_server_info`'s `sources`)
+
+A skill that has to say "on this deployment, paper claims can be checked
+against the abstract only" needs to know which kinds of source this server
+reads in full ([#858](https://github.com/pvliesdonk/scholar-mcp/issues/858)).
+`get_server_info` reports it in a `sources` block, passed to pvl-core's
+`register_server_info_tool` through `extra_blocks` (pvl-core 10.4.0) from
+`_server_info_sources.py`.
+
+The block is derived on every call from the tools a client can see, not from
+`read_only`, `epo_configured` or the operator's lists. Those are three
+separate reasons a tool disappears, and the visible listing is the one place
+all three have already been applied; it is also the listing pvl-core's
+`deployment` block and the skill gate above read, so the three cannot
+disagree about whether a tool is exposed. pvl-core's `list_visible_tools` is
+not exported, so `_visible_tool_names` repeats it: the stdio transport
+pinned and request middleware skipped, giving the global view rather than
+one subject's. No scholar tool declares a component-level `auth=`, so the
+stdio pin changes nothing today; it is kept so the two listings stay equal
+if one ever does. Read-only mode and the hidden tools themselves stay in
+`deployment` and are not repeated.
+
+Per kind of source, `search` is the search tool's visibility and `full_text`
+the visibility of a tool that returns the document's text: `fetch_and_convert`
+or `convert_pdf_to_markdown` for papers (`fetch_paper_pdf` only downloads),
+`get_patent` for patents, `get_standard` for standards. Books are always
+`false`: `get_book_excerpt` is a publisher's summary. `full_text` says a route
+is exposed, not that a given document has text behind it; a standard's text
+still depends on its body or a library copy.
+
+A flag and its kind's source skill can disagree. A skill requires every tool
+it names; a flag needs only its one or two tools. `scholar-full-text`, for
+instance, requires all four write-tagged PDF tools and `search_library`,
+while `papers.full_text` needs `fetch_and_convert` or
+`convert_pdf_to_markdown`; `scholar-patents` also requires
+`get_citing_patents`. Read-only mode and missing EPO credentials hide whole
+tag groups, so on those the flags and the skills agree. They split only when
+an operator's `SCHOLAR_MCP_TOOLS_ALLOW` / `SCHOLAR_MCP_TOOLS_DENY` removes
+some of a skill's tools but not the flag's: the flag stays `true` and the
+skill is not served, which is accurate, since the remaining tool still reads
+that source in full.
+
+`library.entries` comes from the running service's `PersonalLibrary` through
+`loaded_entry_count`, which reads neither the file nor its `stat`. It is
+`null` until a tool first reads the library, so asking for server info never
+triggers a parse of a large `.bib`, and `0` after a load that failed, which
+is the number of entries a tool would find. `configured` comes from the
+bound configuration, so it is correct even where no lifespan has run.

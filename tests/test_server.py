@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Sequence
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
-from fastmcp import FastMCP
+from fastmcp import Client, FastMCP
 from mcp.types import TextContent
 
 from scholar_mcp.server import make_server
@@ -242,6 +244,156 @@ class TestServerInfoTool:
         assert s2["key_status"] == "degraded"
         assert s2["consecutive_failures"] == 24
         assert s2["last_failure_kind"] == "rate_limited"
+
+
+def _payload(content: Sequence[object]) -> dict[str, Any]:
+    """The JSON object a get_server_info result's first content block carries."""
+    first = content[0]
+    assert isinstance(first, TextContent)
+    payload: dict[str, Any] = json.loads(first.text)
+    return payload
+
+
+def _sources(
+    *,
+    papers: tuple[bool, bool],
+    patents: tuple[bool, bool],
+    standards: tuple[bool, bool],
+    library: tuple[bool, int | None] = (False, None),
+) -> dict[str, Any]:
+    """The sources block, from ``(search, full_text)`` per kind of source."""
+
+    def kind(flags: tuple[bool, bool]) -> dict[str, bool]:
+        return {"search": flags[0], "full_text": flags[1]}
+
+    return {
+        "papers": kind(papers),
+        "patents": kind(patents),
+        "standards": kind(standards),
+        "books": {"search": True, "full_text": False},
+        "library": {"configured": library[0], "entries": library[1]},
+    }
+
+
+_LIBRARY = {"SCHOLAR_MCP_LIBRARY_BIB": "/srv/papers/library.bib"}
+
+
+class TestServerInfoSources:
+    """get_server_info's ``sources`` block follows the visible tools (#858)."""
+
+    @pytest.mark.parametrize(
+        ("server", "expected"),
+        [
+            (
+                {},
+                _sources(
+                    papers=(True, False), patents=(False, False), standards=(True, True)
+                ),
+            ),
+            (
+                _EPO_READ_WRITE,
+                _sources(
+                    papers=(True, True), patents=(True, True), standards=(True, True)
+                ),
+            ),
+            (
+                _READ_WRITE,
+                _sources(
+                    papers=(True, True), patents=(False, False), standards=(True, True)
+                ),
+            ),
+            (
+                {"SCHOLAR_MCP_TOOLS_DENY": "get_standard"},
+                _sources(
+                    papers=(True, False),
+                    patents=(False, False),
+                    standards=(True, False),
+                ),
+            ),
+            (
+                _READ_WRITE | {"SCHOLAR_MCP_TOOLS_DENY": "fetch_and_convert"},
+                _sources(
+                    papers=(True, True), patents=(False, False), standards=(True, True)
+                ),
+            ),
+            (
+                _READ_WRITE
+                | {
+                    "SCHOLAR_MCP_TOOLS_DENY": "fetch_and_convert,convert_pdf_to_markdown"
+                },
+                _sources(
+                    papers=(True, False), patents=(False, False), standards=(True, True)
+                ),
+            ),
+            (
+                _EPO_READ_WRITE
+                | {"SCHOLAR_MCP_TOOLS_DENY": "search_papers,search_patents"},
+                _sources(
+                    papers=(False, True), patents=(False, True), standards=(True, True)
+                ),
+            ),
+            (
+                _LIBRARY,
+                _sources(
+                    papers=(True, False),
+                    patents=(False, False),
+                    standards=(True, True),
+                    library=(True, None),
+                ),
+            ),
+        ],
+        indirect=["server"],
+        ids=[
+            "default-read-only-no-epo",
+            "epo-read-write",
+            "read-write-no-epo",
+            "deny-get-standard",
+            "deny-one-paper-reader",
+            "deny-both-paper-readers",
+            "deny-searches",
+            "library-configured",
+        ],
+    )
+    async def test_sources_block(
+        self, server: FastMCP, expected: dict[str, Any]
+    ) -> None:
+        """Each kind of source reports the search and full-text tools a client sees.
+
+        ``deployment`` (pvl-core's) and ``semantic_scholar`` sit alongside it
+        unchanged; ``sources`` repeats neither read-only mode nor hidden tools.
+        """
+        payload = _payload((await server.call_tool("get_server_info")).content)
+
+        assert payload["sources"] == expected
+        assert "error" not in payload["deployment"]
+        assert set(payload["deployment"]) == {
+            "read_only",
+            "hidden_tags",
+            "hidden_tools",
+            "operator_hidden_tools",
+        }
+        assert payload["semantic_scholar"]["key_status"] == "not_configured"
+
+    @pytest.mark.parametrize("server", [_LIBRARY], indirect=True, ids=["library"])
+    async def test_library_count_comes_from_the_running_service(
+        self, client: Client[Any], caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Reporting loads nothing; once a tool has read the library, its count shows.
+
+        Through a client, so the lifespan's Service, and its library, exist.
+        The ``.bib`` path does not exist, so the first read fails and finds
+        no entries.
+        """
+        with caplog.at_level(logging.INFO, logger="scholar_mcp._library"):
+            before = _payload((await client.call_tool("get_server_info")).content)
+        assert before["sources"]["library"] == {"configured": True, "entries": None}
+        assert not [r for r in caplog.records if r.name == "scholar_mcp._library"]
+
+        await client.call_tool(
+            "search_library", {"query": "anything"}, raise_on_error=False
+        )
+        after = _payload((await client.call_tool("get_server_info")).content)
+        assert after["sources"]["library"] == {"configured": True, "entries": 0}
 
 
 class TestMakeServerRemoteAuth:

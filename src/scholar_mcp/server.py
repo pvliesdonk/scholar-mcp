@@ -222,6 +222,11 @@ def make_server(
         # long after make_server has returned.
         upstream_version=lambda: _s2_keepalive.as_dict(),
         upstream_label="semantic_scholar",
+        # Which kinds of source this deployment searches and reads in full,
+        # derived per call from the visible tools (#858). ``_sources_block``
+        # is late-bound from DOMAIN-WIRING the same way; it returns a
+        # coroutine, which pvl-core awaits.
+        extra_blocks={"sources": lambda: _sources_block(mcp)},
         # DOMAIN-UPSTREAM-END
     )
 
@@ -247,13 +252,14 @@ def make_server(
     # kept across copier update. Leave empty for projects that don't customise
     # make_server() beyond the standard scaffold.
     #
-    # -- get_server_info's Semantic Scholar key-health block -------------------
+    # -- get_server_info's Semantic Scholar key-health and sources blocks -------
     #
     # Bound here rather than imported at module scope because this is the first
     # place a statement may run: the DOMAIN-UPSTREAM sentinel sits inside a
     # call's keyword list. Keeping the import local is what leaves server.py
     # identical to the template render outside its sentinels (#438).
     from scholar_mcp._s2_client import S2_KEEPALIVE_STATUS as _s2_keepalive
+    from scholar_mcp._server_info_sources import sources_block as _sources_block
 
     if config.read_only:
         mcp.disable(tags={"write"})
