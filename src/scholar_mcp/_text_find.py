@@ -35,9 +35,11 @@ _ALNUM = r"[^\W_]"
 # - ``shy``: a soft hyphen with any whitespace after it, removed;
 # - ``join``: a hyphen or dash between two letters, with any whitespace
 #   after it, removed (``risk- based`` becomes ``riskbased``);
-# - ``keep``: a hyphen or dash after a letter or digit, with whitespace
-#   after it and a digit next, kept as ``-`` without the whitespace
-#   (``M- 19-03`` becomes ``m-19-03``);
+# - ``keep``: any other hyphen or dash with a letter or digit before it,
+#   whitespace after it and a letter or digit next, kept as ``-`` without
+#   the whitespace (``M- 19-03`` becomes ``m-19-03``, ``3- year``
+#   becomes ``3-year``); ``join`` comes first, so letters on both sides
+#   still remove the dash;
 # - ``space``: a run of whitespace, one space. ``\s`` includes the
 #   no-break space and line breaks.
 # Any other dash is not special and stays, so a sign or a range (``-5``,
@@ -45,7 +47,7 @@ _ALNUM = r"[^\W_]"
 _SPECIAL_RE = re.compile(
     rf"(?P<shy>\u00ad\s*)"
     rf"|(?P<join>(?<={_LETTER}){_DASH}\s*(?={_LETTER}))"
-    rf"|(?P<keep>(?<={_ALNUM}){_DASH}\s+(?=\d))"
+    rf"|(?P<keep>(?<={_ALNUM}){_DASH}\s+(?={_ALNUM}))"
     rf"|(?P<space>\s+)"
 )
 _SPECIAL_PIECES = {"shy": "", "join": "", "keep": "-", "space": " "}
@@ -109,8 +111,10 @@ def normalise(text: str, *, base: int = 0) -> NormalisedText:
 
     A soft hyphen is removed with any whitespace after it, and so is a
     hyphen or dash between two letters (``risk- based`` and ``risk-based``
-    both become ``riskbased``). A dash after a letter or digit keeps no
-    whitespace before a digit (``M- 19-03`` becomes ``m-19-03``).
+    both become ``riskbased``). Any other dash between a letter or digit
+    and whitespace, with a letter or digit next, stays and loses the
+    whitespace: ``M- 19-03`` becomes ``m-19-03`` and ``3- year`` becomes
+    ``3-year``.
     Whitespace runs (no-break spaces and line breaks included) become one
     space, curly quotes and primes become straight, every other dash
     becomes ``-``, and case is folded.

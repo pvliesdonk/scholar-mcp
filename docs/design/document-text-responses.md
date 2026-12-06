@@ -42,9 +42,9 @@ Matching (`_text_find.find_in_text`) runs two passes over the text from
    Normalising removes a soft hyphen together with any whitespace after it,
    and removes a hyphen or dash that has a letter directly before it and a
    letter after it once whitespace is skipped, together with that
-   whitespace (#868). A hyphen or dash with a letter or digit directly
-   before it and whitespace then a digit after it keeps the dash and loses
-   the whitespace. It collapses whitespace runs (no-break spaces and line
+   whitespace (#868). Any other hyphen or dash with a letter or digit
+   directly before it and whitespace then a letter or digit after it keeps
+   the dash and loses the whitespace. It collapses whitespace runs (no-break spaces and line
    breaks included) to one space, maps curly quotes and primes to straight
    quotes, maps every other Unicode hyphen, en or em dash and minus sign to
    `-`, and folds case.
@@ -90,12 +90,10 @@ removes it between letters on both sides of the match: `risk- based`,
 dash next to a digit or any other non-letter is never removed, only folded
 to `-`, so a sign or a range never disappears: `-5` does not match `5`, and
 `2010–2020` matches `2010-2020`. Where such a dash follows a letter or digit
-and whitespace then a digit follows it, the whitespace goes and the dash
-stays: `M- 19-03` normalises to `m-19-03`, `27001- 2022` to `27001-2022`.
-A dash with nothing or whitespace before it (`-5`, `of -5`, `x - 5`) is
-left as written. What remains unmatched is a dash after a digit with a
-space and a letter next (for example `3- year` against `3-year`), which neither rule
-covers.
+and whitespace then a letter or digit follows it, the whitespace goes and
+the dash stays: `M- 19-03` normalises to `m-19-03`, `27001- 2022` to
+`27001-2022`, `3- year` to `3-year`. A dash with nothing or whitespace
+before it (`-5`, `of -5`, `x - 5`) is left as written.
 
 The fixtures under `tests/fixtures/docling/` hold real conversion excerpts
 with these artefacts: double-spaced justified text, a sentence split at a

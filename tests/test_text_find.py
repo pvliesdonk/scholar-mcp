@@ -123,6 +123,13 @@ def test_dash_keeps_no_space_before_a_digit() -> None:
     assert list(normalise("M- 19").starts) == [0, 1, 3, 4]
 
 
+def test_dash_keeps_no_space_before_a_letter_after_a_digit() -> None:
+    text = "a 3- year plan"
+
+    assert _spans(text, "3-year") == [("3- year", False)]
+    assert _spans(text, "3year") == []
+
+
 def test_a_range_matches_across_dash_style() -> None:
     text = f"from 2010{EN_DASH}2020"
 
