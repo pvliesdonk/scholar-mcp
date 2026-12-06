@@ -51,6 +51,18 @@ index holds the argument for the direction and order.
   The first such cut, led by the private-address filter for
   `fetch_pdf_by_url`, shipped as `v3.1.2 hardening`; later defects on shipped
   tools default to the lowest open package.
+- **[evidenced: [#815](https://github.com/pvliesdonk/scholar-mcp/issues/815),
+  [#816](https://github.com/pvliesdonk/scholar-mcp/issues/816),
+  [#819](https://github.com/pvliesdonk/scholar-mcp/issues/819)–[#823](https://github.com/pvliesdonk/scholar-mcp/issues/823)]**
+  The 3.6.0 release-candidate tests found defects in tools that shipped before
+  3.6. Most mislead rather than fail. A multi-word query matches as one phrase
+  (`search_patents`) or one substring (`search_standards` for the synced
+  bodies), a question returns zero from `search_papers`, and an arXiv DataCite
+  DOI returns `not_found` for a paper Semantic Scholar holds. In each, a zero
+  reads as "nothing exists". **[derived]** The rule these share: a result the
+  model takes as an answer must not be a by-product of how the query was
+  shaped. Description fixes are the cheap half; matching that follows the
+  description is the other.
 
 ### Personal library
 
@@ -92,6 +104,45 @@ index holds the argument for the direction and order.
   getting the PDF. Records that report a held copy, standard records, and
   download links follow; standards wait on how an entry names its standard
   without the title heuristic the epic rules out.
+- **[evidenced: [#817](https://github.com/pvliesdonk/scholar-mcp/issues/817),
+  [#814](https://github.com/pvliesdonk/scholar-mcp/issues/814) and
+  [#818](https://github.com/pvliesdonk/scholar-mcp/issues/818)]** The
+  release-candidate tests against a real library of about 1,360 entries found
+  three gaps in "show identified documents on their records". A chapter or
+  proceedings paper carrying its volume's ISBN marks the whole volume as
+  held. Papers from venues that register no DOI (USENIX, NDSS, PMLR and
+  similar) carry no identifier the library matches on. A standard the
+  catalogue has no record of has nothing to attach to. **[derived]** The
+  wrong mark is a defect in what 3.6 adds and ships with it; the other two
+  need a design decision first. For #814 that decision is between a DBLP key
+  the operator adds and a narrow title, author and year fallback marked as
+  heuristic. The "never on titles" wording in the 3.6 notes generalised #785's
+  standards ruling and was never decided for papers
+  ([#826](https://github.com/pvliesdonk/scholar-mcp/issues/826)).
+- **[stated: [#796 decision
+  comment](https://github.com/pvliesdonk/scholar-mcp/issues/796)]** Read
+  CSL-JSON as well as BibTeX, with each item naming its document in a
+  top-level `file` key written like BibTeX's, deliberately outside the CSL
+  schema.
+
+### Guidance for agents
+
+- **[stated]** The guidance on using this server is a skill the server serves
+  over MCP (SEP-2640), not only the copy shipped in the Claude Code plugin, so
+  that every client and every deployment receives it
+  ([#825](https://github.com/pvliesdonk/scholar-mcp/issues/825)). Its revision
+  for the current server ([#824](https://github.com/pvliesdonk/scholar-mcp/issues/824))
+  is a package of its own.
+- **[derived]** The skill carries judgement (which tool, which query shape,
+  when a zero is real, how to share the Semantic Scholar budget), not
+  parameter lists, which the generated tool reference already holds.
+- **[derived]** It comes after the fixes it describes, because a skill
+  written first would teach workarounds for defects that are about to go:
+  #824 is blocked by the description and matching fixes under Hardening
+  shipped tools. Serving it waits on the shared wiring upstream
+  ([fastmcp-pvl-core#698](https://github.com/pvliesdonk/fastmcp-pvl-core/issues/698),
+  [fastmcp-server-template#914](https://github.com/pvliesdonk/fastmcp-server-template/issues/914)),
+  taken in through `copier update` rather than written here as drift.
 
 ### Searching the personal library
 
@@ -242,10 +293,24 @@ index holds the argument for the direction and order.
   [#779](https://github.com/pvliesdonk/scholar-mcp/issues/779). The order
   inside the package is argued under Personal library; #785 is the one feature
   whose readiness depends on a question the loader does not answer.
+  **[stated]** It also takes the release-candidate defects that mislead the
+  model and fit one pull request each. **[derived]** The cost is low because
+  commits already merged after rc.1 force another candidate before the
+  stable cut.
+- **[stated] [063 workflow-skill](https://github.com/pvliesdonk/scholar-mcp/milestone/28)
+  (minor):** the skill work under Guidance for agents, as its own package.
+  **[derived]** It also holds the fixes the skill describes that `062` does
+  not. It follows `062` because the skill describes what `062` fixes, and
+  waits on the upstream skill wiring.
 - **[stated] [065 standards-followups](https://github.com/pvliesdonk/scholar-mcp/milestone/27)
   (minor):** the `040` follow-ups named under the standards direction,
-  approved by the maintainer.
-- **[derived]** `062` and `065` are independent; reorder by renaming.
+  approved by the maintainer, and the standards matching defect the
+  release-candidate tests found.
+- **[derived]** `065` is independent of `062` and `063`, with one exception:
+  the skill in `063` describes how `search_standards` matches a query
+  ([#820](https://github.com/pvliesdonk/scholar-mcp/issues/820)). If `065` has not shipped by
+  then, the skill says the behaviour is being fixed, as #824 allows, rather
+  than waiting. Reorder by renaming.
 
 Do not copy item lists or progress here. An issue with no milestone is
 backlog; commit it to a package when it should ship in that cut.
@@ -272,14 +337,24 @@ backlog; commit it to a package when it should ship in that cut.
   refinement [#419](https://github.com/pvliesdonk/scholar-mcp/issues/419) stays
   open on this question. Not knowing does not change the `060` order.
 - **[derived] Do Zotero's BibTeX and CSL-JSON exports carry file paths the
-  library can bind to?** Not checked. An open question of the loader,
-  [#354](https://github.com/pvliesdonk/scholar-mcp/issues/354); not knowing
-  does not change the first slice, which reads the BibTeX already in use.
+  library can bind to?** Resolved. **[evidenced:
+  `docs/use/organise-your-library.md` and the
+  [#796](https://github.com/pvliesdonk/scholar-mcp/issues/796) comments]**
+  Zotero and Better BibTeX write each attachment's path in BibTeX's `file`
+  field. Zotero's CSL-JSON export names no file's location, which is why
+  CSL-JSON support needs a `file` key of its own.
 - **[derived] How does a library entry name its standard, and mark itself as
   a preview?** Resolved by
-  [#785](https://github.com/pvliesdonk/scholar-mcp/issues/785) before it is
-  ready; how an entry names its standard decides how many standards the
-  library can attach at all.
+  [#785](https://github.com/pvliesdonk/scholar-mcp/issues/785). **[evidenced:
+  `docs/use/personal-library.md`]** The entry's `number` holds the
+  identifier as `get_standard` reports it, and the keyword `preview` marks a
+  preview.
+- **[derived] How does a library entry without a DOI or arXiv identifier
+  reach its paper record: a DBLP key the operator adds, or a title, author
+  and year fallback marked as heuristic?** Resolved by the maintainer's
+  decision on [#814](https://github.com/pvliesdonk/scholar-mcp/issues/814),
+  whose comments hold the measurements for both. Not knowing does not change
+  `062`, which documents the current behaviour (#826).
 - **[evidenced: [markdown-vault-mcp#1436](https://github.com/pvliesdonk/markdown-vault-mcp/issues/1436)]
   When can Scholar MCP consume the markdown-vault library?** That repository's
   library refinement resolves it; library search
@@ -292,6 +367,18 @@ backlog; commit it to a package when it should ship in that cut.
   independently of the package sequence.
 
 ## Revisions
+
+- **2026-12-06 — [stated] packaging; [evidenced] the findings; [derived] the
+  rest:** The 3.6.0-rc.1 tests filed #814–#825. At the maintainer's request
+  `062` takes the defects that mislead the model and fit one pull request,
+  plus a release-notes correction (#826). A new `063 workflow-skill` takes
+  the skill's revision and serving (#824, #825); #819 and #823 joined it as
+  the fixes the skill describes. #820 joined `065`. #814, #817 and #818 were
+  linked under #353, #820 and #821 under #412. #824 is blocked by the fixes
+  it describes, and #825 by the upstream wiring. Two library unknowns
+  are now resolved (Zotero file paths, how an entry names its standard), the
+  #796 CSL-JSON decision is recorded, and #814's matching choice is a new
+  unknown.
 
 - **2026-12-04 — [derived] refinement of #353 (#781):** #354 became the BibTeX
   loader, #355 paper and book records that report a held copy, and #356
