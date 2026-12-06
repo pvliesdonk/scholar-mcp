@@ -298,6 +298,21 @@ throttle policy.
   2026-11-21]
   [pins: tests/test_s2_client.py::test_batch_of_only_unknown_ids_gives_none_each]
 
+### One DOI per paper
+
+- A paper's `externalIds.DOI` holds one DOI. For an arXiv paper it is the
+  DataCite DOI (`2005.14165`, `2310.06825`, `2402.03300`), the publisher's
+  DOI once the paper appeared (`1810.04805` gives `10.18653/v1/N19-1423`), or
+  absent (`2412.19437`, `2407.21783`, `2303.08774`). [observed: unkeyed
+  `/paper/batch` for eight arXiv papers, 2026-12-05, #816]
+- A DOI lookup finds a paper only by the DOI its record holds:
+  `/paper/10.48550/arXiv.1810.04805` was not found while
+  `/paper/ARXIV:1810.04805` answered. [observed: production `get_paper`,
+  2026-12-05, #816]
+- `ARXIV:` takes both identifier schemes; `ARXIV:hep-th/9711200` resolves.
+  [observed: production `get_paper`, 2026-12-06]
+  [pins: tests/test_s2_client.py::test_s2_paper_id_maps_only_an_arxiv_datacite_doi]
+
 ### Title match
 
 - `/paper/search/match` "Behaves similarly to `/paper/search`, but is
@@ -331,6 +346,13 @@ a `candidate` marked `confidence: "unconfirmed"` only when its title shares
 most significant words with the cited title and its year is within a year of
 one the citation names, and the score is not used
 (`docs/design/patent-npl-resolution.md`).
+
+`S2Client` sends an arXiv DataCite DOI (`10.48550/arXiv.<id>`, with or
+without `DOI:` or a `doi.org` prefix) as `ARXIV:<id>` from `get_paper`,
+`get_citations`, `get_references` and `batch_resolve`, because the DOI names
+the arXiv identifier exactly and S2 may hold another DOI for the paper (#816).
+[pins: tests/test_s2_client.py::test_get_paper_sends_an_arxiv_doi_as_its_arxiv_id,
+tests/test_s2_client.py::test_batch_resolve_sends_an_arxiv_doi_as_its_arxiv_id]
 
 The paper-search, citation, reference and recommendation tools clamp a
 caller's `limit` into `1..maximum` for their endpoint before the request is
