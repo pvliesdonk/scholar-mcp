@@ -4,6 +4,14 @@ Newest first. One entry per research pass.
 
 ## 2026-12-06
 
+### Semantic Scholar API: one DOI per paper
+
+[Semantic Scholar API](semantic-scholar-api.md) gains "One DOI per paper"
+(#816): an arXiv paper's record holds its DataCite DOI, its publisher's DOI
+or none, and a DOI lookup finds only the one held, from #816's unkeyed batch
+and production calls; `ARXIV:` resolves an old-scheme identifier. The server
+now sends a DataCite DOI as `ARXIV:<id>`.
+
 ### Semantic Scholar API: relevance search queries
 
 [Semantic Scholar API](semantic-scholar-api.md) gains a section on relevance

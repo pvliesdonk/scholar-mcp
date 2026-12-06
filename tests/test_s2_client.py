@@ -19,6 +19,7 @@ from scholar_mcp._s2_client import (
     format_s2_error,
     log_s2_error,
     run_keepalive,
+    s2_paper_id,
 )
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
@@ -122,6 +123,93 @@ async def test_batch_resolve(respx_mock: respx.MockRouter, client: S2Client) -> 
     assert first is not None
     assert first["paperId"] == "p1"
     assert result[1] is None
+
+
+# ---------------------------------------------------------------------------
+# #816: an arXiv DataCite DOI is sent as ARXIV:<id>, which S2 always resolves
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("identifier", "sent"),
+    [
+        ("10.48550/arXiv.1810.04805", "ARXIV:1810.04805"),
+        ("DOI:10.48550/arXiv.1810.04805", "ARXIV:1810.04805"),
+        ("doi:10.48550/ARXIV.1810.04805", "ARXIV:1810.04805"),
+        ("https://doi.org/10.48550/arXiv.2402.03300v2", "ARXIV:2402.03300"),
+        ("10.48550/arXiv.hep-th/9711200", "ARXIV:hep-th/9711200"),
+        ("10.18653/v1/N19-1423", "10.18653/v1/N19-1423"),
+        ("DOI:10.18653/v1/N19-1423", "DOI:10.18653/v1/N19-1423"),
+        ("ARXIV:1810.04805", "ARXIV:1810.04805"),
+        (
+            "649def34f8be52c8b66281af98ae884c09aef38b",
+            "649def34f8be52c8b66281af98ae884c09aef38b",
+        ),
+        ("CorpusId:52967399", "CorpusId:52967399"),
+    ],
+    ids=[
+        "bare",
+        "doi-prefix",
+        "any-case",
+        "resolver-url-and-version",
+        "old-scheme",
+        "publisher-doi",
+        "publisher-doi-prefixed",
+        "arxiv-id",
+        "s2-id",
+        "corpus-id",
+    ],
+)
+def test_s2_paper_id_maps_only_an_arxiv_datacite_doi(
+    identifier: str, sent: str
+) -> None:
+    assert s2_paper_id(identifier) == sent
+
+
+@pytest.mark.respx(base_url=S2_BASE)
+async def test_get_paper_sends_an_arxiv_doi_as_its_arxiv_id(
+    respx_mock: respx.MockRouter, client: S2Client
+) -> None:
+    """S2's record for BERT holds the ACL DOI, not the DataCite one (#816)."""
+    route = respx_mock.get("/paper/ARXIV:1810.04805").mock(
+        return_value=httpx.Response(200, json={"paperId": "df2b", "title": "BERT"})
+    )
+    result = await client.get_paper("10.48550/arXiv.1810.04805")
+    assert route.called
+    assert result["paperId"] == "df2b"
+
+
+@pytest.mark.respx(base_url=S2_BASE)
+async def test_graph_pages_send_an_arxiv_doi_as_its_arxiv_id(
+    respx_mock: respx.MockRouter, client: S2Client
+) -> None:
+    citations = respx_mock.get("/paper/ARXIV:1810.04805/citations").mock(
+        return_value=httpx.Response(200, json={"data": []})
+    )
+    references = respx_mock.get("/paper/ARXIV:1810.04805/references").mock(
+        return_value=httpx.Response(200, json={"data": []})
+    )
+    doi = "10.48550/arXiv.1810.04805"
+    await client.get_citations(doi, fields="compact", limit=10, offset=0)
+    await client.get_references(doi, fields="compact", limit=10, offset=0)
+    assert citations.called
+    assert references.called
+
+
+@pytest.mark.respx(base_url=S2_BASE)
+async def test_batch_resolve_sends_an_arxiv_doi_as_its_arxiv_id(
+    respx_mock: respx.MockRouter, client: S2Client
+) -> None:
+    """Only the DataCite DOI is rewritten, and the answer keeps its position."""
+    route = respx_mock.post("/paper/batch").mock(
+        return_value=httpx.Response(200, json=[{"paperId": "p1"}, {"paperId": "df2b"}])
+    )
+    result = await client.batch_resolve(
+        ["DOI:10.1/x", "DOI:10.48550/arXiv.1810.04805"], fields="compact"
+    )
+    sent = json.loads(route.calls.last.request.content)["ids"]
+    assert sent == ["DOI:10.1/x", "ARXIV:1810.04805"]
+    assert [r["paperId"] for r in result if r] == ["p1", "df2b"]
 
 
 def test_field_sets_exist() -> None:

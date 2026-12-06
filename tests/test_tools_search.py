@@ -98,6 +98,32 @@ async def test_get_paper_not_found(respx_mock: respx.MockRouter, mcp: FastMCP) -
     assert data["error"] == "not_found"
 
 
+@pytest.mark.respx(base_url=S2_BASE)
+async def test_get_paper_resolves_an_arxiv_doi_s2_does_not_hold(
+    respx_mock: respx.MockRouter, mcp: FastMCP, service: Service
+) -> None:
+    """The DataCite DOI finds the paper by its arXiv ID (#816).
+
+    S2's record for BERT holds the ACL DOI, so ``/paper/10.48550/...`` is a
+    404 there; only the ``ARXIV:`` route is mocked here.
+    """
+    respx_mock.get("/paper/ARXIV:1810.04805").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "paperId": "df2b",
+                "title": "BERT",
+                "externalIds": {"ArXiv": "1810.04805", "DOI": "10.18653/v1/N19-1423"},
+            },
+        )
+    )
+    doi = "10.48550/arXiv.1810.04805"
+    async with Client(mcp) as client:
+        result = await client.call_tool("get_paper", {"identifier": doi})
+    assert json.loads(result.content[0].text)["paperId"] == "df2b"
+    assert await service.cache.get_alias(doi) == "df2b"
+
+
 _ACCESS_LINKS = json.dumps(
     [
         {"label": "Library", "template": "https://resolver.example/link?{openurl}"},

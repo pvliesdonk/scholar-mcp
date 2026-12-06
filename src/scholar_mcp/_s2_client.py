@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
+from ._library import arxiv_id_from_doi
 from ._rate_limiter import (
     RateLimitedError,
     RateLimiter,
@@ -64,6 +65,28 @@ def clamp_limit(limit: int, maximum: int) -> int:
         *limit* bounded to ``1..maximum``.
     """
     return max(1, min(limit, maximum))
+
+
+def s2_paper_id(identifier: str) -> str:
+    """Return *identifier* in the form Semantic Scholar resolves for every paper.
+
+    S2 keeps one DOI per paper, so an arXiv paper's DataCite DOI
+    (``10.48550/arXiv.<id>``) finds it only when that is the DOI S2 holds; a
+    paper published since carries its publisher's DOI there, and many hold
+    none (#816). The DataCite DOI names the arXiv identifier exactly, so it is
+    sent as ``ARXIV:<id>``, which S2 resolves for any arXiv paper it has.
+
+    Args:
+        identifier: A paper identifier as a caller gave it: a DOI (bare, with
+            ``DOI:`` or as a ``doi.org`` URL), an S2 paper ID, ``ARXIV:<id>``
+            and so on.
+
+    Returns:
+        ``ARXIV:<id>`` for a DataCite arXiv DOI; any other identifier as
+        given.
+    """
+    arxiv_id = arxiv_id_from_doi(identifier)
+    return f"ARXIV:{arxiv_id}" if arxiv_id else identifier
 
 
 KEEPALIVE_PAPER_ID = (
@@ -316,7 +339,7 @@ class S2Client:
             Paper metadata record.
         """
         return await self._get(  # type: ignore[return-value]
-            f"/paper/{identifier}", retry=retry, fields=fields
+            f"/paper/{s2_paper_id(identifier)}", retry=retry, fields=fields
         )
 
     async def search_papers(
@@ -419,7 +442,7 @@ class S2Client:
             Dict with ``data`` (list of ``{"citingPaper": {...}}`` dicts).
         """
         return await self._get(
-            f"/paper/{paper_id}/citations",
+            f"/paper/{s2_paper_id(paper_id)}/citations",
             retry=retry,
             fields=fields,
             limit=limit,
@@ -450,7 +473,7 @@ class S2Client:
             Dict with ``data`` (list of ``{"citedPaper": {...}}`` dicts).
         """
         return await self._get(
-            f"/paper/{paper_id}/references",
+            f"/paper/{s2_paper_id(paper_id)}/references",
             retry=retry,
             fields=fields,
             limit=limit,
@@ -562,7 +585,7 @@ class S2Client:
         async def _call() -> list[PaperRecord | None]:
             r = await self._client.post(
                 "/paper/batch",
-                json={"ids": ids},
+                json={"ids": [s2_paper_id(i) for i in ids]},
                 params={"fields": fields},
             )
             if r.status_code == 400 and _NO_VALID_IDS in r.text:
