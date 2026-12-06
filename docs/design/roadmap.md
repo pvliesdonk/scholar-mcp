@@ -127,9 +127,11 @@ index holds the argument for the direction and order.
 
 ### Guidance for agents
 
-- **[stated]** The guidance on using this server is a skill the server serves
-  over MCP (SEP-2640), and the Claude Code plugin carries no copy, so that
-  every client and every deployment receives the same one
+- **[stated]** The guidance on using this server is a set of skills the
+  server serves over MCP (SEP-2640): a core on research method and one per
+  kind of source, each served only where its tools are exposed. The Claude
+  Code plugin carries no copy, so that every client and every deployment
+  receives the same ones
   ([#825](https://github.com/pvliesdonk/scholar-mcp/issues/825)). Its revision
   for the current server ([#824](https://github.com/pvliesdonk/scholar-mcp/issues/824))
   is a package of its own.
