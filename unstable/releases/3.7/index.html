@@ -2365,7 +2365,7 @@
 
 
 <h1 id="37">3.7<a class="headerlink" href="#37" title="Permanent link">&para;</a></h1>
-<!-- notes-range-end: 647a20c9cd748d5921e399e6754fc6ed02982db8 -->
+<!-- notes-range-end: e0d0a1d936e948918d92032e2cebaafb80a82c2e -->
 
 <!-- RELEASE-SUMMARY v3.7.0 START -->
 <p>Scholar MCP now serves its research guidance itself, as skills over MCP. A
@@ -2375,13 +2375,14 @@ research run by several agents, and research projects that span sessions.
 A skill is offered only when the deployment exposes every tool it names.
 Six tools that return document text accept a new <code>find</code> option that locates
 a quotation or a figure in the text, and <code>get_server_info</code> now reports which
-kinds of source this deployment can search and read in full. A multi-word
-<code>search_patents</code> query now matches all its words in any order instead of an
-exact phrase. See Upgrading.</p>
+kinds of source this deployment can search and read in full. Its
+Semantic Scholar key status no longer reports a valid but throttled key as
+failing. A multi-word <code>search_patents</code> query now matches all its words in
+any order instead of an exact phrase. See Upgrading.</p>
 <!-- RELEASE-SUMMARY v3.7.0 END -->
 
 <h2 id="upgrading">Upgrading<a class="headerlink" href="#upgrading" title="Permanent link">&para;</a></h2>
-<p>No step is needed. Three cases call for a look:</p>
+<p>No step is needed. Four cases call for a look:</p>
 <ul>
 <li>If you use the Claude Code plugin: the plugin no longer bundles its own
   copy of the <code>scholar-workflow</code> skill. Claude Code now receives the skills
@@ -2396,6 +2397,14 @@ exact phrase. See Upgrading.</p>
   Put a phrase in double quotes to keep it exact. Multi-word <code>inventor</code> and
   <code>applicant</code> values match the same way
   (<a href="https://github.com/pvliesdonk/scholar-mcp/pull/849">#849</a>).</li>
+<li>If you alert on <code>s2_keepalive_degraded</code>, or read <code>get_server_info</code>'s
+  <code>semantic_scholar</code> block: that log line and its <code>s2_keepalive_recovered</code>
+  partner are gone, and so are the <code>degraded</code> and <code>failing</code> key statuses
+  and the failure-count fields. A key Semantic Scholar refuses with <code>403</code>
+  shows as <code>rejected</code>, and the keepalive still logs
+  <code>s2_keepalive_key_forbidden</code> at <code>ERROR</code> for it
+  (<a href="https://github.com/pvliesdonk/scholar-mcp/pull/883">#883</a>,
+  <a href="../../reference/configuration/#semantic-scholar-key-health">key health</a>).</li>
 <li>If you develop from a source checkout with <code>uv sync</code> on PyPy: the lock now
   covers CPython only. pip installs from PyPI and the Docker image are
   unaffected (<a href="https://github.com/pvliesdonk/scholar-mcp/pull/879">#879</a>).</li>
@@ -2403,7 +2412,8 @@ exact phrase. See Upgrading.</p>
 <p><strong>Clients:</strong> nothing beyond reconnecting. A client that supports skills over
 MCP lists the served skills; other clients see them as <code>skill://</code>
 resources. Six tools gain an optional <code>find</code> parameter. <code>get_server_info</code>
-gains two blocks. No tool was added or removed.</p>
+gains two blocks, and its <code>semantic_scholar</code> block changes shape. No tool
+was added or removed.</p>
 <p><strong>State:</strong> the cache keeps everything. No cache format changed, and <code>find</code>
 searches text the cache already holds.</p>
 <p><strong>Security posture:</strong> no setting or default changed, and no route was added.
@@ -2545,6 +2555,19 @@ fetch tool that returns a model's summary of a page.</p>
   description, the PDF fetch tools included
   (<a href="https://github.com/pvliesdonk/scholar-mcp/issues/823">#823</a>,
   <a href="https://github.com/pvliesdonk/scholar-mcp/pull/848">#848</a>).</li>
+<li><strong><code>get_server_info</code> reported a throttled Semantic Scholar key as
+  failing.</strong> A single <code>429</code> on the startup keepalive ping set <code>key_status</code>
+  to <code>failing</code> with no successful request on record, and it stayed that way
+  for up to an hour while tool calls with the same key were being answered.
+  A <code>429</code> says too many requests, not that the key is wrong, and a valid key
+  draws them too (<a href="https://github.com/pvliesdonk/scholar-mcp/issues/882">#882</a>).
+  <code>key_status</code> is now <code>accepted</code> once Semantic Scholar answers any request
+  carrying the key, a tool's included, and <code>rejected</code> on a <code>403</code>. A <code>429</code>,
+  a server error or a network error leaves it unchanged. The block reports
+  <code>last_accepted</code> and <code>last_rejected</code> instead of a failure count, and says
+  nothing about throttling
+  (<a href="https://github.com/pvliesdonk/scholar-mcp/pull/883">#883</a>,
+  <a href="../../reference/configuration/#semantic-scholar-key-health">key health</a>).</li>
 </ul>
 <!-- PATCH-RELEASES-START -->
 <!-- PATCH-RELEASES-END -->
