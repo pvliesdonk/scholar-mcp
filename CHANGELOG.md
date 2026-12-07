@@ -2,6 +2,31 @@
 
 <!-- version list -->
 
+## 3.7.0-rc.1 (2026-12-07)
+
+### Features
+
+- serve the scholar-workflow skill over MCP (#847)
+- rewrite scholar-workflow as the research-method core skill (#851)
+- serve a scholar-papers skill for Semantic Scholar papers (#852)
+- serve a scholar-full-text skill for reading papers in full (#853)
+- serve a scholar-patents skill for EPO patent search (#854)
+- serve a scholar-books skill for books and chapters (#855)
+- serve a scholar-standards skill for technical standards (#856)
+- guide writing a sentence from its source in the core skill (#865)
+- serve a scholar-delegation skill for research run by several agents (#866)
+- find a string in a document's cached text (#869)
+- serve a scholar-citation-check skill for checking citations against their sources (#870)
+- report which kinds of source this deployment reads in full (#871)
+- serve a scholar-project skill for starting, resuming and updating research (#872)
+
+### Bug Fixes
+
+- name the shared Semantic Scholar budget in each tool that draws on it (#848)
+- match a multi-word search_patents query as all words (#849)
+- resolve the uv lock for CPython only so a full refresh succeeds (#879)
+- report what S2 shows about the key, not throttling (#883)
+
 ## 3.7.0-rc.0 (2026-12-07)
 
 ### Features
