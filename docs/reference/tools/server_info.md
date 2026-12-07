@@ -49,10 +49,8 @@ Besides the version fields, the response carries three blocks about this deploym
   "semantic_scholar": {
     "key_configured": false,
     "key_status": "not_configured",
-    "consecutive_failures": 0,
-    "last_success": null,
-    "last_failure": null,
-    "last_failure_kind": null
+    "last_accepted": null,
+    "last_rejected": null
   },
   "sources": {
     "papers": {"search": true, "full_text": false},

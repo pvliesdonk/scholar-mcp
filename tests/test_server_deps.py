@@ -8,7 +8,7 @@ import pytest
 
 from scholar_mcp._cache import ScholarCache
 from scholar_mcp._enrichment import EnrichmentPipeline
-from scholar_mcp._s2_client import KeepaliveStatus, S2Client
+from scholar_mcp._s2_client import S2_KEY_STATUS, S2Client
 from scholar_mcp._server_deps import bind_config, server_lifespan
 from scholar_mcp.config import ProjectConfig
 from scholar_mcp.domain import (
@@ -18,6 +18,17 @@ from scholar_mcp.domain import (
     _start_s2_keepalive,
 )
 from tests.conftest import tasks_server
+
+
+def _restore_key_status_after(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Have *monkeypatch* put the process-wide key status back at teardown.
+
+    The service binds ``S2_KEY_STATUS`` when it builds its client, so a
+    lifespan test would otherwise leave its verdict to whichever test runs
+    next.
+    """
+    for field in ("configured", "verdict", "last_accepted", "last_rejected"):
+        monkeypatch.setattr(S2_KEY_STATUS, field, getattr(S2_KEY_STATUS, field))
 
 
 def _runs_keepalive(task: asyncio.Task[Any]) -> bool:
@@ -36,14 +47,14 @@ def test_build_enrichment_pipeline() -> None:
 async def test_start_s2_keepalive_returns_none_without_key() -> None:
     """No keepalive task is created when no S2 API key is configured."""
     client = S2Client(api_key=None, delay=0.0)
-    task = _start_s2_keepalive(client, api_key=None, status=KeepaliveStatus())
+    task = _start_s2_keepalive(client, api_key=None)
     assert task is None
 
 
 async def test_start_s2_keepalive_creates_task_with_key() -> None:
     """A keepalive task is created and cancellable when an S2 API key is configured."""
     client = S2Client(api_key="fake-key", delay=0.0)
-    task = _start_s2_keepalive(client, api_key="fake-key", status=KeepaliveStatus())
+    task = _start_s2_keepalive(client, api_key="fake-key")
     assert task is not None
     assert isinstance(task, asyncio.Task)
     task.cancel()
@@ -58,12 +69,17 @@ async def test_lifespan_starts_and_cancels_keepalive_with_key(
     keepalive task end-to-end when an S2 API key is configured."""
     monkeypatch.setenv("SCHOLAR_MCP_S2_API_KEY", "fake-key")
     monkeypatch.setenv("SCHOLAR_MCP_CACHE_DIR", str(tmp_path))
+    _restore_key_status_after(monkeypatch)
     app = tasks_server(name="test")
     bind_config(app, ProjectConfig.from_env())
 
     with caplog.at_level("INFO", logger="scholar_mcp.domain"):
         async with server_lifespan(app) as ctx:
             assert ctx["service"].s2 is not None
+            # The service's client feeds the status get_server_info reads.
+            s2 = S2_KEY_STATUS.as_dict()
+            assert s2["key_configured"] is True
+            assert s2["key_status"] == "unknown"
             tasks_while_open = {t for t in asyncio.all_tasks() if _runs_keepalive(t)}
             assert len(tasks_while_open) == 1
 
@@ -79,12 +95,15 @@ async def test_lifespan_does_not_start_keepalive_without_key(
     keepalive task."""
     monkeypatch.delenv("SCHOLAR_MCP_S2_API_KEY", raising=False)
     monkeypatch.setenv("SCHOLAR_MCP_CACHE_DIR", str(tmp_path))
+    _restore_key_status_after(monkeypatch)
+    S2_KEY_STATUS.bind(configured=True)  # a previous keyed service's record
     app = tasks_server(name="test")
     bind_config(app, ProjectConfig.from_env())
 
     with caplog.at_level("INFO", logger="scholar_mcp.domain"):
         async with server_lifespan(app) as ctx:
             assert ctx["service"].s2 is not None
+            assert S2_KEY_STATUS.as_dict()["key_status"] == "not_configured"
             tasks_while_open = {t for t in asyncio.all_tasks() if _runs_keepalive(t)}
             assert not tasks_while_open
 

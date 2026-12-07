@@ -201,7 +201,7 @@ class TestServerInfoTool:
         assert payload["server_name"] == "scholar-mcp-prod"
 
     async def test_get_server_info_reports_s2_key_health(self, server: FastMCP) -> None:
-        """The keepalive's verdict is readable, not only loggable (#229).
+        """What S2 shows about the key is readable, not only loggable (#229).
 
         Reported here rather than gated on in `/health/ready`: a revoked key
         breaks the Semantic Scholar tools while every other upstream keeps
@@ -214,36 +214,35 @@ class TestServerInfoTool:
 
         assert "semantic_scholar" in payload, f"no S2 block in {sorted(payload)}"
         s2 = payload["semantic_scholar"]
+        # No failure streak and no throttling field: a 429 says nothing about
+        # the key, and a count beside the verdict read as one (#882).
         assert set(s2) == {
             "key_configured",
             "key_status",
-            "consecutive_failures",
-            "last_success",
-            "last_failure",
-            "last_failure_kind",
+            "last_accepted",
+            "last_rejected",
         }
         # The test server configures no key, so the absence reports itself
-        # rather than looking like a key that has never been pinged.
+        # rather than looking like a key S2 has not answered for yet.
         assert s2["key_configured"] is False
         assert s2["key_status"] == "not_configured"
 
-    async def test_get_server_info_s2_block_tracks_the_keepalive(
+    async def test_get_server_info_s2_block_tracks_the_key_status(
         self, server: FastMCP, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A degraded key shows up in the payload, not just the log."""
-        from scholar_mcp._s2_client import S2_KEEPALIVE_STATUS
+        """A rejected key shows up in the payload, not just the log."""
+        from scholar_mcp._s2_client import S2_KEY_STATUS
 
-        monkeypatch.setattr(S2_KEEPALIVE_STATUS, "configured", True)
-        monkeypatch.setattr(S2_KEEPALIVE_STATUS, "consecutive_failures", 24)
-        monkeypatch.setattr(S2_KEEPALIVE_STATUS, "last_failure_kind", "rate_limited")
+        monkeypatch.setattr(S2_KEY_STATUS, "configured", True)
+        monkeypatch.setattr(S2_KEY_STATUS, "verdict", "rejected")
+        monkeypatch.setattr(S2_KEY_STATUS, "last_rejected", "2026-12-07T10:00:00+00:00")
 
         result = await server.call_tool("get_server_info")
         block = result.content[0]
         assert isinstance(block, TextContent)
         s2 = json.loads(block.text)["semantic_scholar"]
-        assert s2["key_status"] == "degraded"
-        assert s2["consecutive_failures"] == 24
-        assert s2["last_failure_kind"] == "rate_limited"
+        assert s2["key_status"] == "rejected"
+        assert s2["last_rejected"] == "2026-12-07T10:00:00+00:00"
 
 
 def _payload(content: Sequence[object]) -> dict[str, Any]:

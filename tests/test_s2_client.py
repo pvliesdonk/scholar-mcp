@@ -10,12 +10,11 @@ from scholar_mcp import _rate_limiter
 from scholar_mcp._rate_limiter import RateLimitedError
 from scholar_mcp._s2_client import (
     FIELD_SETS,
-    KEEPALIVE_DEGRADED_AFTER_FAILURES,
     KEEPALIVE_INTERVAL_SECONDS,
     KEEPALIVE_PAPER_ID,
     KEEPALIVE_RETRY_INTERVAL_SECONDS,
-    KeepaliveStatus,
     S2Client,
+    S2KeyStatus,
     format_s2_error,
     log_s2_error,
     run_keepalive,
@@ -285,7 +284,7 @@ async def test_run_keepalive_calls_immediately_then_on_interval(
         caplog.at_level(logging.DEBUG, logger="scholar_mcp._s2_client"),
         pytest.raises(asyncio.CancelledError),
     ):
-        await run_keepalive(client, status=KeepaliveStatus())
+        await run_keepalive(client)
 
     assert route.call_count == 2
     assert sleep_calls == [KEEPALIVE_INTERVAL_SECONDS, KEEPALIVE_INTERVAL_SECONDS]
@@ -318,7 +317,7 @@ async def test_run_keepalive_403_logs_and_continues(
         caplog.at_level(logging.DEBUG, logger="scholar_mcp._s2_client"),
         pytest.raises(asyncio.CancelledError),
     ):
-        await run_keepalive(client, status=KeepaliveStatus())
+        await run_keepalive(client)
 
     assert route.call_count == 1
     assert "s2_keepalive_key_forbidden" in caplog.text
@@ -347,7 +346,7 @@ async def test_run_keepalive_other_failure_logs_warning_and_continues(
         caplog.at_level(logging.DEBUG, logger="scholar_mcp._s2_client"),
         pytest.raises(asyncio.CancelledError),
     ):
-        await run_keepalive(client, status=KeepaliveStatus())
+        await run_keepalive(client)
 
     assert route.call_count == 1
     assert "s2_keepalive_failed" in caplog.text
@@ -377,7 +376,7 @@ async def test_run_keepalive_rate_limited_logs_and_continues(
         caplog.at_level(logging.DEBUG, logger="scholar_mcp._s2_client"),
         pytest.raises(asyncio.CancelledError),
     ):
-        await run_keepalive(client, status=KeepaliveStatus())
+        await run_keepalive(client)
 
     assert route.call_count == 1
     assert "s2_keepalive_rate_limited" in caplog.text
@@ -407,7 +406,7 @@ async def test_run_keepalive_network_error_logs_and_continues(
         caplog.at_level(logging.DEBUG, logger="scholar_mcp._s2_client"),
         pytest.raises(asyncio.CancelledError),
     ):
-        await run_keepalive(client, status=KeepaliveStatus())
+        await run_keepalive(client)
 
     assert route.call_count == 1
     assert "s2_keepalive_failed status=network_error" in caplog.text
@@ -436,7 +435,7 @@ async def test_run_keepalive_retries_soon_after_a_refused_ping(
 
     monkeypatch.setattr("scholar_mcp._s2_client.asyncio.sleep", fake_sleep)
     with pytest.raises(asyncio.CancelledError):
-        await run_keepalive(client, status=KeepaliveStatus())
+        await run_keepalive(client)
 
     assert sleep_calls == [
         KEEPALIVE_RETRY_INTERVAL_SECONDS,
@@ -467,7 +466,7 @@ async def test_run_keepalive_returns_to_full_interval_after_recovery(
 
     monkeypatch.setattr("scholar_mcp._s2_client.asyncio.sleep", fake_sleep)
     with pytest.raises(asyncio.CancelledError):
-        await run_keepalive(client, status=KeepaliveStatus())
+        await run_keepalive(client)
 
     assert sleep_calls == [
         KEEPALIVE_RETRY_INTERVAL_SECONDS,
@@ -475,192 +474,196 @@ async def test_run_keepalive_returns_to_full_interval_after_recovery(
     ]
 
 
-@pytest.mark.respx(base_url=S2_BASE)
-async def test_run_keepalive_escalates_once_when_failures_persist(
-    respx_mock: respx.MockRouter,
-    client: S2Client,
-    caplog: pytest.LogCaptureFixture,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Sustained refusal is an operator-visible ERROR, logged once, not spam.
+# --- What S2 shows about the key is readable, not only loggable (#229, #882) ---
 
-    The observed failure mode is an endless 429 that never becomes a 403,
-    so the escalation keys on persistence rather than on a status code.
+
+def test_key_status_is_unknown_until_s2_answers() -> None:
+    """A configured key S2 has not yet answered for is unknown, never accepted.
+
+    The window matters: the keepalive pings on startup, so anything reading
+    this in the first moments of a process must not be told the key works.
     """
-    respx_mock.get(f"/paper/{KEEPALIVE_PAPER_ID}").mock(
-        return_value=httpx.Response(429, text="slow down")
-    )
-    monkeypatch.setattr("scholar_mcp._s2_client.KEEPALIVE_DEGRADED_AFTER_FAILURES", 2)
-    sleep_calls: list[float] = []
-
-    async def fake_sleep(seconds: float) -> None:
-        sleep_calls.append(seconds)
-        if len(sleep_calls) >= 4:
-            raise asyncio.CancelledError
-
-    monkeypatch.setattr("scholar_mcp._s2_client.asyncio.sleep", fake_sleep)
-    with (
-        caplog.at_level(logging.DEBUG, logger="scholar_mcp._s2_client"),
-        pytest.raises(asyncio.CancelledError),
-    ):
-        await run_keepalive(client, status=KeepaliveStatus())
-
-    degraded = [r for r in caplog.records if "s2_keepalive_degraded" in r.message]
-    assert len(degraded) == 1, "escalation must not re-log on every retry"
-    assert degraded[0].levelno == logging.ERROR
-    assert "consecutive_failures=2" in degraded[0].message
-
-
-@pytest.mark.respx(base_url=S2_BASE)
-async def test_run_keepalive_reports_recovery_after_degrading(
-    respx_mock: respx.MockRouter,
-    client: S2Client,
-    caplog: pytest.LogCaptureFixture,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The operator who saw the ERROR gets told when the key works again."""
-    respx_mock.get(f"/paper/{KEEPALIVE_PAPER_ID}").mock(
-        side_effect=[
-            httpx.Response(429, text="slow down"),
-            httpx.Response(429, text="slow down"),
-            httpx.Response(200, json={"paperId": "x"}),
-        ]
-    )
-    monkeypatch.setattr("scholar_mcp._s2_client.KEEPALIVE_DEGRADED_AFTER_FAILURES", 2)
-    sleep_calls: list[float] = []
-
-    async def fake_sleep(seconds: float) -> None:
-        sleep_calls.append(seconds)
-        if len(sleep_calls) >= 3:
-            raise asyncio.CancelledError
-
-    monkeypatch.setattr("scholar_mcp._s2_client.asyncio.sleep", fake_sleep)
-    with (
-        caplog.at_level(logging.DEBUG, logger="scholar_mcp._s2_client"),
-        pytest.raises(asyncio.CancelledError),
-    ):
-        await run_keepalive(client, status=KeepaliveStatus())
-
-    assert "s2_keepalive_recovered after_failures=2" in caplog.text
-
-
-@pytest.mark.respx(base_url=S2_BASE)
-async def test_run_keepalive_stays_quiet_when_never_degraded(
-    respx_mock: respx.MockRouter,
-    client: S2Client,
-    caplog: pytest.LogCaptureFixture,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A single failure that clears reports no recovery: nothing was announced."""
-    respx_mock.get(f"/paper/{KEEPALIVE_PAPER_ID}").mock(
-        side_effect=[
-            httpx.Response(429, text="slow down"),
-            httpx.Response(200, json={"paperId": "x"}),
-        ]
-    )
-    sleep_calls: list[float] = []
-
-    async def fake_sleep(seconds: float) -> None:
-        sleep_calls.append(seconds)
-        if len(sleep_calls) >= 2:
-            raise asyncio.CancelledError
-
-    monkeypatch.setattr("scholar_mcp._s2_client.asyncio.sleep", fake_sleep)
-    with (
-        caplog.at_level(logging.DEBUG, logger="scholar_mcp._s2_client"),
-        pytest.raises(asyncio.CancelledError),
-    ):
-        await run_keepalive(client, status=KeepaliveStatus())
-
-    assert "s2_keepalive_degraded" not in caplog.text
-    assert "s2_keepalive_recovered" not in caplog.text
-
-
-# --- The keepalive's verdict is readable, not only loggable (#229) ---
-
-
-def test_keepalive_status_is_unknown_before_the_first_ping() -> None:
-    """A configured key with no result yet is unknown, never ok.
-
-    The window matters: the loop pings on startup, so anything reading this
-    in the first moments of a process must not be told the key is fine.
-    """
-    status = KeepaliveStatus()
-    status.mark_configured()
+    status = S2KeyStatus()
+    status.bind(configured=True)
     assert status.as_dict()["key_status"] == "unknown"
 
 
-def test_keepalive_status_reports_not_configured_without_a_key() -> None:
+def test_key_status_reports_not_configured_without_a_key() -> None:
     """No key is a deployment choice, not a fault: the anonymous tier works."""
-    status = KeepaliveStatus()
-    status.mark_not_configured()
+    status = S2KeyStatus()
+    status.bind(configured=False)
+    status.observe(200)
     payload = status.as_dict()
     assert payload["key_status"] == "not_configured"
     assert payload["key_configured"] is False
 
 
-def test_keepalive_status_reports_ok_after_a_successful_ping() -> None:
-    status = KeepaliveStatus()
-    status.mark_configured()
-    status.record_success()
+def test_key_status_payload_says_only_what_the_key_shows() -> None:
+    """No failure streak and no throttling field beside the verdict (#882)."""
+    assert set(S2KeyStatus().as_dict()) == {
+        "key_configured",
+        "key_status",
+        "last_accepted",
+        "last_rejected",
+    }
+
+
+@pytest.mark.parametrize("code", [200, 400, 404])
+def test_key_status_counts_any_answer_as_accepted(code: int) -> None:
+    """S2 answered a request carrying the key, so it accepted the key.
+
+    A 404 for an unknown paper or a 400 for a bad parameter is still an
+    answer: S2 rejects an invalid key with 403 before it looks at the request.
+    """
+    status = S2KeyStatus()
+    status.bind(configured=True)
+    status.observe(code)
     payload = status.as_dict()
-    assert payload["key_status"] == "ok"
-    assert payload["consecutive_failures"] == 0
-    assert payload["last_success"] is not None
+    assert payload["key_status"] == "accepted"
+    assert payload["last_accepted"] is not None
 
 
-def test_keepalive_status_distinguishes_failing_from_degraded() -> None:
-    """One refusal is noise; a day of them is the signal #368 escalates on."""
-    status = KeepaliveStatus()
-    status.mark_configured()
-    status.record_failure("rate_limited")
-    assert status.as_dict()["key_status"] == "failing"
-
-    for _ in range(KEEPALIVE_DEGRADED_AFTER_FAILURES - 1):
-        status.record_failure("rate_limited")
+def test_key_status_reports_a_403_as_rejected() -> None:
+    status = S2KeyStatus()
+    status.bind(configured=True)
+    status.observe(403)
     payload = status.as_dict()
-    assert payload["key_status"] == "degraded"
-    assert payload["consecutive_failures"] == KEEPALIVE_DEGRADED_AFTER_FAILURES
-    assert payload["last_failure_kind"] == "rate_limited"
+    assert payload["key_status"] == "rejected"
+    assert payload["last_rejected"] is not None
 
 
-def test_keepalive_status_clears_on_recovery() -> None:
-    """A recovered key must stop reporting degraded, and keep the history."""
-    status = KeepaliveStatus()
-    status.mark_configured()
-    for _ in range(KEEPALIVE_DEGRADED_AFTER_FAILURES):
-        status.record_failure("rate_limited")
-    status.record_success()
+@pytest.mark.parametrize("code", [429, 500, 503])
+def test_key_status_ignores_throttling_and_server_errors(code: int) -> None:
+    """A 429 or a 5xx says nothing about the key, so the verdict stands (#882)."""
+    status = S2KeyStatus()
+    status.bind(configured=True)
+    status.observe(code)
+    assert status.as_dict()["key_status"] == "unknown"
+
+    status.observe(200)
+    status.observe(code)
+    assert status.as_dict()["key_status"] == "accepted"
+
+    status.observe(403)
+    status.observe(code)
+    assert status.as_dict()["key_status"] == "rejected"
+
+
+def test_key_status_follows_the_latest_answer() -> None:
+    """A rejected key S2 accepts again reports accepted, and keeps the history."""
+    status = S2KeyStatus()
+    status.bind(configured=True)
+    status.observe(403)
+    status.observe(200)
     payload = status.as_dict()
-    assert payload["key_status"] == "ok"
-    assert payload["consecutive_failures"] == 0
-    assert payload["last_failure"] is not None, "the failure history survives recovery"
+    assert payload["key_status"] == "accepted"
+    assert payload["last_rejected"] is not None, "the rejection stays visible"
+
+
+def test_binding_a_key_starts_a_fresh_record() -> None:
+    """A new client's key owes nothing to the verdict on the previous one."""
+    status = S2KeyStatus()
+    status.bind(configured=True)
+    status.observe(403)
+    status.bind(configured=True)
+    payload = status.as_dict()
+    assert payload["key_status"] == "unknown"
+    assert payload["last_rejected"] is None
 
 
 @pytest.mark.respx(base_url=S2_BASE)
-async def test_run_keepalive_publishes_its_verdict(
-    respx_mock: respx.MockRouter, client: S2Client, monkeypatch: pytest.MonkeyPatch
+async def test_a_throttled_ping_then_a_tool_answer_reports_the_key_accepted(
+    respx_mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The loop updates the shared status, so a reader sees what the log says."""
+    """The #882 sequence: a 429 on the startup ping, then a tool's 404.
+
+    The 429 must not report the key as broken, and the tool call S2 answered
+    must count, though it came from a tool rather than the keepalive.
+    """
+    monkeypatch.setattr(_rate_limiter, "_S2_BASE_DELAY_S", 0.0)
+    status = S2KeyStatus()
+    keyed = S2Client(api_key="test-key", delay=0.0, key_status=status)
     respx_mock.get(f"/paper/{KEEPALIVE_PAPER_ID}").mock(
         return_value=httpx.Response(429, text="slow down")
     )
-    status = KeepaliveStatus()
+    respx_mock.get("/paper/unknown-id").mock(
+        return_value=httpx.Response(404, json={"error": "Paper not found"})
+    )
     sleep_calls: list[float] = []
 
     async def fake_sleep(seconds: float) -> None:
         sleep_calls.append(seconds)
-        if len(sleep_calls) >= 2:
-            raise asyncio.CancelledError
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr("scholar_mcp._s2_client.asyncio.sleep", fake_sleep)
+    try:
+        with pytest.raises(asyncio.CancelledError):
+            await run_keepalive(keyed)
+        assert status.as_dict()["key_status"] == "unknown"
+
+        with pytest.raises(httpx.HTTPStatusError):
+            await keyed.get_paper("unknown-id", retry=False)
+        assert status.as_dict()["key_status"] == "accepted"
+    finally:
+        await keyed.aclose()
+
+
+@pytest.mark.respx(base_url=S2_BASE)
+async def test_a_tool_403_reports_the_key_rejected(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """Every request carrying the key reports what S2 made of it."""
+    status = S2KeyStatus()
+    keyed = S2Client(api_key="test-key", delay=0.0, key_status=status)
+    respx_mock.post("https://api.semanticscholar.org/recommendations/v1/papers").mock(
+        return_value=httpx.Response(403, json={"message": "Forbidden"})
+    )
+    try:
+        with pytest.raises(httpx.HTTPStatusError):
+            await keyed.recommend(["abc"], fields="paperId", retry=False)
+        assert status.as_dict()["key_status"] == "rejected"
+    finally:
+        await keyed.aclose()
+
+
+@pytest.mark.respx(base_url=S2_BASE)
+async def test_an_anonymous_client_reports_nothing_about_a_key(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """Without a key there is no key for an answer to vouch for."""
+    status = S2KeyStatus()
+    anonymous = S2Client(api_key=None, delay=0.0, key_status=status)
+    respx_mock.get("/paper/abc").mock(
+        return_value=httpx.Response(200, json={"paperId": "abc"})
+    )
+    try:
+        await anonymous.get_paper("abc", retry=False)
+        payload = status.as_dict()
+        assert payload["key_status"] == "not_configured"
+        assert payload["last_accepted"] is None
+    finally:
+        await anonymous.aclose()
+
+
+@pytest.mark.respx(base_url=S2_BASE)
+async def test_run_keepalive_treats_a_404_as_an_answer(
+    respx_mock: respx.MockRouter, client: S2Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S2 answered, so the key had its activity: wait out the full cycle."""
+    respx_mock.get(f"/paper/{KEEPALIVE_PAPER_ID}").mock(
+        return_value=httpx.Response(404, json={"error": "Paper not found"})
+    )
+    sleep_calls: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        sleep_calls.append(seconds)
+        raise asyncio.CancelledError
 
     monkeypatch.setattr("scholar_mcp._s2_client.asyncio.sleep", fake_sleep)
     with pytest.raises(asyncio.CancelledError):
-        await run_keepalive(client, status=status)
+        await run_keepalive(client)
 
-    payload = status.as_dict()
-    assert payload["consecutive_failures"] == 2
-    assert payload["key_status"] == "failing"
-    assert payload["last_failure_kind"] == "rate_limited"
+    assert sleep_calls == [KEEPALIVE_INTERVAL_SECONDS]
 
 
 # ---------------------------------------------------------------------------
