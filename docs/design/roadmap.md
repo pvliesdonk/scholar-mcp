@@ -119,6 +119,16 @@ index holds the argument for the direction and order.
   heuristic. The "never on titles" wording in the 3.6 notes generalised #785's
   standards ruling and was never decided for papers
   ([#826](https://github.com/pvliesdonk/scholar-mcp/issues/826)).
+- **[stated: [#814 decision
+  comment](https://github.com/pvliesdonk/scholar-mcp/issues/814)]** Identifiers
+  come first, and an identifier match always wins. When none matches, a narrow
+  title, first-author and year fallback applies, and the record says whether
+  its match is certain or heuristic: an exact identifier match is usually
+  better than a heuristic one, and the agent must be able to tell them apart.
+  No DBLP-key field for now: DBLP's API answers non-browser clients with a
+  challenge page, so only the operator could look keys up.
+  **[derived]** Matches are marked first (`get_paper`, `batch_resolve`);
+  whether the fetch tools ever serve a heuristic match is a known unknown.
 - **[stated: [#796 decision
   comment](https://github.com/pvliesdonk/scholar-mcp/issues/796)]** Read
   CSL-JSON as well as BibTeX, with each item naming its document in a
@@ -153,6 +163,14 @@ index holds the argument for the direction and order.
   ([fastmcp-pvl-core#698](https://github.com/pvliesdonk/fastmcp-pvl-core/issues/698),
   [fastmcp-server-template#914](https://github.com/pvliesdonk/fastmcp-server-template/issues/914)),
   taken in through `copier update` rather than written here as drift.
+- **[evidenced: milestone `063 workflow-skill` and [the 3.7 release
+  notes](../releases/3.7.md)]** The skills and both server changes shipped in
+  v3.7.0. One piece of guidance still teaches a broken parameter: the
+  `scholar-papers` skill recommends `sort="citations"`, which Semantic
+  Scholar's relevance search ignores. **[stated]** The fix for that parameter
+  ([#831](https://github.com/pvliesdonk/scholar-mcp/issues/831)) also corrects
+  the skill and the README, and epic
+  [#846](https://github.com/pvliesdonk/scholar-mcp/issues/846) closes with it.
 
 ### Searching the personal library
 
@@ -202,6 +220,23 @@ index holds the argument for the direction and order.
   user-visible standards work left, so they go ahead of new sources; the
   epic's broader children stay with refinement
   [#417](https://github.com/pvliesdonk/scholar-mcp/issues/417).
+- **[stated: [epic #412](https://github.com/pvliesdonk/scholar-mcp/issues/412)
+  body, revised 2026-12-07]** The "Done when" is now an outcome: a researcher
+  holding a reference to a standard, in whatever form its publisher, a joint
+  committee or a national adoption writes it, or holding only a topic, gets
+  the standard, whether it is current and what replaced it, its text where
+  the publisher allows it, the regulations that call on it, and a citation
+  entry. The earlier text listed the children's categories.
+- **[evidenced: [#417 closing
+  comment](https://github.com/pvliesdonk/scholar-mcp/issues/417)]** Every
+  clause has an issue behind it. **[derived]** The slices, in order:
+  standards citations first, because citing is the half of "use" with
+  nothing behind it and it waits on nothing; then identifier forms, whose
+  joint-body key (#129) waits on the joint-body sync fix (#643) in `065`;
+  then Common Criteria; new bodies one package each; regulations and
+  lifecycle last, as the widest. **[stated]** #128 is rescoped: a bare IEEE
+  P-project resolves to the standard it became, not to a draft. It stays
+  backlog.
 
 ### Patent research workflows
 
@@ -244,6 +279,22 @@ index holds the argument for the direction and order.
   stop at the first Semantic Scholar throttle. **[derived]** The route is safe
   but rarely useful until #736 is done; it belongs with the patent epic's
   second slice, not with a standalone fix.
+- **[stated: [epic #413](https://github.com/pvliesdonk/scholar-mcp/issues/413)
+  body, revised 2026-12-07]** The "Done when" names legal status instead of
+  "relevant status", the scholarly works each patent cites or is cited by, and
+  drops "each supported patent source", which was trivially met while EPO is
+  the only source. **[stated]** WIPO PATENTSCOPE (#51) and patent
+  monitoring (#52) are not planned; a USPTO source (#45) stays as an idea
+  outside the epic.
+- **[evidenced: [#418 closing
+  comment](https://github.com/pvliesdonk/scholar-mcp/issues/418)]** US
+  patents are covered through EPO: search, bibliographic data and legal
+  events come back, claims and description do not, and `fetch_patent_pdf`
+  returns the whole document, which converts to readable claims.
+  **[derived]** The second slice is patent cross-links: #736, then #60 if
+  research [#894](https://github.com/pvliesdonk/scholar-mcp/issues/894) finds
+  that OpenAlex links patents to papers, with #56 and #577 on the same EPO
+  client. #894 goes first because its answer decides whether #60 exists.
 
 ### Book and chapter resolution
 
@@ -278,6 +329,22 @@ index holds the argument for the direction and order.
   title, so the chapter mapping must add to that key, not reshape it.
   **[derived]** Judging by its issue titles, package `065` touches neither
   CrossRef nor the chapter parser.
+- **[stated: [epic #414](https://github.com/pvliesdonk/scholar-mcp/issues/414)
+  body, revised 2026-12-07]** The "Done when" was revised after all, at the
+  maintainer's decision in refinement #419: a citation "as an identifier or as
+  text", the edition or work "and told which", a citation entry "of the right
+  type", and no "across the supported book sources", which no test defined.
+  This replaces the earlier entry that kept it frozen.
+- **[evidenced: [#419 closing
+  comment](https://github.com/pvliesdonk/scholar-mcp/issues/419)]** The slices
+  are chapter citations 2 (#770, #769, #768, #762, #753, #763, #756), then
+  books from text (#747, then #746). **[derived]** Chapter citations come
+  first because three of them are citations that come out wrong without
+  notice. Books from text waits on a design pass on #747, since what
+  resolution returns decides what #746 can promise. #770, #762 and #763 change
+  citation output, as #891 and #89 do; #768 and #769 change the patent
+  reference parser, as #736 does. That is a merge-order concern, not a
+  dependency.
 
 ### Structural health
 
@@ -287,6 +354,14 @@ index holds the argument for the direction and order.
   exemption can be removed; refinement
   [#416](https://github.com/pvliesdonk/scholar-mcp/issues/416) checks that the
   recorded children still cover that outcome.
+- **[evidenced: [#416 closing
+  comment](https://github.com/pvliesdonk/scholar-mcp/issues/416)]** They do,
+  with one addition: [#895](https://github.com/pvliesdonk/scholar-mcp/issues/895)
+  switches on the whole-tree assertion once the other children are done.
+  **[stated]** Too-many-arguments findings are refactored, not ignored, at
+  low priority; findings in `tests/` get a justified `# noqa` per line, not a
+  blanket ignore. **[derived]** The structural children belong to no
+  package.
 - **[evidenced: [#688](https://github.com/pvliesdonk/scholar-mcp/issues/688)]**
   Every `src/` function at SonarQube cognitive complexity 22 or more was split,
   one module per PR, each checked against the previous code on real data.
@@ -295,45 +370,32 @@ index holds the argument for the direction and order.
 
 ## Packages
 
-- **[stated] [062 personal-library](https://github.com/pvliesdonk/scholar-mcp/milestone/16)
-  (minor):** the personal library as refinement
-  [#781](https://github.com/pvliesdonk/scholar-mcp/issues/781) shaped it, ahead
-  of `065`, both at the maintainer's request. **[derived]** It stops short of
-  searching inside the documents, which is epic
-  [#779](https://github.com/pvliesdonk/scholar-mcp/issues/779). The order
-  inside the package is argued under Personal library; #785 is the one feature
-  whose readiness depends on a question the loader does not answer.
-  **[stated]** It also takes the release-candidate defects that mislead the
-  model and fit one pull request each. **[derived]** The cost is low because
-  commits already merged after rc.1 force another candidate before the
-  stable cut.
-- **[stated] [063 workflow-skill](https://github.com/pvliesdonk/scholar-mcp/milestone/28)
-  (minor):** the skill work under Guidance for agents, as its own package.
-  **[derived]** It also holds the fixes the skill describes that `062` does
-  not. It follows `062` because the skill describes what `062` fixes, and
-  waits on the upstream skill wiring. **[stated]** It also holds the wider
-  guidance and the two server changes it needs. **[evidenced: the
-  `fastmcp-pvl-core` floor in `pyproject.toml`, 10.4.0 or later]** The report of
-  what a deployment reads in full needed a `get_server_info` change
-  upstream. It shipped in pvl-core 10.4.0
-  ([fastmcp-pvl-core#707](https://github.com/pvliesdonk/fastmcp-pvl-core/pull/707)),
-  so the package no longer waits on it.
-- **[stated] [065 standards-followups](https://github.com/pvliesdonk/scholar-mcp/milestone/27)
-  (minor):** the `040` follow-ups named under the standards direction,
-  approved by the maintainer, and the standards matching defect the
-  release-candidate tests found.
-- **[stated]** From the merge of
-  [#825](https://github.com/pvliesdonk/scholar-mcp/issues/825) until
-  [#824](https://github.com/pvliesdonk/scholar-mcp/issues/824) lands, no
-  package is released ahead of `063`. **[derived]** A stable cut in that window
-  would ship the ungated interim skill to every client, and a plugin that has
-  dropped its own copy of the skill.
-- **[derived]** `065` follows `063` for that reason, and otherwise depends on
-  neither `062` nor `063`, with one exception: the skill in `063` describes how
-  `search_standards` matches a query
-  ([#820](https://github.com/pvliesdonk/scholar-mcp/issues/820)). If `065` has not shipped by
-  then, the skill says the behaviour is being fixed, as #824 allows, rather
-  than waiting. Renaming `065` ahead of `063` is not an option until #824 lands.
+- **[stated] [065 followups](https://github.com/pvliesdonk/scholar-mcp/milestone/27)
+  (minor):** the `040` standards follow-ups, the standards matching defect the
+  3.6 release-candidate tests found, and defects and small gaps in shipped
+  tools found since, among them the EPO server error that reaches the model
+  as a generic fault ([#893](https://github.com/pvliesdonk/scholar-mcp/issues/893)).
+- **[stated] [070 chapter-citations-2](https://github.com/pvliesdonk/scholar-mcp/milestone/29)
+  (minor):** the books epic's chapter slice. **[derived]** It leads because
+  three of its members are citations that come out wrong without notice, and
+  none waits on anything.
+- **[stated] [080 standards-citations](https://github.com/pvliesdonk/scholar-mcp/milestone/30)
+  (minor):** citing a standard. **[derived]** Small, waits on nothing, and
+  gives the standards epic's "use" half its missing piece.
+- **[stated] [090 library-matching](https://github.com/pvliesdonk/scholar-mcp/milestone/31)
+  (minor):** library entries reaching the records they hold: the heuristic
+  title fallback for papers without identifiers, CSL-JSON, standards and
+  books answered from the library. **[derived]** It comes third because #814
+  waited on a decision, now taken.
+- **[stated]** After these, in order and without milestones: patent
+  cross-links; standards identifier forms; Common Criteria; new standards
+  bodies, one package each; regulations and lifecycle; books from text.
+  **[derived]** The order rests on the edges that carry information: #894
+  decides whether #60 exists, #643 unblocks #129, and #747's design pass
+  decides what #746 can promise. Research
+  [#863](https://github.com/pvliesdonk/scholar-mcp/issues/863), whether PDF
+  conversions lose text, is worth running before `070`: a yes is a silent
+  failure, which goes to the current package.
 
 Do not copy item lists or progress here. An issue with no milestone is
 backlog; commit it to a package when it should ship in that cut.
@@ -342,23 +404,23 @@ backlog; commit it to a package when it should ship in that cut.
 
 - **[derived] Does the patent epic need a second slice, and which?** Resolved
   by refinement [#418](https://github.com/pvliesdonk/scholar-mcp/issues/418):
-  after `050`, the cross-links the slice did not add remain, such as
-  patent–paper co-citation (#47), citing patents from OpenAlex (#60) and
-  title candidates that reach real citations (#736), and
-  the survey left open whether "relevant status" needs EP Register procedural
-  status beyond legal events.
+  patent cross-links (see Patent research workflows). The revised "Done when"
+  names legal status, which settles the EP Register question; #47 was closed
+  as not planned.
+- **[derived] Does OpenAlex link patents to the papers they cite?** Resolved
+  by research [#894](https://github.com/pvliesdonk/scholar-mcp/issues/894)
+  (one hour); the answer decides whether #60 is built.
+- **[derived] Do the server's PDF conversions drop or truncate text?**
+  Resolved by research [#863](https://github.com/pvliesdonk/scholar-mcp/issues/863)
+  (half a day). A yes makes conversion completeness something the server
+  reports.
 
-- **[derived] What do the standards and patent epics promise once their
-  "Done when" is rewritten?** Resolved by the refinement issues
-  [#417](https://github.com/pvliesdonk/scholar-mcp/issues/417) and
-  [#418](https://github.com/pvliesdonk/scholar-mcp/issues/418). The first
-  slices hold under the current wording; a rewrite may move backlog children
-  in or out of each epic. **[stated]** The books epic's "Done when" stays as
-  written (see Book and chapter resolution).
-- **[derived] What does "across the supported book sources" in epic #414's
-  "Done when" require?** No feature covers it and no test defines it; the books
-  refinement [#419](https://github.com/pvliesdonk/scholar-mcp/issues/419) stays
-  open on this question. Not knowing does not change the `060` order.
+- **[derived] What do the standards, patent and books epics promise once
+  their "Done when" is rewritten?** Resolved: refinements
+  [#417](https://github.com/pvliesdonk/scholar-mcp/issues/417),
+  [#418](https://github.com/pvliesdonk/scholar-mcp/issues/418) and
+  [#419](https://github.com/pvliesdonk/scholar-mcp/issues/419) rewrote all
+  three, the last dropping "across the supported book sources".
 - **[derived] Do Zotero's BibTeX and CSL-JSON exports carry file paths the
   library can bind to?** Resolved. **[evidenced:
   `docs/use/organise-your-library.md` and the
@@ -376,8 +438,12 @@ backlog; commit it to a package when it should ship in that cut.
   reach its paper record: a DBLP key the operator adds, or a title, author
   and year fallback marked as heuristic?** Resolved by the maintainer's
   decision on [#814](https://github.com/pvliesdonk/scholar-mcp/issues/814),
-  whose comments hold the measurements for both. Not knowing does not change
-  `062`, which documents the current behaviour (#826).
+  whose comments hold the measurements for both. **[stated]** The title
+  fallback, marked heuristic; no DBLP key for now.
+- **[derived] Should the paper fetch tools ever serve a library copy found
+  by the heuristic match?** A wrong mark is a wrong hint; a wrong copy is the
+  wrong document. Nothing planned answers it; #814 marks matches only, and not
+  knowing does not change `090`.
 - **[evidenced: [markdown-vault-mcp#1436](https://github.com/pvliesdonk/markdown-vault-mcp/issues/1436)]
   When can Scholar MCP consume the markdown-vault library?** That repository's
   library refinement resolves it; library search
@@ -386,10 +452,26 @@ backlog; commit it to a package when it should ship in that cut.
 - **[evidenced: [#234](https://github.com/pvliesdonk/scholar-mcp/issues/234)]
   Do the recorded structural children still cover removal of the exemption?**
   Resolved by refinement
-  [#416](https://github.com/pvliesdonk/scholar-mcp/issues/416); it can proceed
-  independently of the package sequence.
+  [#416](https://github.com/pvliesdonk/scholar-mcp/issues/416): yes, with
+  #895 added. It proceeds independently of the package sequence.
 
 ## Revisions
+
+- **2026-12-07 — [stated] the decisions and packaging; [evidenced] the
+  closing comments; [derived] the order argument:** v3.6.0 and v3.7.0 shipped
+  `062 personal-library` and `063 workflow-skill`, so both left the package
+  list, and the hold that kept every package behind `063` lapsed. A triage of
+  all open issues and the refinements of #412 (#417), #413 (#418), #414
+  (#419) and #234 (#416) followed. The three story epics' "Done when" were
+  rewritten as outcomes at the maintainer's decision, including the books
+  one this index had recorded as frozen. New packages `070
+  chapter-citations-2`, `080 standards-citations` and `090 library-matching`
+  follow `065`, now named `065 followups`; later slices are ordered here
+  without milestones. #814 was decided for a heuristic title fallback. New
+  issues: #891 (citing a standard), #887–#890 (new bodies), #893 (EPO server
+  errors, in `065`), #894 (research), #895 (clean-tree assertion). Closed as
+  not planned or done: #47, #51, #52, #417, #418, #419, #416, #680. The EPO
+  `ta all` probe was recorded in the [CQL reference](reference/epo-ops-cql.md).
 
 - **2026-12-06 (pvl-core 10.4.0) — [evidenced: the `pyproject.toml` floor and
   fastmcp-pvl-core#707]:** pvl-core 10.4.0 shipped the `deployment` block
