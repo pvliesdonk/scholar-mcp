@@ -132,6 +132,10 @@ throttle policy.
   429 and 404. A throttled request carrying an accepted key gets 429, so a
   429 is no evidence about the key. [source: key-status-observations]
   [pins: tests/test_s2_client.py::test_a_throttled_ping_then_a_tool_answer_reports_the_key_accepted]
+- Whether S2 answers 403 to an accepted key for any other reason, such as an
+  endpoint the key is not entitled to, is unknown. [unverified] `key_status`
+  reads every 403 to a keyed request as a rejection of the key, and the next
+  answer corrects it. It needs an observed keyed 403 that is not about the key.
 - Whether a valid key with no remaining quota is refused with 403 or 429 is
   unknown. [unverified] It needs an observed response from such a key.
 - Whether a 429 request counts as activity for any key inactivity window is
