@@ -3492,34 +3492,34 @@ costing the caller the full wait for the same answer.</p>
 <p><code>get_server_info</code> reports the one piece of upstream state an operator cannot otherwise see. It carries <strong>Semantic Scholar key health</strong>, under a <code>semantic_scholar</code> key:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
 <span class="w">  </span><span class="nt">"server_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"pvliesdonk-scholar-mcp"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"server_version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2.0.0"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"core_version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"7.1.0"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"server_version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"3.6.0"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"core_version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"10.5.0"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"semantic_scholar"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="nt">"key_configured"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"key_status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"degraded"</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"consecutive_failures"</span><span class="p">:</span><span class="w"> </span><span class="mi">26</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"last_success"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-09-03T12:00:00+00:00"</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"last_failure"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-09-10T18:00:00+00:00"</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"last_failure_kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"rate_limited"</span>
+<span class="w">    </span><span class="nt">"key_status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"accepted"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"last_accepted"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-12-07T10:42:13+00:00"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"last_rejected"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span>
 <span class="w">  </span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
-<p><code>key_status</code> is one of <code>not_configured</code> (no key set, so the anonymous tier serves), <code>unknown</code> (configured, not yet pinged), <code>ok</code>, <code>failing</code> (refused, but not for long enough to mean more than throttling), or <code>degraded</code>. The <code>degraded</code> threshold is the same one the keepalive escalates at, so this field and the <code>s2_keepalive_degraded</code> log line never disagree.</p>
+<p><code>key_status</code> says what Semantic Scholar has shown about the key, and nothing else:</p>
+<ul>
+<li><code>not_configured</code>: no key is set, so the anonymous tier serves.</li>
+<li><code>unknown</code>: a key is set, but Semantic Scholar has not yet answered a request carrying it.</li>
+<li><code>accepted</code>: Semantic Scholar answered the latest request carrying the key. Any answer counts, a <code>404</code> for an unknown paper included, whether the request came from the keepalive or from a tool.</li>
+<li><code>rejected</code>: Semantic Scholar answered the latest request carrying the key with <code>403</code>.</li>
+</ul>
+<p><code>last_accepted</code> and <code>last_rejected</code> record when each last happened, and both survive a change of status, so a key that was rejected once and accepted since still shows the rejection.</p>
+<p>A <code>429</code> leaves the status as it was. It says too many requests, not which key or why: a newly issued key has drawn about the same share of <code>429</code>s as an old one. The server already backs off after one, and a throttled tool call waits out the throttle itself or hands back a job to poll. A <code>5xx</code> or a network error leaves the status unchanged too. Throttling is not reported in <code>get_server_info</code>; the logs carry it (<code>s2_keepalive_rate_limited</code>, and the <code>s2_rate_limited</code> retry lines).</p>
 <p>This is reported here rather than as a <code>/health/ready</code> check on purpose. A revoked key breaks the Semantic Scholar tools, while OpenAlex, Crossref, EPO, Open Library and the standards sources keep serving. Failing readiness answers <code>503</code> for the whole server, which drops it from rotation wherever something polls that route, such as a load balancer or a Kubernetes <code>readinessProbe</code>, over a condition that removal from rotation does not repair. The shipped <code>compose.yml</code> probes <code>/health</code> rather than <code>/health/ready</code> and reports the verdict without restarting anything, so it is unaffected either way.</p>
 <p>The server pings Semantic Scholar once on startup and every 7 days
 thereafter to keep the configured key from being removed for inactivity
-(Semantic Scholar may remove keys unused for 60+ days). A ping S2 refuses
-is retried in an hour rather than waiting out the full cycle, so one bad
-moment does not cost a week of key activity.</p>
-<p>To tell a dead key from a transient upstream issue, grep the server logs
-for <code>s2_keepalive_degraded</code>. The keepalive logs it at <code>ERROR</code>, once, after
-a day of consecutive refusals, and follows it with
-<code>s2_keepalive_recovered</code> if a later ping lands. It keys on persistence
-rather than on a status code, because a key that has stopped conferring
-quota was observed returning <code>429</code> indefinitely and never <code>403</code>.</p>
-<p>A <code>403 Forbidden</code> remains the cheaper signal when S2 does send one:
-<code>s2_key_forbidden</code> on real tool calls, <code>s2_keepalive_key_forbidden</code> from
-the keepalive. Do not rely on it alone.</p>
+(Semantic Scholar may remove keys unused for 60+ days).</p>
+<p>An unanswered ping, a throttled one included, is retried an hour later
+instead of a week later.</p>
+<p>To find a rejected key in the logs, grep for <code>s2_keepalive_key_forbidden</code>,
+which the keepalive logs at <code>ERROR</code> on every ping that draws a <code>403</code>, and
+for <code>s2_key_forbidden</code> on real tool calls.</p>
 <!-- DOMAIN-CONFIG-VARS-END -->
 
 <!-- GENERATED-ENV-TABLE-REF-DOMAIN-START — generated by scripts/gen_config_surface.py; do not edit -->

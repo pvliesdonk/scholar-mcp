@@ -222,28 +222,35 @@ A black light means the daily quota is spent. That does not clear until tomorrow
 ```
 {
   "server_name": "pvliesdonk-scholar-mcp",
-  "server_version": "2.0.0",
-  "core_version": "7.1.0",
+  "server_version": "3.6.0",
+  "core_version": "10.5.0",
   "semantic_scholar": {
     "key_configured": true,
-    "key_status": "degraded",
-    "consecutive_failures": 26,
-    "last_success": "2026-09-03T12:00:00+00:00",
-    "last_failure": "2026-09-10T18:00:00+00:00",
-    "last_failure_kind": "rate_limited"
+    "key_status": "accepted",
+    "last_accepted": "2026-12-07T10:42:13+00:00",
+    "last_rejected": null
   }
 }
 ```
 
-`key_status` is one of `not_configured` (no key set, so the anonymous tier serves), `unknown` (configured, not yet pinged), `ok`, `failing` (refused, but not for long enough to mean more than throttling), or `degraded`. The `degraded` threshold is the same one the keepalive escalates at, so this field and the `s2_keepalive_degraded` log line never disagree.
+`key_status` says what Semantic Scholar has shown about the key, and nothing else:
+
+- `not_configured`: no key is set, so the anonymous tier serves.
+- `unknown`: a key is set, but Semantic Scholar has not yet answered a request carrying it.
+- `accepted`: Semantic Scholar answered the latest request carrying the key. Any answer counts, a `404` for an unknown paper included, whether the request came from the keepalive or from a tool.
+- `rejected`: Semantic Scholar answered the latest request carrying the key with `403`.
+
+`last_accepted` and `last_rejected` record when each last happened, and both survive a change of status, so a key that was rejected once and accepted since still shows the rejection.
+
+A `429` leaves the status as it was. It says too many requests, not which key or why: a newly issued key has drawn about the same share of `429`s as an old one. The server already backs off after one, and a throttled tool call waits out the throttle itself or hands back a job to poll. A `5xx` or a network error leaves the status unchanged too. Throttling is not reported in `get_server_info`; the logs carry it (`s2_keepalive_rate_limited`, and the `s2_rate_limited` retry lines).
 
 This is reported here rather than as a `/health/ready` check on purpose. A revoked key breaks the Semantic Scholar tools, while OpenAlex, Crossref, EPO, Open Library and the standards sources keep serving. Failing readiness answers `503` for the whole server, which drops it from rotation wherever something polls that route, such as a load balancer or a Kubernetes `readinessProbe`, over a condition that removal from rotation does not repair. The shipped `compose.yml` probes `/health` rather than `/health/ready` and reports the verdict without restarting anything, so it is unaffected either way.
 
-The server pings Semantic Scholar once on startup and every 7 days thereafter to keep the configured key from being removed for inactivity (Semantic Scholar may remove keys unused for 60+ days). A ping S2 refuses is retried in an hour rather than waiting out the full cycle, so one bad moment does not cost a week of key activity.
+The server pings Semantic Scholar once on startup and every 7 days thereafter to keep the configured key from being removed for inactivity (Semantic Scholar may remove keys unused for 60+ days).
 
-To tell a dead key from a transient upstream issue, grep the server logs for `s2_keepalive_degraded`. The keepalive logs it at `ERROR`, once, after a day of consecutive refusals, and follows it with `s2_keepalive_recovered` if a later ping lands. It keys on persistence rather than on a status code, because a key that has stopped conferring quota was observed returning `429` indefinitely and never `403`.
+An unanswered ping, a throttled one included, is retried an hour later instead of a week later.
 
-A `403 Forbidden` remains the cheaper signal when S2 does send one: `s2_key_forbidden` on real tool calls, `s2_keepalive_key_forbidden` from the keepalive. Do not rely on it alone.
+To find a rejected key in the logs, grep for `s2_keepalive_key_forbidden`, which the keepalive logs at `ERROR` on every ping that draws a `403`, and for `s2_key_forbidden` on real tool calls.
 
 | Variable                       | Default             | Required | Description                                                                                                                                                                                                                             |
 | ------------------------------ | ------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
