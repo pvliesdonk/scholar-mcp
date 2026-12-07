@@ -982,3 +982,27 @@ def test_root_without_bib_is_ignored_with_a_warning(
     with caplog.at_level(logging.WARNING, logger="scholar_mcp.domain"):
         assert _build_library(config) is None
     assert "library_root_ignored reason=no_library_bib" in caplog.text
+
+
+# -- loaded_entry_count (get_server_info's sources.library, #858) -----------
+
+
+def test_loaded_entry_count_is_none_before_the_first_load(
+    library: PersonalLibrary, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Reading the count loads nothing: no parse, no summary line."""
+    with caplog.at_level(logging.INFO, logger="scholar_mcp._library"):
+        assert library.loaded_entry_count is None
+    assert not caplog.records
+
+
+def test_loaded_entry_count_follows_the_last_load(library: PersonalLibrary) -> None:
+    index = library.index()
+    assert len(index) > 0
+    assert library.loaded_entry_count == len(index)
+
+
+def test_loaded_entry_count_is_zero_after_a_failed_load(tmp_path: Path) -> None:
+    library = PersonalLibrary(tmp_path / "absent.bib")
+    library.index()
+    assert library.loaded_entry_count == 0

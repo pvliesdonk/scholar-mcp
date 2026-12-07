@@ -1017,7 +1017,7 @@ tasks = [
 
 [[package]]
 name = "fastmcp-pvl-core"
-version = "10.3.0"
+version = "10.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fastmcp", extra = ["tasks"] },
@@ -1026,9 +1026,9 @@ dependencies = [
     { name = "opentelemetry-api" },
     { name = "uvicorn" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/4a/5d/6ed226a16ad106656d911e75ae0a8533659838e540229350f90b0d9d47b0/fastmcp_pvl_core-10.3.0.tar.gz", hash = "sha256:27faac6e91fcb507f13f2760945efed8a718a5ff94665d21b3e367fe9f50c610", size = 698093, upload-time = "2026-12-06T14:50:29.207Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/83/6c/7e41de7ad57e2da185f6500c9a846c5f3c4953809177584831dd5b56acde/fastmcp_pvl_core-10.4.0.tar.gz", hash = "sha256:9fe49027b5ebfe4f25f5108c6d7e6f38aa8fb8b9bc54e2098c843ef3d8a959d8", size = 704100, upload-time = "2026-12-06T21:01:54.184Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f0/97/776eaa6c6d4417e9c4dc7dbdd12347ebad4ff3769c0a6c25dd362407173a/fastmcp_pvl_core-10.3.0-py3-none-any.whl", hash = "sha256:459bb344d8977c70deb5628495cbdc95fe31338494f6b120b62d340a884cec86", size = 203916, upload-time = "2026-12-06T14:50:27.468Z" },
+    { url = "https://files.pythonhosted.org/packages/ec/ae/ffc467ec5a60e55ea48f02da4a1ce3d54971b465565b22018a490a62f92b/fastmcp_pvl_core-10.4.0-py3-none-any.whl", hash = "sha256:50058445382cf25aff53105a7f3611b1a2cfa185bfd4fb63984d453162157173", size = 207796, upload-time = "2026-12-06T21:01:52.764Z" },
 ]
 
 [package.optional-dependencies]
@@ -2505,7 +2505,7 @@ requires-dist = [
     { name = "bibtexparser", specifier = ">=2.1,<3" },
     { name = "fastmcp", extras = ["tasks"], marker = "extra == 'all'", specifier = ">=4,<5" },
     { name = "fastmcp", extras = ["tasks"], marker = "extra == 'mcp'", specifier = ">=4,<5" },
-    { name = "fastmcp-pvl-core", specifier = ">=10.3.0,<11" },
+    { name = "fastmcp-pvl-core", specifier = ">=10.4.0,<11" },
     { name = "fastmcp-pvl-core", extras = ["debug"], marker = "extra == 'debug'" },
     { name = "httpx" },
     { name = "lxml", specifier = ">=5.0" },

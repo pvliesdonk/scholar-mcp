@@ -160,6 +160,11 @@ dependencies = [
     "typer>=0.12",
 
     # PROJECT-DEPS-START — add domain dependencies below; kept across copier update
+    # Raises the template's fastmcp-pvl-core floor above, which keeps the cap:
+    # 10.4.0 adds register_server_info_tool's extra_blocks, which server.py
+    # passes the sources block through, and the deployment block (#858).
+    # Drop this line once the template's own floor reaches 10.4.0.
+    "fastmcp-pvl-core>=10.4.0",
     "httpx",
     "aiosqlite",
     "python-epo-ops-client>=4.2",

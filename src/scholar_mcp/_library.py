@@ -353,6 +353,20 @@ class PersonalLibrary:
         """The absolute folder that relative ``file`` paths resolve against."""
         return self._root
 
+    @property
+    def loaded_entry_count(self) -> int | None:
+        """The number of entries the last load found, without reading anything.
+
+        ``None`` until the first :meth:`index` call; a load that failed found
+        none. Neither stats nor parses the file, so a report can show the
+        count without triggering a load.
+        """
+        # _signature is stored after _index (see index()), so once it is set
+        # the snapshot it pairs with is already in place.
+        if self._signature is _NEVER_LOADED:
+            return None
+        return len(self._index.entries)
+
     def index(self) -> LibraryIndex:
         """Return the current snapshot, reading the file again if it changed.
 
