@@ -231,3 +231,4 @@ redirector
 # --- Reference managers (personal library guide) ---
 Citavi
 Paperpile
+CPython
