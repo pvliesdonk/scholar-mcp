@@ -100,6 +100,8 @@ claims of absence. They need more than a few empty searches:
 
 - A hit that may contradict or narrow a claim is read in full. A title, an
   abstract, a search snippet or a summary written by a tool is not a read.
+  Neither is the output of a fetch tool in your client that returns a
+  summary of a page rather than its text.
 - Read every page of a long text that bears on the claim; tools that return
   text in pages say how to get the next one.
 - When the full text cannot be obtained, list the work under "copies to
@@ -112,6 +114,24 @@ claims of absence. They need more than a few empty searches:
 - A thin hint, such as a one-line release note, points to a primary
   document to read. It is neither evidence to cite nor a reason to drop the
   point.
+
+## Write from the passage
+
+A sentence drifts from its source when it is written from something other
+than the source: a paraphrase, a note, a summary or a rewrite. Copied text
+survives; numbers, scope words, conditions and who does what are what
+change.
+
+- Have the passage in context when you write the sentence that relies on
+  it. A note, a summary, or your memory of the source is not the passage.
+- Copy quotations; never retype them.
+- Never restate a number, date, unit or scope from a note; go back to the
+  passage.
+- Keep the source's strength: a condition, a "may" or a population limit
+  in the passage stays in the sentence.
+- After a rewrite, compare the claim with the earlier version (its hedges,
+  quantities and subjects), not only its wording. Rewrites made to satisfy
+  a style check are where qualifiers get lost.
 
 ## Check what you were given
 

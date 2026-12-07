@@ -44,11 +44,16 @@ contributor page lists the exceptions.
 #824 splits the guidance into one core skill and one skill per kind of
 source. `scholar-workflow` is the core: the research method (where work
 would appear, a finished search against an unfinished one, a control for a
-zero, claims of absence, reading in full, checking identifiers, pacing and a
-search log) and routing by kind of source. It names no tool but
-`get_job_result`, which every deployment registers, so `requires-tools:
-get_job_result` serves it everywhere. The source skills each carry the
-tools, identifiers and query shapes of one kind of source.
+zero, claims of absence, reading in full, writing from the passage,
+checking identifiers, pacing and a search log) and routing by kind of
+source. Writing from the passage
+([#860](https://github.com/pvliesdonk/scholar-mcp/issues/860)) is in the
+core rather than a skill of its own because every research answer ends in
+sentences that rest on sources, and drift enters when such a sentence is
+written from a note, a summary or a rewrite instead of the passage. The
+core names no tool but `get_job_result`, which every deployment registers,
+so `requires-tools: get_job_result` serves it everywhere. The source skills
+each carry the tools, identifiers and query shapes of one kind of source.
 `scholar-papers` covers Semantic Scholar papers: identifiers and versions,
 search query shape, forward and backward citations, recommendations,
 citation output, and `search_library` for library entries without a DOI or

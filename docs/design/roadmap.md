@@ -135,6 +135,14 @@ index holds the argument for the direction and order.
   ([#825](https://github.com/pvliesdonk/scholar-mcp/issues/825)). Its revision
   for the current server ([#824](https://github.com/pvliesdonk/scholar-mcp/issues/824))
   is a package of its own.
+- **[stated]** The guidance goes beyond searching and reading: how to write
+  a sentence from its source, how to check that written work says what its
+  sources say, how to run research across several agents, and how to start,
+  resume and update a research project. **[derived]** Two server changes
+  back it: finding a string in a document's text, because only a mechanical
+  match settles a quotation and many clients have no shell, and reporting
+  which kinds of source a deployment reads in full, so a skill can say what
+  can be checked there before a read fails.
 - **[derived]** The skill carries judgement (which tool, which query shape,
   when a zero is real, how to share the Semantic Scholar budget), not
   parameter lists, which the generated tool reference already holds.
@@ -303,7 +311,10 @@ index holds the argument for the direction and order.
   (minor):** the skill work under Guidance for agents, as its own package.
   **[derived]** It also holds the fixes the skill describes that `062` does
   not. It follows `062` because the skill describes what `062` fixes, and
-  waits on the upstream skill wiring.
+  waits on the upstream skill wiring. **[stated]** It also holds the wider
+  guidance and the two server changes it needs. **[derived]** Through the
+  server change that reports what a deployment reads in full, it now also
+  waits on a `get_server_info` change upstream.
 - **[stated] [065 standards-followups](https://github.com/pvliesdonk/scholar-mcp/milestone/27)
   (minor):** the `040` follow-ups named under the standards direction,
   approved by the maintainer, and the standards matching defect the
@@ -376,6 +387,18 @@ backlog; commit it to a package when it should ship in that cut.
   independently of the package sequence.
 
 ## Revisions
+
+- **2026-12-06 (later) — [stated] the scope; [evidenced: the issues'
+  blocked-by links] the blockers; [derived] the rest:** At the
+  maintainer's decision `063 workflow-skill` was widened from the skill's
+  revision and serving to further skill work: writing a sentence from its
+  source in the core skill (#860), checking that written work says what its
+  sources say (#857), research run by several agents (#861), and starting,
+  resuming and updating a research project (#862). It also takes two server
+  changes: finding a string in a document's text (#859), and reporting which
+  kinds of source a deployment reads in full (#858). #858 is blocked by
+  [fastmcp-pvl-core#706](https://github.com/pvliesdonk/fastmcp-pvl-core/issues/706),
+  and #862 by #858.
 
 - **2026-12-06 — [stated] packaging; [evidenced] the findings; [derived] the
   rest:** The 3.6.0-rc.1 tests filed #814–#825. At the maintainer's request
