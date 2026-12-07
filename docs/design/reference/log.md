@@ -2,6 +2,17 @@
 
 Newest first. One entry per research pass.
 
+## 2026-12-07
+
+### Semantic Scholar API: a 429 says nothing about the key
+
+[Semantic Scholar API](semantic-scholar-api.md) gains #882's observation: a
+valid key's startup ping drew 429 while a tool call minutes later got a 404
+answer, and three direct keyed requests got 404, 429 and 404. A throttled
+request carrying an accepted key gets 429, so `key_status` no longer reads a
+429 as a fault in the key. Whether a key with no quota left gets 403 or 429
+stays unknown.
+
 ## 2026-12-06
 
 ### EPO OPS search query relations

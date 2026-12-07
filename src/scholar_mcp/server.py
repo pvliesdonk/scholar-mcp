@@ -205,8 +205,8 @@ def make_server(
         # that talks to a single remote service. Scholar consumes many upstreams
         # (S2/OpenAlex/EPO/OpenLibrary/...) with no canonical "the upstream",
         # so this slot reports the one piece of upstream state an operator
-        # cannot otherwise see: whether the configured Semantic Scholar key
-        # still buys authenticated quota (#229).
+        # cannot otherwise see: whether Semantic Scholar accepts the configured
+        # key (#229, #882).
         #
         # Reported here rather than as a `/health/ready` check on purpose. A
         # readiness failure answers 503 for the whole server, dropping it from
@@ -214,13 +214,13 @@ def make_server(
         # revive a revoked key -- while OpenAlex, Crossref, EPO, OpenLibrary
         # and the standards sources carry on serving.
         #
-        # ``_s2_keepalive`` is bound in the DOMAIN-WIRING block below, which
+        # ``_s2_key_status`` is bound in the DOMAIN-WIRING block below, which
         # runs after this call. The lambda defers the lookup to call time, by
         # which point the name exists. That late binding is what keeps the
         # import inside a sentinel instead of the template-owned import block
         # above (#438); the provider is only ever called by get_server_info,
         # long after make_server has returned.
-        upstream_version=lambda: _s2_keepalive.as_dict(),
+        upstream_version=lambda: _s2_key_status.as_dict(),
         upstream_label="semantic_scholar",
         # Which kinds of source this deployment searches and reads in full,
         # derived per call from the visible tools (#858). ``_sources_block``
@@ -258,7 +258,7 @@ def make_server(
     # place a statement may run: the DOMAIN-UPSTREAM sentinel sits inside a
     # call's keyword list. Keeping the import local is what leaves server.py
     # identical to the template render outside its sentinels (#438).
-    from scholar_mcp._s2_client import S2_KEEPALIVE_STATUS as _s2_keepalive
+    from scholar_mcp._s2_client import S2_KEY_STATUS as _s2_key_status
     from scholar_mcp._server_info_sources import sources_block as _sources_block
 
     if config.read_only:

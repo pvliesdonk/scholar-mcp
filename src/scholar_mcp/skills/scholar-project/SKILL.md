@@ -50,10 +50,11 @@ the reason.
     read or holds nothing; tell the operator.
 - **`semantic_scholar`.** `key_status` is `not_configured` (no key, so
   Semantic Scholar is reached at the slower anonymous rate; the operator
-  can add an API key), `unknown` (a key is set but not yet tested), `ok`,
-  `failing` (refused lately, possibly throttling) or `degraded` (refused
-  for longer than throttling explains; tell the operator to check the
-  key).
+  can add an API key), `unknown` (a key is set but Semantic Scholar has not
+  yet answered a request carrying it), `accepted`, or `rejected` (Semantic
+  Scholar refused the key; tell the operator to check it). Throttling says
+  nothing about the key and is not reported here: a throttled call waits
+  out the throttle itself, or hands back a job to poll.
 
 Where a tool's result later says otherwise, the result wins: it
 describes this call.

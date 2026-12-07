@@ -31,8 +31,7 @@ from ._openlibrary_client import OpenLibraryClient
 from ._rate_limiter import RateLimiter
 from ._s2_client import (
     KEEPALIVE_INTERVAL_SECONDS,
-    S2_KEEPALIVE_STATUS,
-    KeepaliveStatus,
+    S2_KEY_STATUS,
     S2Client,
     run_keepalive,
 )
@@ -127,9 +126,7 @@ class Service:
             stack.push_async_callback(self.standards.aclose)
             self.enrichment = _build_enrichment_pipeline()
 
-            keepalive = _start_s2_keepalive(
-                self.s2, api_key=config.s2_api_key, status=S2_KEEPALIVE_STATUS
-            )
+            keepalive = _start_s2_keepalive(self.s2, api_key=config.s2_api_key)
             if keepalive is not None:
                 stack.push_async_callback(_cancel_task, keepalive)
             self._stack = stack.pop_all()
@@ -151,7 +148,7 @@ class Service:
         if config.contact_email:
             ua = f"{ua} (mailto:{config.contact_email})"
 
-        self.s2 = S2Client(api_key=config.s2_api_key)
+        self.s2 = S2Client(api_key=config.s2_api_key, key_status=S2_KEY_STATUS)
         stack.push_async_callback(self.s2.aclose)
         openalex_http = _http_client(stack, _OPENALEX_BASE, ua)
         if config.openalex_api_key:
@@ -242,28 +239,27 @@ def _build_enrichment_pipeline() -> EnrichmentPipeline:
 
 
 def _start_s2_keepalive(
-    client: S2Client, *, api_key: str | None, status: KeepaliveStatus
+    client: S2Client, *, api_key: str | None
 ) -> asyncio.Task[None] | None:
     """Start the S2 keepalive background task if an API key is configured.
+
+    The key status ``get_server_info`` reads is the client's, bound when the
+    client was built, so a missing key already reports itself there (#229).
 
     Args:
         client: The S2 client to keep alive.
         api_key: The configured S2 API key, or None.
-        status: The shared record ``get_server_info`` reads. Marked
-            not-configured when no key is set, so the absence reports itself
-            rather than looking like a key that has never been pinged (#229).
 
     Returns:
         The created task, or None if no API key is configured.
     """
     if not api_key:
         logger.info("s2_keepalive_not_started reason=no_api_key")
-        status.mark_not_configured()
         return None
     logger.info(
         "s2_keepalive_started interval_days=%s", KEEPALIVE_INTERVAL_SECONDS // 86400
     )
-    return asyncio.create_task(run_keepalive(client, status=status))
+    return asyncio.create_task(run_keepalive(client))
 
 
 def _build_docling(

@@ -58,6 +58,10 @@ sources:
     title: Deployed-server and direct-call observations on issue 406
     resource: https://github.com/pvliesdonk/scholar-mcp/issues/406
     accessed: 2026-09-21
+  - id: key-status-observations
+    title: Deployed-server and direct-call observations on issue 882
+    resource: https://github.com/pvliesdonk/scholar-mcp/issues/882
+    accessed: 2026-12-07
 ---
 
 # Semantic Scholar API behaviour used by Scholar MCP
@@ -122,6 +126,12 @@ throttle policy.
   without a key, 403 with a fabricated or expired key, and 200 with an accepted
   key. [unverified] Retain redacted requests and responses before using this
   as a key diagnostic. [source: key-observations]
+- On 2026-12-07 the deployed server's startup keepalive ping drew a 429 on
+  two container starts, and an S2-backed tool call minutes later got a 404
+  answer. Three direct requests with the same key, 3 seconds apart, got 404,
+  429 and 404. A throttled request carrying an accepted key gets 429, so a
+  429 is no evidence about the key. [source: key-status-observations]
+  [pins: tests/test_s2_client.py::test_a_throttled_ping_then_a_tool_answer_reports_the_key_accepted]
 - Whether a valid key with no remaining quota is refused with 403 or 429 is
   unknown. [unverified] It needs an observed response from such a key.
 - Whether a 429 request counts as activity for any key inactivity window is

@@ -8,7 +8,7 @@ import pytest
 
 from scholar_mcp._cache import ScholarCache
 from scholar_mcp._enrichment import EnrichmentPipeline
-from scholar_mcp._s2_client import KeepaliveStatus, S2Client
+from scholar_mcp._s2_client import S2Client
 from scholar_mcp._server_deps import bind_config, server_lifespan
 from scholar_mcp.config import ProjectConfig
 from scholar_mcp.domain import (
@@ -36,14 +36,14 @@ def test_build_enrichment_pipeline() -> None:
 async def test_start_s2_keepalive_returns_none_without_key() -> None:
     """No keepalive task is created when no S2 API key is configured."""
     client = S2Client(api_key=None, delay=0.0)
-    task = _start_s2_keepalive(client, api_key=None, status=KeepaliveStatus())
+    task = _start_s2_keepalive(client, api_key=None)
     assert task is None
 
 
 async def test_start_s2_keepalive_creates_task_with_key() -> None:
     """A keepalive task is created and cancellable when an S2 API key is configured."""
     client = S2Client(api_key="fake-key", delay=0.0)
-    task = _start_s2_keepalive(client, api_key="fake-key", status=KeepaliveStatus())
+    task = _start_s2_keepalive(client, api_key="fake-key")
     assert task is not None
     assert isinstance(task, asyncio.Task)
     task.cancel()

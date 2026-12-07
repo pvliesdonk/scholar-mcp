@@ -35,6 +35,14 @@ the record; the wrapper cancels the body and raises an INFO `ToolError` telling
 the caller to retry later, the same outcome pvl-core's
 `register_long_running_tool` gives (#617).
 
+The service builds its `S2Client` with the process-wide `S2_KEY_STATUS`,
+which `get_server_info` reports. A keyed client registers an httpx response
+hook, so every answer to a request carrying the key updates that record,
+whether it came from the keepalive or from a tool: a 403 marks the key
+rejected, a 2xx, 400 or 404 marks it accepted, and a 429, a 5xx or a network
+error leaves it unchanged (#882). Throttling is a property of requests, not of
+the key, and the status reports none of it.
+
 The SQLite cache is one connection, shared by every coroutine in a process,
 and `sync-standards` opens a second one from its own process. Three rules keep
 them from blocking each other (#692):

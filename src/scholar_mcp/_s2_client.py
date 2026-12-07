@@ -23,6 +23,8 @@ from ._rate_limiter import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from ._record_types import PaperRecord
 
 logger = logging.getLogger(__name__)
@@ -96,111 +98,130 @@ KEEPALIVE_INTERVAL_SECONDS = (
     7 * 24 * 60 * 60
 )  # 7 days; well under S2's 60-day key-inactivity window
 
-# A refused ping used to cost a whole 7-day cycle, leaving roughly eight
-# single-shot attempts inside the 60-day window. An hour is the compromise:
-# a transient 429 costs almost nothing, while a key that never recovers
-# produces 24 log lines a day rather than thousands.
+# A ping S2 did not answer used to cost a whole 7-day cycle, leaving roughly
+# eight single-shot attempts inside the 60-day window. An hour is the
+# compromise: a transient 429 costs almost nothing, while an outage produces
+# 24 log lines a day rather than thousands. Whether a 429 counts as key
+# activity is unknown (docs/design/reference/semantic-scholar-api.md), so a
+# throttled ping is retried like any other.
 KEEPALIVE_RETRY_INTERVAL_SECONDS = 60 * 60
 
-# Consecutive failed pings before the loop escalates to an operator-visible
-# ERROR. At the retry interval above this is roughly a day of refusal --
-# far longer than any throttling S2 applies, so it does not fire on noise.
-KEEPALIVE_DEGRADED_AFTER_FAILURES = 24
+
+def key_verdict(status_code: int) -> str | None:
+    """Say what one S2 response shows about the key the request carried.
+
+    S2 refuses an invalid or expired key with 403 rather than serving it at
+    the anonymous rate (maintainer-observed; see
+    ``docs/design/reference/semantic-scholar-api.md``), so any other answer
+    to the request -- a result, an unknown paper (404) or a bad parameter
+    (400) -- shows the key was accepted. A 429 or a 5xx says nothing about
+    the key: throttling falls on valid keys alike (#389, #406, #882).
+
+    Args:
+        status_code: The HTTP status S2 answered with.
+
+    Returns:
+        ``"accepted"``, ``"rejected"``, or None when the response says
+        nothing about the key.
+    """
+    if status_code == 403:
+        return "rejected"
+    if 200 <= status_code < 300 or status_code in (400, 404):
+        return "accepted"
+    return None
 
 
 @dataclass
-class KeepaliveStatus:
-    """What the keepalive loop last observed about the configured S2 key.
+class S2KeyStatus:
+    """What Semantic Scholar's answers show about the configured key.
 
-    Deliberately *reported*, not gated on. A dead key degrades the Semantic
-    Scholar tools while OpenAlex, Crossref, EPO and the rest keep working, and
-    dropping the server from rotation does not revive it -- so this belongs in
-    ``get_server_info`` rather than in a readiness check that would answer 503
-    for the whole server over one upstream (#229).
+    Fed by every response to a request that carried the key, the keepalive's
+    and the tools' alike, so a tool call S2 answered updates it at once
+    rather than at the next ping (#882). Deliberately *reported*, not gated
+    on: a dead key degrades the Semantic Scholar tools while OpenAlex,
+    Crossref, EPO and the rest keep working, and dropping the server from
+    rotation does not revive it -- so this belongs in ``get_server_info``
+    rather than in a readiness check that would answer 503 for the whole
+    server over one upstream (#229).
 
     Attributes:
         configured: Whether an API key was supplied at all.
-        consecutive_failures: Pings refused since the last success.
-        last_success: ISO-8601 UTC timestamp of the last answered ping.
-        last_failure: ISO-8601 UTC timestamp of the last refused ping.
-        last_failure_kind: Which failure it was -- ``rate_limited``,
-            ``forbidden``, ``http_error`` or ``network_error``.
+        verdict: ``accepted`` or ``rejected``, from the latest response that
+            said something about the key; None before the first.
+        last_accepted: ISO-8601 UTC timestamp of the last response that
+            showed the key accepted.
+        last_rejected: ISO-8601 UTC timestamp of the last 403.
     """
 
     configured: bool = False
-    consecutive_failures: int = 0
-    last_success: str | None = None
-    last_failure: str | None = None
-    last_failure_kind: str | None = None
+    verdict: str | None = None
+    last_accepted: str | None = None
+    last_rejected: str | None = None
 
-    def mark_configured(self) -> None:
-        """Record that a key was supplied, before any ping has run."""
-        self.configured = True
-
-    def mark_not_configured(self) -> None:
-        """Record that no key was supplied; the anonymous tier still serves."""
-        self.configured = False
-
-    def record_success(self) -> None:
-        """Record an answered ping, clearing the failure streak."""
-        self.consecutive_failures = 0
-        self.last_success = _utc_now()
-
-    def record_failure(self, kind: str) -> None:
-        """Record a refused ping.
+    def bind(self, *, configured: bool) -> None:
+        """Start a fresh record for a newly built client.
 
         Args:
-            kind: The failure class, as the loop's log event names it.
+            configured: Whether the client carries an API key.
         """
-        self.consecutive_failures += 1
-        self.last_failure = _utc_now()
-        self.last_failure_kind = kind
+        self.configured = configured
+        self.verdict = None
+        self.last_accepted = None
+        self.last_rejected = None
+
+    def observe(self, status_code: int) -> None:
+        """Record what one response shows about the key.
+
+        Args:
+            status_code: The HTTP status S2 answered with; a 429 or a 5xx
+                leaves the record unchanged.
+        """
+        verdict = key_verdict(status_code)
+        if verdict is None:
+            return
+        self.verdict = verdict
+        if verdict == "accepted":
+            self.last_accepted = _utc_now()
+        else:
+            self.last_rejected = _utc_now()
 
     @property
     def key_status(self) -> str:
-        """A one-word verdict a reader can act on.
+        """A one-word statement of what S2 has shown about the key.
 
-        ``not_configured`` (no key, anonymous tier), ``unknown`` (configured
-        but never yet pinged), ``ok``, ``failing`` (refused, but not for long
-        enough to mean more than throttling), or ``degraded`` -- the same
-        threshold the loop escalates at, so the field and the
-        ``s2_keepalive_degraded`` log line never disagree.
+        ``not_configured`` (no key, anonymous tier), ``unknown`` (a key is
+        set but S2 has not yet answered a request carrying it), ``accepted``
+        or ``rejected`` (S2 answered the latest such request with 403).
 
         Returns:
-            One of the five states above.
+            One of the four states above.
         """
         if not self.configured:
             return "not_configured"
-        if self.consecutive_failures >= KEEPALIVE_DEGRADED_AFTER_FAILURES:
-            return "degraded"
-        if self.consecutive_failures:
-            return "failing"
-        return "ok" if self.last_success else "unknown"
+        return self.verdict or "unknown"
 
     def as_dict(self) -> dict[str, Any]:
         """Render the status for ``get_server_info``.
 
         Returns:
-            A JSON-safe mapping; the failure history survives a recovery so a
-            reader can see that the key has been flapping.
+            A JSON-safe mapping; both timestamps survive a change of verdict,
+            so a reader can see that the key has been rejected before.
         """
         return {
             "key_configured": self.configured,
             "key_status": self.key_status,
-            "consecutive_failures": self.consecutive_failures,
-            "last_success": self.last_success,
-            "last_failure": self.last_failure,
-            "last_failure_kind": self.last_failure_kind,
+            "last_accepted": self.last_accepted,
+            "last_rejected": self.last_rejected,
         }
 
 
-S2_KEEPALIVE_STATUS = KeepaliveStatus()
-"""Process-wide record of the keepalive's verdict.
+S2_KEY_STATUS = S2KeyStatus()
+"""Process-wide record of what S2 has shown about the configured key.
 
-A module singleton because there is exactly one keepalive per process, and
-because ``get_server_info``'s provider is a zero-argument callable registered
-in ``make_server`` -- long before the lifespan builds the service, so
-there is nothing else for it to read.
+A module singleton because the service builds exactly one S2 client per
+process, and because ``get_server_info``'s provider is a zero-argument
+callable registered in ``make_server`` -- long before the lifespan builds the
+service, so there is nothing else for it to read.
 """
 
 
@@ -276,6 +297,27 @@ def format_s2_error(exc: httpx.HTTPStatusError) -> str:
 _NO_VALID_IDS = "No valid paper ids given"
 
 
+def _key_observer(
+    status: S2KeyStatus,
+) -> Callable[[httpx.Response], Awaitable[None]]:
+    """Build the response hook that reports each answer to *status*.
+
+    An httpx response hook, so every request the client sends is seen once,
+    whichever method sent it and before any retry logic reads the status.
+
+    Args:
+        status: The record to update.
+
+    Returns:
+        The hook to register under the client's ``response`` event.
+    """
+
+    async def _observe(response: httpx.Response) -> None:
+        status.observe(response.status_code)
+
+    return _observe
+
+
 class S2Client:
     """Async client for the Semantic Scholar Graph API.
 
@@ -283,9 +325,18 @@ class S2Client:
         api_key: Optional S2 API key. Enables higher rate limits.
         delay: Inter-request delay in seconds. Defaults to 1.1s with or
             without a key.
+        key_status: The record to keep current with what each response shows
+            about the key. Bound afresh here; a keyless client only marks it
+            not configured.
     """
 
-    def __init__(self, api_key: str | None, delay: float | None = None) -> None:
+    def __init__(
+        self,
+        api_key: str | None,
+        delay: float | None = None,
+        *,
+        key_status: S2KeyStatus | None = None,
+    ) -> None:
         self._api_key = api_key
         if delay is None:
             delay = 1.1
@@ -293,8 +344,13 @@ class S2Client:
         headers: dict[str, str] = {"User-Agent": "scholar-mcp/0.1"}
         if api_key:
             headers["x-api-key"] = api_key
+        event_hooks: dict[str, list[Any]] = {}
+        if key_status is not None:
+            key_status.bind(configured=bool(api_key))
+            if api_key:
+                event_hooks["response"] = [_key_observer(key_status)]
         self._client = httpx.AsyncClient(
-            base_url=_S2_BASE, headers=headers, timeout=30.0
+            base_url=_S2_BASE, headers=headers, timeout=30.0, event_hooks=event_hooks
         )
 
     async def aclose(self) -> None:
@@ -598,93 +654,64 @@ class S2Client:
         return await with_s2_try_once(_call, self._limiter)  # type: ignore[no-any-return]
 
 
-async def _keepalive_ping(client: S2Client, status: KeepaliveStatus) -> bool:
+async def _keepalive_ping(client: S2Client) -> bool:
     """Fire one keepalive ping and log whatever came back.
 
-    The ping stays single-shot (``retry=False``): hammering the endpoint the
-    key is already being refused by helps nobody, and the caller shortens the
-    cycle instead. Only ``asyncio.CancelledError`` escapes.
+    The ping stays single-shot (``retry=False``): hammering an endpoint that
+    is throttling helps nobody, and the caller shortens the cycle instead.
+    The client's response hook records what the answer shows about the key.
+    Only ``asyncio.CancelledError`` escapes.
 
     Args:
         client: The S2 client to ping.
-        status: Updated in place with the outcome, so a reader sees the same
-            verdict the log line reports.
 
     Returns:
-        True when S2 answered the ping.
+        True when S2 answered the ping and accepted the key, so the key had
+        its activity.
     """
     try:
         await client.get_paper(KEEPALIVE_PAPER_ID, fields="paperId", retry=False)
     except RateLimitedError:
         # get_paper(retry=False) raises this (not HTTPStatusError) on a 429.
         logger.warning("s2_keepalive_rate_limited")
-        status.record_failure("rate_limited")
     except httpx.HTTPStatusError as exc:
-        if exc.response.status_code == 403:
+        code = exc.response.status_code
+        if code == 403:
             logger.error("s2_keepalive_key_forbidden", exc_info=True)
-            status.record_failure("forbidden")
+        elif key_verdict(code) == "accepted":
+            logger.debug("s2_keepalive_ok status=%s", code)
+            return True
         else:
-            logger.warning(
-                "s2_keepalive_failed status=%s",
-                exc.response.status_code,
-                exc_info=True,
-            )
-            status.record_failure("http_error")
+            logger.warning("s2_keepalive_failed status=%s", code, exc_info=True)
     except httpx.HTTPError:
         logger.warning("s2_keepalive_failed status=network_error", exc_info=True)
-        status.record_failure("network_error")
     else:
         logger.debug("s2_keepalive_ok")
-        status.record_success()
         return True
     return False
 
 
-async def run_keepalive(client: S2Client, *, status: KeepaliveStatus) -> None:
+async def run_keepalive(client: S2Client) -> None:
     """Ping S2 periodically to keep the API key from being removed for inactivity.
 
     Semantic Scholar may remove API keys that see no traffic for 60 days.
     The loop pings immediately on startup, then sleeps
     :data:`KEEPALIVE_INTERVAL_SECONDS` after a ping S2 answered and only
-    :data:`KEEPALIVE_RETRY_INTERVAL_SECONDS` after one it refused, so a
-    single refusal no longer costs a whole cycle.
+    :data:`KEEPALIVE_RETRY_INTERVAL_SECONDS` after one it did not, so a
+    single throttled ping no longer costs a whole cycle.
 
-    Sustained refusal is escalated on **persistence, not on status code**.
-    A key that has stopped conferring quota was observed to return 429
-    indefinitely and never 403, so counting consecutive failures is what
-    catches it. At :data:`KEEPALIVE_DEGRADED_AFTER_FAILURES` the loop logs
-    ``s2_keepalive_degraded`` at ERROR **once**, not on every retry -- an
-    alert that repeats hourly is an alert that gets muted -- and logs
-    ``s2_keepalive_recovered`` when a ping finally lands. The per-ping
-    warnings continue throughout.
-
-    Each iteration's failure is caught and logged so one bad cycle never
-    stops future ones; only ``asyncio.CancelledError`` (server shutdown)
-    propagates out.
+    A 403 is logged at ERROR (``s2_keepalive_key_forbidden``) on every ping
+    that draws one; a 429 is logged at WARNING and says nothing about the
+    key (#882). Each iteration's failure is caught and logged so one bad
+    cycle never stops future ones; only ``asyncio.CancelledError`` (server
+    shutdown) propagates out.
 
     Args:
-        client: The S2 client to ping.
-        status: The shared record this loop keeps current, so
-            ``get_server_info`` can report what the log lines say (#229).
+        client: The S2 client to ping; its key status records what each
+            answer showed, so ``get_server_info`` reports it (#229).
     """
-    # The loop only starts when a key is configured, so record that here
-    # rather than trusting the caller: `not_configured` outranks a failure
-    # streak in `key_status`, and a caller who forgot would report "no key"
-    # about a key that is actively being refused.
-    status.mark_configured()
     while True:
-        # Read before the ping: a success resets the count, and the recovery
-        # line needs the streak that just ended.
-        failures_before = status.consecutive_failures
-        if await _keepalive_ping(client, status):
-            if failures_before >= KEEPALIVE_DEGRADED_AFTER_FAILURES:
-                logger.info("s2_keepalive_recovered after_failures=%d", failures_before)
+        if await _keepalive_ping(client):
             await asyncio.sleep(KEEPALIVE_INTERVAL_SECONDS)
-            continue
-        if status.consecutive_failures == KEEPALIVE_DEGRADED_AFTER_FAILURES:
-            logger.error(
-                "s2_keepalive_degraded consecutive_failures=%d "
-                "detail=key_may_no_longer_confer_quota",
-                status.consecutive_failures,
-            )
-        await asyncio.sleep(KEEPALIVE_RETRY_INTERVAL_SECONDS)
+        else:
+            await asyncio.sleep(KEEPALIVE_RETRY_INTERVAL_SECONDS)
