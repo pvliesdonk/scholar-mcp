@@ -32,7 +32,7 @@ from ._rate_limiter import S2_RETRY_CONTEXT, RateLimitedError
 from ._s2_client import s2_error_payload
 from ._s2_jobs import register_s2_tool
 from ._server_deps import get_service
-from ._text_window import DEFAULT_MAX_TEXT_CHARS, page_text
+from ._text_window import DEFAULT_MAX_TEXT_CHARS, page_text, require_find
 from ._url_guard import BlockedDestinationError, get_public
 from .domain import Service
 
@@ -718,6 +718,7 @@ async def convert_pdf_to_markdown(
     use_vlm: bool = False,
     text_offset: int = 0,
     max_chars: int | None = DEFAULT_MAX_TEXT_CHARS,
+    find: str | None = None,
     service: Service = Depends(get_service),
 ) -> dict[str, Any]:
     """Convert a local PDF to Markdown using docling-serve.
@@ -752,10 +753,23 @@ async def convert_pdf_to_markdown(
         text_offset: Character offset at which the Markdown page starts.
         max_chars: Maximum Markdown characters to return, capped at 20,000.
             Pass ``null`` for the complete text.
+        find: Word or phrase to look for in the Markdown, such as a
+            quotation to check. The page then starts just before the first
+            match at or after ``text_offset``, and ``find_matches`` lists up
+            to 20 matches with their ``offset`` and ``end``; pass the last
+            one's ``end`` as ``text_offset`` for the rest. Matching ignores
+            case, extra spaces and line breaks, quote and dash style, soft
+            hyphens, and hyphens and dashes between letters; ``exact`` marks
+            a verbatim match.
+            ``find_total`` 0 means no match from ``text_offset`` on.
 
     Returns:
         ``{"markdown": "...", "path": "...", "vlm_used": bool}``.
+        With ``find``, ``find_total`` counts the matches and
+        ``find_matches`` lists up to 20, each with ``field``, ``offset``,
+        ``end``, ``exact`` and ``context``.
     """
+    require_find(find, "convert_pdf_to_markdown")
     docling = service.docling
     if docling is None:
         return {"error": "docling_not_configured"}
@@ -781,6 +795,7 @@ async def convert_pdf_to_markdown(
             "markdown",
             text_offset=text_offset,
             max_chars=max_chars,
+            find=find,
         )
 
     identity = await asyncio.to_thread(_pdf_identity, path)
@@ -803,6 +818,7 @@ async def convert_pdf_to_markdown(
         "markdown",
         text_offset=text_offset,
         max_chars=max_chars,
+        find=find,
     )
 
 
@@ -862,6 +878,7 @@ async def fetch_and_convert(
     use_vlm: bool = False,
     text_offset: int = 0,
     max_chars: int | None = DEFAULT_MAX_TEXT_CHARS,
+    find: str | None = None,
     service: Service = Depends(get_service),
     ctx: Context = CurrentContext(),
 ) -> dict[str, Any]:
@@ -907,6 +924,15 @@ async def fetch_and_convert(
         text_offset: Character offset at which the Markdown page starts.
         max_chars: Maximum Markdown characters to return, capped at 20,000.
             Pass ``null`` for the complete text.
+        find: Word or phrase to look for in the Markdown, such as a
+            quotation to check. The page then starts just before the first
+            match at or after ``text_offset``, and ``find_matches`` lists up
+            to 20 matches with their ``offset`` and ``end``; pass the last
+            one's ``end`` as ``text_offset`` for the rest. Matching ignores
+            case, extra spaces and line breaks, quote and dash style, soft
+            hyphens, and hyphens and dashes between letters; ``exact`` marks
+            a verbatim match.
+            ``find_total`` 0 means no match from ``text_offset`` on.
 
     Returns:
         ``metadata`` and ``markdown`` on full success, or ``metadata``
@@ -916,7 +942,11 @@ async def fetch_and_convert(
         Semantic Scholar did not resolve the identifier or could not be
         reached, ``library_entry`` (the entry's citation key, entry type, title,
         authors, year and identifiers) takes the place of ``metadata``.
+        With ``find``, ``find_total`` counts the matches and
+        ``find_matches`` lists up to 20, each with ``field``, ``offset``,
+        ``end``, ``exact`` and ``context``.
     """
+    require_find(find, "fetch_and_convert")
     located = await _locate_paper_pdf(service, identifier)
     if isinstance(located, _NoPdf):
         if located.paper is None:
@@ -953,6 +983,7 @@ async def fetch_and_convert(
         "markdown",
         text_offset=text_offset,
         max_chars=max_chars,
+        find=find,
     )
 
 
@@ -1001,6 +1032,7 @@ async def fetch_pdf_by_url(
     use_vlm: bool = False,
     text_offset: int = 0,
     max_chars: int | None = DEFAULT_MAX_TEXT_CHARS,
+    find: str | None = None,
     service: Service = Depends(get_service),
 ) -> dict[str, Any]:
     """Download a PDF from a URL and optionally convert to Markdown.
@@ -1028,10 +1060,23 @@ async def fetch_pdf_by_url(
         text_offset: Character offset at which the Markdown page starts.
         max_chars: Maximum Markdown characters to return, capped at 20,000.
             Pass ``null`` for the complete text.
+        find: Word or phrase to look for in the Markdown, such as a
+            quotation to check. The page then starts just before the first
+            match at or after ``text_offset``, and ``find_matches`` lists up
+            to 20 matches with their ``offset`` and ``end``; pass the last
+            one's ``end`` as ``text_offset`` for the rest. Matching ignores
+            case, extra spaces and line breaks, quote and dash style, soft
+            hyphens, and hyphens and dashes between letters; ``exact`` marks
+            a verbatim match.
+            ``find_total`` 0 means no match from ``text_offset`` on.
 
     Returns:
         ``pdf_path`` and optionally ``markdown`` / ``md_path``.
+        With ``find``, ``find_total`` counts the matches and
+        ``find_matches`` lists up to 20, each with ``field``, ``offset``,
+        ``end``, ``exact`` and ``context``.
     """
+    require_find(find, "fetch_pdf_by_url")
     # Intercept authenticated service URLs that need special handling
     netloc = urlparse(url).netloc
     if netloc == "ops.epo.org" or netloc.endswith(".ops.epo.org"):
@@ -1111,6 +1156,7 @@ async def fetch_pdf_by_url(
         "markdown",
         text_offset=text_offset,
         max_chars=max_chars,
+        find=find,
     )
 
 

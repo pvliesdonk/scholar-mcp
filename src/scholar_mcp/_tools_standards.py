@@ -15,7 +15,7 @@ from ._library_copies import LibraryCopies, LibraryCopy, StandardHolding, markdo
 from ._record_types import StandardRecord
 from ._server_deps import get_service
 from ._standards_client import StandardsUpstreamError, resolve_identifier_local
-from ._text_window import DEFAULT_MAX_TEXT_CHARS, page_text
+from ._text_window import DEFAULT_MAX_TEXT_CHARS, page_text, require_find
 from ._tools_pdf import _paper_markdown
 from .domain import Service
 
@@ -306,6 +306,7 @@ async def get_standard(
     fetch_full_text: bool = False,
     text_offset: int = 0,
     max_chars: int | None = DEFAULT_MAX_TEXT_CHARS,
+    find: str | None = None,
     service: Service = Depends(get_service),
 ) -> dict[str, Any]:
     """Retrieve a standard by identifier (canonical or fuzzy).
@@ -360,6 +361,15 @@ async def get_standard(
         text_offset: Character offset at which the full-text page starts.
         max_chars: Maximum full-text characters to return, capped at 20,000.
             Pass ``null`` for the complete text.
+        find: Word or phrase to look for in the full text, such as a
+            quotation to check. The page then starts just before the first
+            match at or after ``text_offset``, and ``find_matches`` lists up
+            to 20 matches with their ``offset`` and ``end``; pass the last
+            one's ``end`` as ``text_offset`` for the rest. Matching ignores
+            case, extra spaces and line breaks, quote and dash style, soft
+            hyphens, and hyphens and dashes between letters; ``exact`` marks
+            a verbatim match.
+            ``find_total`` 0 means no match from ``text_offset`` on.
 
     Returns:
         The ``StandardRecord``, or ``{"error": "not_found"}`` if unresolvable.
@@ -369,8 +379,11 @@ async def get_standard(
         ``preview: true`` for a preview); for a copy that is not a preview
         and is a readable PDF, ``full_text_available`` is true and the full
         text is converted from that copy, whether or not ``full_text_url``
-        is set.
+        is set. With ``find`` and ``full_text``, ``find_total`` counts the
+        matches and ``find_matches`` lists up to 20, each with ``field``,
+        ``offset``, ``end``, ``exact`` and ``context``.
     """
+    require_find(find, "get_standard")
     identifier = identifier.strip()
     canonical, cached, aliased = await _canonical_for_lookup(service, identifier)
 
@@ -378,8 +391,13 @@ async def get_standard(
         cached = await service.cache.get_standard(canonical)
     if cached is not None:
         logger.debug("standard_cache_hit identifier=%s", canonical)
-        return await _standard_payload(
-            cached, service, fetch_full_text, text_offset, max_chars
+        payload = await _standard_payload(cached, service, fetch_full_text)
+        return page_text(
+            payload,
+            "full_text",
+            text_offset=text_offset,
+            max_chars=max_chars,
+            find=find,
         )
 
     record, failures = await service.standards.get_with_failures(canonical)
@@ -393,8 +411,9 @@ async def get_standard(
     await service.cache.set_standard(canonical, record)
     if not aliased:
         await service.cache.set_standard_alias(identifier, canonical)
-    return await _standard_payload(
-        record, service, fetch_full_text, text_offset, max_chars
+    payload = await _standard_payload(record, service, fetch_full_text)
+    return page_text(
+        payload, "full_text", text_offset=text_offset, max_chars=max_chars, find=find
     )
 
 
@@ -429,17 +448,13 @@ async def _standard_payload(
     record: StandardRecord,
     service: Service,
     fetch_full_text: bool,
-    text_offset: int,
-    max_chars: int | None,
 ) -> dict[str, Any]:
-    """Return *record* as ``get_standard`` answers it, full text paged.
+    """Return *record* as ``get_standard`` answers it, before paging.
 
     Args:
         record: The standard's record.
         service: The server's services.
         fetch_full_text: Whether to fetch and convert the full text.
-        text_offset: Character offset of the full-text page.
-        max_chars: Maximum full-text characters, or None for all of it.
 
     Returns:
         The record, with ``full_text`` or ``full_text_error`` when asked,
@@ -453,7 +468,7 @@ async def _standard_payload(
         result = dict(record)
     if holding is not None:
         result = _with_holding(result, holding)
-    return page_text(result, "full_text", text_offset=text_offset, max_chars=max_chars)
+    return result
 
 
 def _with_holding(result: dict[str, Any], holding: StandardHolding) -> dict[str, Any]:

@@ -144,6 +144,7 @@ document in one response.
 | `fetch_full_text` | `boolean` | `false` | If True and docling is configured, convert the full text: the library copy, or the PDF/HTML download. |
 | `text_offset` | `integer` | `0` | Character offset at which the full-text page starts. |
 | `max_chars` | `integer \| null` | `20000` | Maximum full-text characters to return, capped at 20,000. Pass ``null`` for the complete text. |
+| `find` | `string \| null` | `null` | Word or phrase to look for in the full text, such as a quotation to check. The page then starts just before the first match at or after ``text_offset``, and ``find_matches`` lists up to 20 matches with their ``offset`` and ``end``; pass the last one's ``end`` as ``text_offset`` for the rest. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens, and hyphens and dashes between letters; ``exact`` marks a verbatim match. ``find_total`` 0 means no match from ``text_offset`` on. |
 
 **Returns**
 
@@ -154,7 +155,9 @@ holds carries ``library`` (``citekey``, ``file_exists``, and
 ``preview: true`` for a preview); for a copy that is not a preview
 and is a readable PDF, ``full_text_available`` is true and the full
 text is converted from that copy, whether or not ``full_text_url``
-is set.
+is set. With ``find`` and ``full_text``, ``find_total`` counts the
+matches and ``find_matches`` lists up to 20, each with ``field``,
+``offset``, ``end``, ``exact`` and ``context``.
 
 <!-- DOMAIN-EXAMPLE-get_standard-START -->
 The converted text is cached, so a later request for it is not converted again, but a call without `fetch_full_text=true` returns the metadata record alone, whoever fetched the text before.
