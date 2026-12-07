@@ -198,13 +198,12 @@ The block is derived on every call from the tools a client can see, not from
 separate reasons a tool disappears, and the visible listing is the one place
 all three have already been applied; it is also the listing pvl-core's
 `deployment` block and the skill gate above read, so the three cannot
-disagree about whether a tool is exposed. pvl-core's `list_visible_tools` is
-not exported, so `_visible_tool_names` repeats it: the stdio transport
-pinned and request middleware skipped, giving the global view rather than
-one subject's. No scholar tool declares a component-level `auth=`, so the
-stdio pin changes nothing today; it is kept so the two listings stay equal
-if one ever does. Read-only mode and the hidden tools themselves stay in
-`deployment` and are not repeated.
+disagree about whether a tool is exposed. The block reads that listing
+through `list_visible_tools`, which pvl-core exports from 10.5.0
+([#875](https://github.com/pvliesdonk/scholar-mcp/issues/875)): the global
+view, with request middleware and per-subject authorization left out, so one
+subject's view never decides what the deployment reports. Read-only mode and
+the hidden tools themselves stay in `deployment` and are not repeated.
 
 Per kind of source, `search` is the search tool's visibility and `full_text`
 the visibility of a tool that returns the document's text: `fetch_and_convert`

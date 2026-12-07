@@ -1017,7 +1017,7 @@ tasks = [
 
 [[package]]
 name = "fastmcp-pvl-core"
-version = "10.4.0"
+version = "10.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fastmcp", extra = ["tasks"] },
@@ -1026,9 +1026,9 @@ dependencies = [
     { name = "opentelemetry-api" },
     { name = "uvicorn" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/83/6c/7e41de7ad57e2da185f6500c9a846c5f3c4953809177584831dd5b56acde/fastmcp_pvl_core-10.4.0.tar.gz", hash = "sha256:9fe49027b5ebfe4f25f5108c6d7e6f38aa8fb8b9bc54e2098c843ef3d8a959d8", size = 704100, upload-time = "2026-12-06T21:01:54.184Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/cd/62/41c3fb06934d2336bd7d09bfc96a940b52c5dac9a0f754a8729689c40954/fastmcp_pvl_core-10.5.0.tar.gz", hash = "sha256:ad48626d76a4f06901577d9a1a295eb2586e0190a54f03519d6ac05c54bdfae8", size = 704855, upload-time = "2026-12-07T06:38:43.717Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ec/ae/ffc467ec5a60e55ea48f02da4a1ce3d54971b465565b22018a490a62f92b/fastmcp_pvl_core-10.4.0-py3-none-any.whl", hash = "sha256:50058445382cf25aff53105a7f3611b1a2cfa185bfd4fb63984d453162157173", size = 207796, upload-time = "2026-12-06T21:01:52.764Z" },
+    { url = "https://files.pythonhosted.org/packages/01/68/59055fc24f50c4be8c5a619c239bb31830ce72f695b5c141499ef0ebc9da/fastmcp_pvl_core-10.5.0-py3-none-any.whl", hash = "sha256:00e4a411fbd84470570d706e63487e45462c77f04061df96aac15cb8e4bc805e", size = 208229, upload-time = "2026-12-07T06:38:42.437Z" },
 ]
 
 [package.optional-dependencies]
@@ -2505,7 +2505,8 @@ requires-dist = [
     { name = "bibtexparser", specifier = ">=2.1,<3" },
     { name = "fastmcp", extras = ["tasks"], marker = "extra == 'all'", specifier = ">=4,<5" },
     { name = "fastmcp", extras = ["tasks"], marker = "extra == 'mcp'", specifier = ">=4,<5" },
-    { name = "fastmcp-pvl-core", specifier = ">=10.4.0,<11" },
+    { name = "fastmcp-pvl-core", specifier = ">=10.3.0,<11" },
+    { name = "fastmcp-pvl-core", specifier = ">=10.5.0" },
     { name = "fastmcp-pvl-core", extras = ["debug"], marker = "extra == 'debug'" },
     { name = "httpx" },
     { name = "lxml", specifier = ">=5.0" },
