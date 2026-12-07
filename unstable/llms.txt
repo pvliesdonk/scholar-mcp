@@ -75,6 +75,7 @@
 - [3.4](https://pvliesdonk.github.io/scholar-mcp/unstable/releases/3.4/index.md): Release notes for the 3.4 series, with the steps to upgrade to it.
 - [3.5](https://pvliesdonk.github.io/scholar-mcp/unstable/releases/3.5/index.md): Release notes for the 3.5 series, with the steps to upgrade to it.
 - [3.6](https://pvliesdonk.github.io/scholar-mcp/unstable/releases/3.6/index.md): Release notes for the 3.6 series, with the steps to upgrade to it.
+- [3.7](https://pvliesdonk.github.io/scholar-mcp/unstable/releases/3.7/index.md): Release notes for the 3.7 series, with the steps to upgrade to it.
 
 ## Contribute
 
