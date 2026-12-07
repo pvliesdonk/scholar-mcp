@@ -50,6 +50,9 @@ Rerun a search that did not finish in the same service once the limit
 lifts. A search in another service may be added beside it; it never replaces
 it, because the two cover different records.
 
+Log every search, with the query exactly as sent and its outcome, failures
+included.
+
 Record each failure as a failure, with the query exactly as sent, so that
 someone can rerun it. Never write it up as "nothing relevant".
 
@@ -175,16 +178,3 @@ mean the operator holds no copy.
   retrying at once.
 - The agent that did a piece of research is not an impartial reviewer of
   it. Have a different agent, or a person, review the record.
-
-## Keep a search log
-
-Keep an append-only log of every search, one entry per query, holding:
-
-- the date;
-- the service or tool;
-- the query exactly as sent, with its filters and year range;
-- the outcome: the count, what was relevant, or the failure in its own
-  words.
-
-A dated, verbatim log is what lets someone audit a conclusion, find the
-searches that never finished, and rerun them.

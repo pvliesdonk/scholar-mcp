@@ -46,7 +46,7 @@ source. `scholar-workflow` is the core: the research method (where work
 would appear, a finished search against an unfinished one, a control for a
 zero, claims of absence, reading in full, writing from the passage,
 checking identifiers, pacing on the shared budget, independent review
-and a search log) and routing by kind of source. Writing from the passage
+and a one-line rule to log every search) and routing by kind of source. Writing from the passage
 ([#860](https://github.com/pvliesdonk/scholar-mcp/issues/860)) is in the
 core rather than a skill of its own because every research answer ends in
 sentences that rest on sources, and drift enters when such a sentence is
@@ -123,6 +123,35 @@ pointer never reaches a skill the deployment hides. `scholar-full-text`
 gains one line with it: a passage missing from a conversion is recorded
 as "not in the conversion" only where the conversion is broken or cut off
 there; where the text reads intact, the source does not hold the passage.
+
+`scholar-project`
+([#862](https://github.com/pvliesdonk/scholar-mcp/issues/862)) is the third
+activity skill: starting, resuming and updating a research project. It
+orients on `get_server_info`, field by field: `deployment` (read-only mode,
+and `operator_hidden_tools`, a tool the operator removed, which credentials
+or write mode alone do not bring back), `sources` (below), and the
+`semantic_scholar` key status. From those it tells the user what the
+deployment cannot do and what the operator could enable (write mode, EPO
+credentials, a Semantic Scholar key, a personal library), and writes the
+limits into the "not searched" list. It then defines the records by what
+they hold, with no format: the question and its scope, the search log, a
+source ledger (identifier, copy and version, how and how deeply it was
+read, the passages relied on with their locations), copies to request
+kept apart from what was not searched, open items, and a bibliography
+built from identifiers; plus an optional snippet for the project's
+agent-instructions file, written only if the user agrees. Resuming reads
+the records and server info first and closes the open items before new
+work: it follows a job handle that still answers, and reruns a search
+whose handle has expired (pvl-core keeps job records for a limited
+time). Updating reruns the logged searches with a
+year or date filter where the search has one and checks forward citations of the key sources, newer
+editions of cited standards, the legal status of cited patents and
+preprints since published, then records the date. The core's search-log
+section moved here; the core keeps one line, "log every search, with the
+query exactly as sent and its outcome, failures included". The skill
+requires only `get_server_info`, which every deployment registers, names
+no other tool, and refers to each kind of source's tools as "the skill for
+each kind of source", so it names neither the core nor any other skill.
 
 Three rules keep a skill from describing a tool the deployment hides:
 

@@ -87,6 +87,18 @@ Use when searching patents or prior art through the European Patent Office; cove
 
 File listing for scholar-patents
 
+## `scholar-project/SKILL.md`
+
+`skill://scholar-project/SKILL.md` (text/markdown)
+
+Use when starting, resuming or updating a research project with this server, such as a literature review or a question worked on over several sessions; covers what this deployment cannot read and what the operator could enable, the records to keep (search log, source ledger, copies to request, open items), resuming from them, and checking a project for newer work.
+
+## `scholar-project/_manifest`
+
+`skill://scholar-project/_manifest` (application/json)
+
+File listing for scholar-project
+
 ## `scholar-standards/SKILL.md`
 
 `skill://scholar-standards/SKILL.md` (text/markdown)

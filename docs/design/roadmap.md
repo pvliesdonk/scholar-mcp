@@ -312,9 +312,12 @@ index holds the argument for the direction and order.
   **[derived]** It also holds the fixes the skill describes that `062` does
   not. It follows `062` because the skill describes what `062` fixes, and
   waits on the upstream skill wiring. **[stated]** It also holds the wider
-  guidance and the two server changes it needs. **[derived]** Through the
-  server change that reports what a deployment reads in full, it now also
-  waits on a `get_server_info` change upstream.
+  guidance and the two server changes it needs. **[evidenced: the
+  `fastmcp-pvl-core>=10.4.0` floor in `pyproject.toml`]** The report of
+  what a deployment reads in full needed a `get_server_info` change
+  upstream. It shipped in pvl-core 10.4.0
+  ([fastmcp-pvl-core#707](https://github.com/pvliesdonk/fastmcp-pvl-core/pull/707)),
+  so the package no longer waits on it.
 - **[stated] [065 standards-followups](https://github.com/pvliesdonk/scholar-mcp/milestone/27)
   (minor):** the `040` follow-ups named under the standards direction,
   approved by the maintainer, and the standards matching defect the
@@ -387,6 +390,11 @@ backlog; commit it to a package when it should ship in that cut.
   independently of the package sequence.
 
 ## Revisions
+
+- **2026-12-06 (pvl-core 10.4.0) — [evidenced: the `pyproject.toml` floor and
+  fastmcp-pvl-core#707]:** pvl-core 10.4.0 shipped the `deployment` block
+  and the extra blocks of `get_server_info`, so `063` no longer waits on
+  them. The `063` entry under Packages drops that wait.
 
 - **2026-12-06 (later) — [stated] the scope; [evidenced: the issues'
   blocked-by links] the blockers; [derived] the rest:** At the
