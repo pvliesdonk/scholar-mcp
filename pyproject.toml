@@ -284,7 +284,16 @@ build-backend = "hatchling.build"
 # that fixes GHSA-mmhr-3c5m-f64f and GHSA-6655-6qjp-jx7x requires 3.11.5, so a
 # lock that also covered 3.11.0-3.11.4 had to keep the vulnerable 2.10 for
 # them, and no dependency update could remove it.
-environments = ["python_full_version >= '3.11.5'"]
+#
+# Resolve it for CPython only, as uv's "Limited resolution environments"
+# documentation describes: `environments` makes every split inside it
+# installable, and pywin32 (an mcp dependency on Windows) has no PyPy wheel or
+# sdist, so a fresh lock failed on the PyPy split (#878).  The documentation
+# spells it `implementation_name == 'cpython'`, which uv's wheel filtering does
+# not yet read; switch to that once astral-sh/uv#23270 is fixed.
+environments = [
+    "python_full_version >= '3.11.5' and platform_python_implementation == 'CPython'",
+]
 # PROJECT-UV-END
 
 [tool.hatch.build.targets.wheel]
