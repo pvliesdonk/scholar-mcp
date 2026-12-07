@@ -1,6 +1,6 @@
 ---
 name: scholar-workflow
-description: Use when answering a research question from scholarly sources (papers, patents, books, standards); covers where to search, when a search counts as finished, how to check a zero result, and how to pace work across agents.
+description: Use when answering a research question from scholarly sources (papers, patents, books, standards); covers where to search, when a search counts as finished, how to check a zero result, and how to pace calls on a shared rate budget.
 metadata:
   requires-tools: get_job_result
 ---
@@ -173,13 +173,8 @@ mean the operator holds no copy.
 - Other upstream services have limits of their own; a tool reports a limit
   as `rate_limited` or as a `retryable` error. Pace the next calls instead of
   retrying at once.
-- When several agents research in parallel, brief each with the purpose of
-  the work and the standard its record will be judged by, including that a
-  record does not close on a search that did not finish.
 - The agent that did a piece of research is not an impartial reviewer of
   it. Have a different agent, or a person, review the record.
-- Keep an agent's transcript until its record has been reviewed: it is
-  where unrecorded queries can be recovered.
 
 ## Keep a search log
 

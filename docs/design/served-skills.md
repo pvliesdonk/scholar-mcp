@@ -45,8 +45,8 @@ contributor page lists the exceptions.
 source. `scholar-workflow` is the core: the research method (where work
 would appear, a finished search against an unfinished one, a control for a
 zero, claims of absence, reading in full, writing from the passage,
-checking identifiers, pacing and a search log) and routing by kind of
-source. Writing from the passage
+checking identifiers, pacing on the shared budget, independent review
+and a search log) and routing by kind of source. Writing from the passage
 ([#860](https://github.com/pvliesdonk/scholar-mcp/issues/860)) is in the
 core rather than a skill of its own because every research answer ends in
 sentences that rest on sources, and drift enters when such a sentence is
@@ -74,6 +74,24 @@ citation, which bodies are asked live and which come from the catalogue,
 partial answers, editions, full text, and library copies. It states the
 current multi-word matching for the catalogue bodies (#820), so the fix
 for #820 updates this skill in the same pull request.
+
+`scholar-delegation`
+([#861](https://github.com/pvliesdonk/scholar-mcp/issues/861)) is an
+activity skill: method for one kind of work rather than one kind of
+source. It covers research run by several agents: briefing each with the
+purpose, the standard and facts rather than the lead's view; one caller of
+the shared Semantic Scholar budget at a time, counting the PDF fetch tools
+that draw on it; reading in raw text and naming the tool that read each
+source; keeping a record open while a search in it is unfinished; scanning
+records and keeping transcripts at merge; re-reading a source before
+relaying a finding; and review in a fresh context, with a different model
+where the client offers one. The core's briefing and transcript bullets
+moved here; the core keeps the shared-budget pacing and one line saying
+that a different agent or a person reviews the record, and its description
+no longer claims pacing work across agents. Like the core, it names no
+tool but `get_job_result` and requires only that tool, so every deployment
+serves it. It refers to the PDF fetch tools and the batch lookup without
+naming them, and it does not name the core, so the rules below hold.
 
 Three rules keep a skill from describing a tool the deployment hides:
 
