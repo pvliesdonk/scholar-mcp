@@ -65,6 +65,11 @@ descriptions are missing; the standard conversion is kept alongside. A
   record, and a later version may correct a figure.
 - Name the source of the copy (`pdf_source` or `source`) when you cite what
   it says.
+- When a passage you expect is missing from a conversion, read the
+  conversion where it should be before concluding that the source lacks
+  it. Record "not in the conversion" only where the text there is broken,
+  cut off or missing a table; where it reads intact, the source does not
+  hold the passage.
 
 ## When no copy can be fetched
 

@@ -93,6 +93,37 @@ tool but `get_job_result` and requires only that tool, so every deployment
 serves it. It refers to the PDF fetch tools and the batch lookup without
 naming them, and it does not name the core, so the rules below hold.
 
+`scholar-citation-check`
+([#857](https://github.com/pvliesdonk/scholar-mcp/issues/857)) is the
+second activity skill: checking that a text's citations say what its
+sources say, whether the text is the agent's own draft or someone else's.
+It merges the reference check with the claim check and runs them cheapest
+first: identity (one `batch_resolve` call, with `get_job_result` for a
+batch that comes back as a job), then quotations and numbers matched in
+the source text through the `find` option of the reading tools
+([#859](https://github.com/pvliesdonk/scholar-mcp/issues/859)), then the
+claim against its passage. It covers retrieval status before any verdict,
+how deep to read for each kind of claim, a five-step verdict scale whose
+"not checked" never counts as a pass, what each kind of source allows on
+this server, a per-claim record with a run header in which zero claims
+checked is a failure, sentences with several citations, and who checks:
+the writer's own pass is a pre-filter, and the check proper runs in a
+fresh context given the claim list and the sources, or is handed to the
+user when the client cannot start one. It requires `batch_resolve
+get_job_result`, which every deployment registers, so a read-only
+server serves it too, and only an operator's `SCHOLAR_MCP_TOOLS_DENY` or
+`SCHOLAR_MCP_TOOLS_ALLOW` can hide it. There, patents and standards can still be checked
+in full, and the skill says that most paper claims end as "not checked:
+abstract only". It names no reading tool: the `find` option adds no tool,
+and the skill refers to "the tool that reads that kind of source". It
+points to the core's rules for writing from the passage instead of
+repeating them; the core requires only `get_job_result`, which this skill
+also requires, so the core is served wherever this skill is and the
+pointer never reaches a skill the deployment hides. `scholar-full-text`
+gains one line with it: a passage missing from a conversion is recorded
+as "not in the conversion" only where the conversion is broken or cut off
+there; where the text reads intact, the source does not hold the passage.
+
 Three rules keep a skill from describing a tool the deployment hides:
 
 - **A skill names only the tools in its own `requires-tools`.**
