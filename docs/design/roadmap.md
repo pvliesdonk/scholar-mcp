@@ -313,7 +313,7 @@ index holds the argument for the direction and order.
   not. It follows `062` because the skill describes what `062` fixes, and
   waits on the upstream skill wiring. **[stated]** It also holds the wider
   guidance and the two server changes it needs. **[evidenced: the
-  `fastmcp-pvl-core>=10.4.0` floor in `pyproject.toml`]** The report of
+  `fastmcp-pvl-core` floor in `pyproject.toml`, 10.4.0 or later]** The report of
   what a deployment reads in full needed a `get_server_info` change
   upstream. It shipped in pvl-core 10.4.0
   ([fastmcp-pvl-core#707](https://github.com/pvliesdonk/fastmcp-pvl-core/pull/707)),
