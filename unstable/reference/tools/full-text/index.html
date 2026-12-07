@@ -2615,10 +2615,19 @@ document in one response.</p>
 <td><code>20000</code></td>
 <td>Maximum Markdown characters to return, capped at 20,000. Pass <code>null</code> for the complete text.</td>
 </tr>
+<tr>
+<td><code>find</code></td>
+<td><code>string \| null</code></td>
+<td><code>null</code></td>
+<td>Word or phrase to look for in the Markdown, such as a quotation to check. The page then starts just before the first match at or after <code>text_offset</code>, and <code>find_matches</code> lists up to 20 matches with their <code>offset</code> and <code>end</code>; pass the last one's <code>end</code> as <code>text_offset</code> for the rest. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens, and hyphens and dashes between letters; <code>exact</code> marks a verbatim match. <code>find_total</code> 0 means no match from <code>text_offset</code> on.</td>
+</tr>
 </tbody>
 </table>
 <p><strong>Returns</strong></p>
-<p><code>{"markdown": "...", "path": "...", "vlm_used": bool}</code>.</p>
+<p><code>{"markdown": "...", "path": "...", "vlm_used": bool}</code>.
+With <code>find</code>, <code>find_total</code> counts the matches and
+<code>find_matches</code> lists up to 20, each with <code>field</code>, <code>offset</code>,
+<code>end</code>, <code>exact</code> and <code>context</code>.</p>
 <!-- DOMAIN-EXAMPLE-convert_pdf_to_markdown-START -->
 <p>A response looks like <code>{"markdown": "...", "path": "/data/scholar-mcp/md/&lt;name&gt;.md", "vlm_used": true/false}</code>. A <code>vlm_skip_reason</code> reads like <code>"vlm_api_url_not_configured"</code>.</p>
 <p>VLM enrichment processes each formula and figure image individually via an external vision model, which is slower.</p>
@@ -2688,6 +2697,12 @@ document in one response.</p>
 <td><code>20000</code></td>
 <td>Maximum Markdown characters to return, capped at 20,000. Pass <code>null</code> for the complete text.</td>
 </tr>
+<tr>
+<td><code>find</code></td>
+<td><code>string \| null</code></td>
+<td><code>null</code></td>
+<td>Word or phrase to look for in the Markdown, such as a quotation to check. The page then starts just before the first match at or after <code>text_offset</code>, and <code>find_matches</code> lists up to 20 matches with their <code>offset</code> and <code>end</code>; pass the last one's <code>end</code> as <code>text_offset</code> for the rest. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens, and hyphens and dashes between letters; <code>exact</code> marks a verbatim match. <code>find_total</code> 0 means no match from <code>text_offset</code> on.</td>
+</tr>
 </tbody>
 </table>
 <p><strong>Returns</strong></p>
@@ -2697,7 +2712,10 @@ the PDF came from (<code>cache</code>, <code>library</code>, <code>s2_oa</code>,
 <code>pmc</code>, <code>unpaywall</code>). A library copy adds <code>citekey</code>; when
 Semantic Scholar did not resolve the identifier or could not be
 reached, <code>library_entry</code> (the entry's citation key, entry type, title,
-authors, year and identifiers) takes the place of <code>metadata</code>.</p>
+authors, year and identifiers) takes the place of <code>metadata</code>.
+With <code>find</code>, <code>find_total</code> counts the matches and
+<code>find_matches</code> lists up to 20, each with <code>field</code>, <code>offset</code>,
+<code>end</code>, <code>exact</code> and <code>context</code>.</p>
 <!-- DOMAIN-EXAMPLE-fetch_and_convert-START -->
 <p>On full success, a response looks like:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
@@ -2771,10 +2789,19 @@ document in one response.</p>
 <td><code>20000</code></td>
 <td>Maximum Markdown characters to return, capped at 20,000. Pass <code>null</code> for the complete text.</td>
 </tr>
+<tr>
+<td><code>find</code></td>
+<td><code>string \| null</code></td>
+<td><code>null</code></td>
+<td>Word or phrase to look for in the Markdown, such as a quotation to check. The page then starts just before the first match at or after <code>text_offset</code>, and <code>find_matches</code> lists up to 20 matches with their <code>offset</code> and <code>end</code>; pass the last one's <code>end</code> as <code>text_offset</code> for the rest. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens, and hyphens and dashes between letters; <code>exact</code> marks a verbatim match. <code>find_total</code> 0 means no match from <code>text_offset</code> on.</td>
+</tr>
 </tbody>
 </table>
 <p><strong>Returns</strong></p>
-<p><code>pdf_path</code> and optionally <code>markdown</code> / <code>md_path</code>.</p>
+<p><code>pdf_path</code> and optionally <code>markdown</code> / <code>md_path</code>.
+With <code>find</code>, <code>find_total</code> counts the matches and
+<code>find_matches</code> lists up to 20, each with <code>field</code>, <code>offset</code>,
+<code>end</code>, <code>exact</code> and <code>context</code>.</p>
 <!-- DOMAIN-EXAMPLE-fetch_pdf_by_url-START -->
 <p>On success with docling configured, a response looks like:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>

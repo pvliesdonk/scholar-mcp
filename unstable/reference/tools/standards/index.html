@@ -2620,6 +2620,12 @@ document in one response.</p>
 <td><code>20000</code></td>
 <td>Maximum full-text characters to return, capped at 20,000. Pass <code>null</code> for the complete text.</td>
 </tr>
+<tr>
+<td><code>find</code></td>
+<td><code>string \| null</code></td>
+<td><code>null</code></td>
+<td>Word or phrase to look for in the full text, such as a quotation to check. The page then starts just before the first match at or after <code>text_offset</code>, and <code>find_matches</code> lists up to 20 matches with their <code>offset</code> and <code>end</code>; pass the last one's <code>end</code> as <code>text_offset</code> for the rest. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens, and hyphens and dashes between letters; <code>exact</code> marks a verbatim match. <code>find_total</code> 0 means no match from <code>text_offset</code> on.</td>
+</tr>
 </tbody>
 </table>
 <p><strong>Returns</strong></p>
@@ -2630,7 +2636,9 @@ holds carries <code>library</code> (<code>citekey</code>, <code>file_exists</cod
 <code>preview: true</code> for a preview); for a copy that is not a preview
 and is a readable PDF, <code>full_text_available</code> is true and the full
 text is converted from that copy, whether or not <code>full_text_url</code>
-is set.</p>
+is set. With <code>find</code> and <code>full_text</code>, <code>find_total</code> counts the
+matches and <code>find_matches</code> lists up to 20, each with <code>field</code>,
+<code>offset</code>, <code>end</code>, <code>exact</code> and <code>context</code>.</p>
 <!-- DOMAIN-EXAMPLE-get_standard-START -->
 <p>The converted text is cached, so a later request for it is not converted again, but a call without <code>fetch_full_text=true</code> returns the metadata record alone, whoever fetched the text before.</p>
 <p>When <code>full_text</code> is present, the response also reports <code>text_offset</code>,

@@ -61,6 +61,8 @@ Document tools return at most 20,000 Markdown characters by default. A paged res
 
 Set `max_chars` to a smaller positive integer for shorter pages. Values above 20,000 are capped. Set it to `null` only when the MCP client can accept the complete converted document in one response.
 
+To locate a passage or check a quotation, pass `find` with a word or phrase. The page then starts shortly before the first match at or after `text_offset`, and the response adds `find_total`, the number of matches, and `find_matches`, the first 20, each with its `offset`, `end` and surrounding `context`. A match is `exact` when the text holds the phrase verbatim; the search also finds it where the text differs only in case, whitespace, quote and dash style, soft hyphens, or a hyphen between letters, so `risk-based` finds the `risk- based` a conversion leaves where a line broke. To see matches beyond the first 20, call again with `text_offset` set to the last match's `end`. A `find_total` of 0 means the text holds no match from `text_offset` on. `fetch_patent_pdf`, `get_standard` and `get_patent` take `find` as well; `get_patent` also searches the claims, and each match names the `field` it's in.
+
 ## VLM enrichment
 
 Standard conversion uses OCR only. For papers with complex formulas or figures, you can enable VLM (Vision-Language Model) enrichment:

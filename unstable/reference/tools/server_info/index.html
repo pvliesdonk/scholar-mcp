@@ -2388,13 +2388,60 @@
 
 <h2 id="get_server_info"><code>get_server_info</code><a class="headerlink" href="#get_server_info" title="Permanent link">&para;</a></h2>
 <p><strong>Server Info.</strong> Read-only.</p>
-<p>Report the version information of scholar-mcp; returns <code>server_name</code>, <code>server_version</code>, <code>core_version</code>, the MCP protocol revisions supported and the revision and client of this connection, and, when configured, the upstream service's version. Use it when asked which version or build is running or which protocol revision is in use.</p>
+<p>Report the version information of scholar-mcp; returns <code>server_name</code>, <code>server_version</code>, <code>core_version</code>, the MCP protocol revisions supported and the revision and client of this connection, what this deployment exposes (whether it is read-only, and which tags and tools are hidden), and, when configured, the upstream service's version. Use it when asked which version or build is running, which protocol revision is in use, or why a tool is unavailable.</p>
 <p><strong>Parameters</strong></p>
 <p>None.</p>
 <p><strong>Returns</strong></p>
 <p><code>object</code></p>
 <!-- DOMAIN-EXAMPLE-get_server_info-START -->
 <!-- A worked example for this tool; kept across regeneration. -->
+<p>Besides the version fields, the response carries three blocks about this deployment. On the default deployment (read-only, no EPO credentials, no personal library) they read:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"deployment"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"read_only"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"hidden_tags"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"group:full-text"</span><span class="p">,</span><span class="w"> </span><span class="s2">"group:patents"</span><span class="p">,</span><span class="w"> </span><span class="s2">"patent"</span><span class="p">,</span><span class="w"> </span><span class="s2">"write"</span><span class="p">],</span>
+<span class="w">    </span><span class="nt">"hidden_tools"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">      </span><span class="s2">"convert_pdf_to_markdown"</span><span class="p">,</span>
+<span class="w">      </span><span class="s2">"fetch_and_convert"</span><span class="p">,</span>
+<span class="w">      </span><span class="s2">"fetch_paper_pdf"</span><span class="p">,</span>
+<span class="w">      </span><span class="s2">"fetch_patent_pdf"</span><span class="p">,</span>
+<span class="w">      </span><span class="s2">"fetch_pdf_by_url"</span><span class="p">,</span>
+<span class="w">      </span><span class="s2">"get_citing_patents"</span><span class="p">,</span>
+<span class="w">      </span><span class="s2">"get_patent"</span><span class="p">,</span>
+<span class="w">      </span><span class="s2">"search_patents"</span>
+<span class="w">    </span><span class="p">],</span>
+<span class="w">    </span><span class="nt">"operator_hidden_tools"</span><span class="p">:</span><span class="w"> </span><span class="p">[]</span>
+<span class="w">  </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"semantic_scholar"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"key_configured"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"key_status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"not_configured"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"consecutive_failures"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"last_success"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"last_failure"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"last_failure_kind"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span>
+<span class="w">  </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"sources"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"papers"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"search"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"full_text"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"patents"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"search"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">"full_text"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"standards"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"search"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"full_text"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"books"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"search"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"full_text"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"library"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"configured"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">"entries"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">}</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<ul>
+<li><code>deployment</code> says whether the server is read-only and which tags and tools a client cannot see. <code>operator_hidden_tools</code> lists the ones <code>SCHOLAR_MCP_TOOLS_ALLOW</code> or <code>SCHOLAR_MCP_TOOLS_DENY</code> removes.</li>
+<li><code>semantic_scholar</code> reports the health of the Semantic Scholar key; <a href="../../configuration/#semantic-scholar-key-health">Semantic Scholar key health</a> explains each field.</li>
+<li><code>sources</code> says, per kind of source, whether a search tool is exposed (<code>search</code>) and whether a tool that returns the document's text is (<code>full_text</code>):<ul>
+<li>papers: <code>search_papers</code>; full text through <code>fetch_and_convert</code> or <code>convert_pdf_to_markdown</code>, which need <code>SCHOLAR_MCP_READ_ONLY=false</code>.</li>
+<li>patents: <code>search_patents</code>; full text through <code>get_patent</code>. Both need EPO credentials.</li>
+<li>standards: <code>search_standards</code>; full text through <code>get_standard</code>. A standard's text is returned only where its body publishes it or the personal library holds a copy.</li>
+<li>books: <code>search_books</code>; <code>full_text</code> is always false, because <code>get_book_excerpt</code> returns a publisher's summary, not the book.</li>
+<li>library: <code>configured</code> is true when <code>SCHOLAR_MCP_LIBRARY_BIB</code> is set. <code>entries</code> counts the entries the server last read from the <code>.bib</code> file. It is <code>null</code> until a tool first reads the library, because the report never loads the file itself, and 0 when the file could not be read.</li>
+</ul>
+</li>
+</ul>
+<p><code>sources</code> is computed on each call from the tools a client can see, the same listing <code>deployment</code> and the served skills' gating read, so a tool removed by <code>SCHOLAR_MCP_TOOLS_DENY</code> shows up here as well.</p>
 <!-- DOMAIN-EXAMPLE-get_server_info-END -->
 
 

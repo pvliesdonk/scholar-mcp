@@ -16,6 +16,30 @@ Use when finding or identifying books and book chapters through Open Library and
 
 File listing for scholar-books
 
+## `scholar-citation-check/SKILL.md`
+
+`skill://scholar-citation-check/SKILL.md` (text/markdown)
+
+Use when checking that a text's citations say what its sources say, such as a draft, a report or a text by another author; covers the order of checks, matching quotations and numbers in the source, retrieval status, how deep to read, verdicts, the per-claim record, sentences with several citations, and who runs the check.
+
+## `scholar-citation-check/_manifest`
+
+`skill://scholar-citation-check/_manifest` (application/json)
+
+File listing for scholar-citation-check
+
+## `scholar-delegation/SKILL.md`
+
+`skill://scholar-delegation/SKILL.md` (text/markdown)
+
+Use when running research with several agents, such as a lead that hands parts of a question to other agents or agents that search in parallel; covers agent briefs, pacing on the shared Semantic Scholar budget, raw-text reads, when a record may close, relayed findings, the merge scan, and independent review.
+
+## `scholar-delegation/_manifest`
+
+`skill://scholar-delegation/_manifest` (application/json)
+
+File listing for scholar-delegation
+
 ## `scholar-full-text/SKILL.md`
 
 `skill://scholar-full-text/SKILL.md` (text/markdown)
@@ -52,6 +76,18 @@ Use when searching patents or prior art through the European Patent Office; cove
 
 File listing for scholar-patents
 
+## `scholar-project/SKILL.md`
+
+`skill://scholar-project/SKILL.md` (text/markdown)
+
+Use when starting, resuming or updating a research project with this server, such as a literature review or a question worked on over several sessions; covers what this deployment cannot read and what the operator could enable, the records to keep (search log, source ledger, copies to request, open items), resuming from them, and checking a project for newer work.
+
+## `scholar-project/_manifest`
+
+`skill://scholar-project/_manifest` (application/json)
+
+File listing for scholar-project
+
 ## `scholar-standards/SKILL.md`
 
 `skill://scholar-standards/SKILL.md` (text/markdown)
@@ -68,7 +104,7 @@ File listing for scholar-standards
 
 `skill://scholar-workflow/SKILL.md` (text/markdown)
 
-Use when answering a research question from scholarly sources (papers, patents, books, standards); covers where to search, when a search counts as finished, how to check a zero result, and how to pace work across agents.
+Use when answering a research question from scholarly sources (papers, patents, books, standards); covers where to search, when a search counts as finished, how to check a zero result, and how to pace calls on a shared rate budget.
 
 ## `scholar-workflow/_manifest`
 

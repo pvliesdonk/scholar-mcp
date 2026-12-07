@@ -2796,6 +2796,19 @@ does not repeat the expensive work.</p>
 <p>Set <code>max_chars</code> to a smaller positive integer for shorter pages. Values above
 20,000 are capped. Set it to <code>null</code> only when the MCP client can accept the
 complete converted document in one response.</p>
+<p>To locate a passage or check a quotation, pass <code>find</code> with a word or phrase.
+The page then starts shortly before the first match at or after
+<code>text_offset</code>, and the response adds <code>find_total</code>, the number of matches, and
+<code>find_matches</code>, the first 20, each with its <code>offset</code>, <code>end</code> and surrounding
+<code>context</code>. A match is <code>exact</code> when the text holds the phrase verbatim; the
+search also finds it where the text differs only in case, whitespace, quote
+and dash style, soft hyphens, or a hyphen between letters, so <code>risk-based</code>
+finds the <code>risk- based</code> a conversion leaves where a line broke. To see
+matches beyond the first 20, call again with <code>text_offset</code> set to the last match's
+<code>end</code>. A <code>find_total</code> of 0 means the text holds no match from <code>text_offset</code>
+on. <code>fetch_patent_pdf</code>, <code>get_standard</code> and <code>get_patent</code> take <code>find</code> as well;
+<code>get_patent</code> also searches the claims, and each match names the <code>field</code> it's
+in.</p>
 <h2 id="vlm-enrichment">VLM enrichment<a class="headerlink" href="#vlm-enrichment" title="Permanent link">&para;</a></h2>
 <p>Standard conversion uses OCR only. For papers with complex formulas or figures, you can enable VLM (Vision-Language Model) enrichment:</p>
 <div class="highlight"><pre><span></span><code><span class="nb">export</span><span class="w"> </span><span class="nv">SCHOLAR_MCP_VLM_API_URL</span><span class="o">=</span>https://api.openai.com/v1

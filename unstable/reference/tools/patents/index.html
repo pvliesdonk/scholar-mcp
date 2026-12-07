@@ -2620,6 +2620,12 @@ Semantic Scholar rate budget.</p>
 <td><code>20000</code></td>
 <td>Maximum description characters to return, capped at 20,000; null returns the rest of the description.</td>
 </tr>
+<tr>
+<td><code>find</code></td>
+<td><code>string \| null</code></td>
+<td><code>null</code></td>
+<td>Word or phrase to look for in the description and claims, such as a quotation to check. The description page then starts just before the first description match at or after <code>text_offset</code>; claims are searched whole. <code>find_matches</code> lists up to 20 matches with their <code>field</code>, <code>offset</code> and <code>end</code>, description first; pass the last description match's <code>end</code> as <code>text_offset</code> for more. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens, and hyphens and dashes between letters; <code>exact</code> marks a verbatim match. <code>find_total</code> 0 means neither holds one, the description counted from <code>text_offset</code>.</td>
+</tr>
 </tbody>
 </table>
 <p><strong>Returns</strong></p>
@@ -2628,7 +2634,10 @@ requested section data, or an error mapping on failure. With a
 description, it also carries <code>text_offset</code>,
 <code>text_returned_chars</code>, <code>text_total_chars</code>, <code>text_truncated</code>
 and, when more follows, <code>next_offset</code>, all counting description
-characters. A busy EPO service is waited out rather than failed on, which can
+characters. With <code>find</code> and a claims or description section,
+<code>find_total</code> counts the matches in both and <code>find_matches</code> lists
+up to 20, each with <code>field</code>, <code>offset</code>, <code>end</code>, <code>exact</code> and
+<code>context</code>. A busy EPO service is waited out rather than failed on, which can
 take a few minutes; the call is then handed back as
 <code>{"status": "working", "job_id": "..."}</code> and the result retrieved
 with <code>get_job_result</code>. If the service never clears, the outcome
@@ -2849,10 +2858,19 @@ document in one response.</p>
 <td><code>20000</code></td>
 <td>Maximum Markdown characters to return, capped at 20,000. Pass <code>null</code> for the complete text.</td>
 </tr>
+<tr>
+<td><code>find</code></td>
+<td><code>string \| null</code></td>
+<td><code>null</code></td>
+<td>Word or phrase to look for in the Markdown, such as a quotation to check. The page then starts just before the first match at or after <code>text_offset</code>, and <code>find_matches</code> lists up to 20 matches with their <code>offset</code> and <code>end</code>; pass the last one's <code>end</code> as <code>text_offset</code> for the rest. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens, and hyphens and dashes between letters; <code>exact</code> marks a verbatim match. <code>find_total</code> 0 means no match from <code>text_offset</code> on.</td>
+</tr>
 </tbody>
 </table>
 <p><strong>Returns</strong></p>
-<p><code>pdf_path</code> and optionally <code>markdown</code> / <code>md_path</code>.</p>
+<p><code>pdf_path</code> and optionally <code>markdown</code> / <code>md_path</code>.
+With <code>find</code>, <code>find_total</code> counts the matches and
+<code>find_matches</code> lists up to 20, each with <code>field</code>, <code>offset</code>,
+<code>end</code>, <code>exact</code> and <code>context</code>.</p>
 <!-- DOMAIN-EXAMPLE-fetch_patent_pdf-START -->
 <p>A response looks like <code>{"pdf_path": "/data/scholar-mcp/pdfs/&lt;stem&gt;.pdf", "markdown": "...", "md_path": "/data/scholar-mcp/md/&lt;stem&gt;.md"}</code> when docling is configured, or just <code>{"pdf_path": "..."}</code> without it.</p>
 <p>When <code>markdown</code> is present, the response also reports <code>text_offset</code>,
