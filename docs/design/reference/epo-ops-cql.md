@@ -11,6 +11,8 @@ stale_after: 2027-12-06T18:30:00+01:00
 verified:
   - by: process:researching-references
     at: 2026-12-06T19:15:00+01:00
+  - by: process:researching-references
+    at: 2026-12-07T22:22:00+01:00
 status: draft
 sources:
   - id: ops-guide
@@ -90,9 +92,12 @@ range](epo-ops-search.md)) and the date relations. `_build_cql` in
   which they appear". [source: espacenet-operators]
 - `ta all "..."` is not among the guide's examples; nothing in the guide
   restricts the relation to the indexes it shows. [source: ops-guide]
-  [unverified] that `ta all` behaves on OPS as `ti all` does. A
-  `search_patents` call with #819's two seven-word queries after this change
-  would verify it: both should return the same count, at least 1.
+- `ta all` matches its words in any order on OPS, as `ti all` does:
+  `search_patents` with `software bill of materials validation` and
+  `validation software bill of materials` both returned 5 results, with the
+  same top three, while the quoted phrase `"software bill of materials"`
+  still returned 91. [observed: `search_patents` on the production server
+  running v3.7.0-rc.0, 2026-12-07, before the stable cut]
   [pins: tests/test_tools_patent.py::test_build_cql_query_words_match_in_any_order]
 - Lower-case relation names are the documented form. Espacenet once read a
   capitalised `ALL` as a search word, fixed in its release 1.14.3; whether

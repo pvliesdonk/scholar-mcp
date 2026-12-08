@@ -4,6 +4,14 @@ Newest first. One entry per research pass.
 
 ## 2026-12-07
 
+### EPO OPS search query relations: `ta all` observed
+
+[EPO OPS search query relations](epo-ops-cql.md) loses its `[unverified]` on
+`ta all`. Before the 3.7.0 stable cut, `search_patents` on the release
+candidate returned the same count for one five-word query in two word
+orders, and the quoted phrase kept its earlier count. `ta all` matches
+every word in any order on OPS, as the guide's `ti all` examples do.
+
 ### Semantic Scholar API: a 429 says nothing about the key
 
 [Semantic Scholar API](semantic-scholar-api.md) gains #882's observation: a
