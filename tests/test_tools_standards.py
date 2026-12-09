@@ -817,19 +817,32 @@ async def test_get_sync_status_reports_runs(mcp: FastMCP, service: Service) -> N
         errors=[],
         started_at=started,
         finished_at=finished,
+        removed=3,
     )
     async with Client(mcp) as client:
         result = await client.call_tool("get_sync_status", {})
     payload = json.loads(result.content[0].text)
     assert len(payload["runs"]) == 1
     row = payload["runs"][0]
-    # Assert all 9 fields
+    assert set(row) == {
+        "body",
+        "upstream_ref",
+        "added",
+        "updated",
+        "unchanged",
+        "withdrawn",
+        "removed",
+        "errors",
+        "started_at",
+        "finished_at",
+    }
     assert row["body"] == "ISO"
     assert row["upstream_ref"] == "abc123"
     assert row["added"] == 10
     assert row["updated"] == 0
     assert row["unchanged"] == 50_000
     assert row["withdrawn"] == 0
+    assert row["removed"] == 3
     assert row["errors"] == []
     assert isinstance(row["started_at"], float)
     assert isinstance(row["finished_at"], float)
