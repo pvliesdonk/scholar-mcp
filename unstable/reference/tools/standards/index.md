@@ -40,11 +40,11 @@ Every answer states its own completeness. `partial` is always present, and when 
 
 **Parameters**
 
-| Name    | Type             | Default  | Description                                                                                                         |
-| ------- | ---------------- | -------- | ------------------------------------------------------------------------------------------------------------------- |
-| `query` | `string`         | required | Identifier, title, or free text.                                                                                    |
-| `body`  | `string \| null` | `null`   | One body to search: `NIST`, `IETF`, `W3C`, `ETSI`, `ISO`, `IEC`, `IEEE`, `CC` or `CEN`. Omit to search all of them. |
-| `limit` | `integer`        | `10`     | Maximum results (max 50).                                                                                           |
+| Name    | Type             | Default  | Description                                                                                                                   |
+| ------- | ---------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `query` | `string`         | required | Identifier, title, or free text. For the catalogue bodies, each word must occur in the identifier or the title, in any order. |
+| `body`  | `string \| null` | `null`   | One body to search: `NIST`, `IETF`, `W3C`, `ETSI`, `ISO`, `IEC`, `IEEE`, `CC` or `CEN`. Omit to search all of them.           |
+| `limit` | `integer`        | `10`     | Maximum results (max 50).                                                                                                     |
 
 **Returns**
 
@@ -102,7 +102,7 @@ Nothing is cached on either path, so the retry is not served the failed answer.
 
 **Get Sync Status.** Read-only.
 
-Report the last standards sync run for each standards body. Returns `{"runs": [...]}`, one row per body with body, `upstream_ref`, added, updated, unchanged, withdrawn, errors (non-fatal error strings from the latest run; empty on success), `started_at` and `finished_at` (Unix seconds). runs is empty when no sync has run yet.
+Report the last standards sync run for each standards body. Returns `{"runs": [...]}`, one row per body with body, `upstream_ref`, added, updated, unchanged, withdrawn, removed (records deleted because the upstream source no longer lists them), errors (non-fatal error strings from the latest run; empty on success), `started_at` and `finished_at` (Unix seconds). runs is empty when no sync has run yet.
 
 **Parameters**
 

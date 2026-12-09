@@ -15,9 +15,9 @@ What the server can reach, what it changes and who gets in is set out in the [se
 
 ## Features
 
-Scholar MCP exposes 32 tools that let LLM-powered applications search, cross-reference, and retrieve scholarly sources across four peer domains:
+Scholar MCP exposes 33 tools that let LLM-powered applications search, cross-reference, and retrieve scholarly sources across four peer domains:
 
-- **Papers**: full-text search (year, venue, field, citation filters); single-paper lookup by DOI / S2 ID / arXiv / ACM / PubMed; author profile and name search; forward citations, backward references, BFS citation graph, shortest-path bridge discovery; recommendations from positive/negative examples; BibTeX/CSL-JSON/RIS citation generation, with book chapters CrossRef identifies cited as chapters of their book; OpenAlex enrichment (affiliations, funders, OA status, and concepts).
+- **Papers**: full-text search (year, venue, field, citation filters); single-paper lookup by DOI / S2 ID / arXiv / ACM / PubMed, with OpenAlex answering a DOI Semantic Scholar lacks; author profile and name search; forward citations, backward references, BFS citation graph, shortest-path bridge discovery; recommendations from positive/negative examples; BibTeX/CSL-JSON/RIS citation generation, with book chapters CrossRef identifies cited as chapters of their book; OpenAlex enrichment (affiliations, funders, OA status, and concepts).
 - **Patents**: search across 100+ patent offices via EPO OPS with CPC / applicant / inventor / jurisdiction filters; biblio, claims, description, family, legal and citations sections, with claims and description as Markdown and the description paged; NPL-to-paper resolution via Semantic Scholar (by DOI or arXiv ID, with unconfirmed title-matched candidates for the rest) and NPL-to-book resolution by ISBN via Open Library and paper-to-patent citation discovery; patent PDF download via EPO OPS; biblatex, CSL-JSON and RIS patent citations through `generate_citations`.
 - **Books**: search by title/author/keywords via Open Library; lookup by ISBN or Open Library ID; subject recommendations. Papers with an ISBN are automatically enriched with publisher/edition/cover/subject metadata.
 - **Standards**: identifier resolution, search, and metadata retrieval for NIST, IETF, W3C and ETSI, and for ISO, IEC, IEEE, Common Criteria and CEN/CENELEC from a locally synced catalogue, with optional full-text fetch and Markdown conversion via docling.
@@ -66,7 +66,8 @@ Per-domain depth varies: papers have the richest tool surface and standards the 
 
 ## What you can do
 
-- **Survey a field**: "Find the 20 most-cited papers on graph neural networks from 2020 to 2024 and draft a literature review outline." Composes `search_papers` + `get_citations` + `enrich_paper`.
+- **Survey a field**: "Find 20 papers on graph neural networks from 2020 to 2024 with at least 100 citations each and draft a literature review outline." Composes `search_papers` + `get_citations` + `enrich_paper`.
+- **Find the most-cited work**: "List the ten most-cited papers on software bills of materials, then the newest from this year." Uses `search_papers_bulk`.
 - **Trace a citation path**: "What's the shortest citation path from 'Attention is All You Need' to 'RLHF for dialogue agents'?" Uses `find_bridge_papers` + `get_citation_graph`.
 - **Cross-reference prior art**: "For this patent family, list academic papers it cites and any books or standards that show up in the description." Composes `get_patent` + `batch_resolve` + standards/book enrichment.
 - **Generate a bibliography**: "Emit BibTeX for these 30 DOIs with OpenAlex venue data." Uses `generate_citations`.

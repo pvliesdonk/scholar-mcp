@@ -2530,7 +2530,7 @@ an <code>error</code>: the results that did arrive are usable, and the bodies in
 <td><code>query</code></td>
 <td><code>string</code></td>
 <td>required</td>
-<td>Identifier, title, or free text.</td>
+<td>Identifier, title, or free text. For the catalogue bodies, each word must occur in the identifier or the title, in any order.</td>
 </tr>
 <tr>
 <td><code>body</code></td>
@@ -2652,7 +2652,7 @@ matches and <code>find_matches</code> lists up to 20, each with <code>field</cod
 
 <h2 id="get_sync_status"><code>get_sync_status</code><a class="headerlink" href="#get_sync_status" title="Permanent link">&para;</a></h2>
 <p><strong>Get Sync Status.</strong> Read-only.</p>
-<p>Report the last standards sync run for each standards body. Returns <code>{"runs": [...]}</code>, one row per body with body, <code>upstream_ref</code>, added, updated, unchanged, withdrawn, errors (non-fatal error strings from the latest run; empty on success), <code>started_at</code> and <code>finished_at</code> (Unix seconds). runs is empty when no sync has run yet.</p>
+<p>Report the last standards sync run for each standards body. Returns <code>{"runs": [...]}</code>, one row per body with body, <code>upstream_ref</code>, added, updated, unchanged, withdrawn, removed (records deleted because the upstream source no longer lists them), errors (non-fatal error strings from the latest run; empty on success), <code>started_at</code> and <code>finished_at</code> (Unix seconds). runs is empty when no sync has run yet.</p>
 <p><strong>Parameters</strong></p>
 <p>None.</p>
 <p><strong>Returns</strong></p>

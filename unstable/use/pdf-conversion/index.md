@@ -104,7 +104,10 @@ VLM and standard conversions are cached separately:
 - Standard: `$SCHOLAR_MCP_CACHE_DIR/md/<name>.md`
 - VLM: `$SCHOLAR_MCP_CACHE_DIR/md/<name>_vlm.md`
 
-Switching between modes never overwrites a previous conversion. When VLM is requested but not configured, the response includes a `vlm_skip_reason` field explaining why (such as `"vlm_api_url_not_configured"`).
+When VLM is requested but does not run, the response is a standard conversion with `vlm_used: false` and a `vlm_skip_reason`:
+
+- `vlm_api_url_not_configured` or `vlm_api_key_not_configured`: the server has no VLM endpoint.
+- `vlm_enrichment_failed`: docling asked the VLM for every formula, code block and figure, and every answer came back empty, usually because the VLM endpoint rejected the requests. docling still finishes the conversion, so the server reads the converted document to tell. A failed request also empties code blocks, so the server then converts the PDF again without VLM and returns that. The result is cached as the standard `<name>.md`, and a later `use_vlm=true` request tries the enrichment again. The server log records `vlm_enrichment_failed` with the docling task.
 
 ## Docker Compose with docling-serve
 
@@ -221,4 +224,4 @@ Download links exist only where upload links do: on an HTTP deployment with `SCH
 
 - **Paywalled papers**: alternative resolution only finds openly available versions. A paywalled paper needs a manual download, which reaches the server through your [personal library](https://pvliesdonk.github.io/scholar-mcp/unstable/use/personal-library/index.md), an [upload link](#upload-a-pdf-you-downloaded) or a file path for `convert_pdf_to_markdown`. [Access links](#access-links-for-licensed-papers) point you to your library's copy, and `fetch_pdf_by_url` takes a direct link you find.
 - **Conversion quality varies**: OCR quality depends on the PDF source. Scanned papers produce lower-quality results than born-digital PDFs.
-- **docling-serve polling**: Conversion is asynchronous internally. The server polls docling-serve for completion with a timeout of ~10 minutes (200 polls at 3-second intervals). This happens inside the background job, so the MCP client is not blocked.
+- **docling-serve polling**: Conversion is asynchronous internally. The server polls docling-serve every 3 seconds and gives up when a conversion has not finished 10 minutes after it was submitted, time spent queued behind other jobs included. Set `SCHOLAR_MCP_DOCLING_TIMEOUT_S` to wait longer for a slow or shared docling-serve. This happens inside the background job, so the MCP client is not blocked.

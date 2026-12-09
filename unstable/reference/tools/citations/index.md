@@ -6,7 +6,7 @@
 
 Generate formatted citations for papers and patents.
 
-Papers are resolved through Semantic Scholar and can be enriched with OpenAlex and CrossRef metadata. Patent numbers such as `EP1234567A1` may be mixed into `paper_ids`; they are resolved through EPO and come out as patent entries. Entries keep the order of `paper_ids`. The output is BibTeX, CSL-JSON or RIS.
+Papers are resolved through Semantic Scholar, a DOI it does not hold through OpenAlex, and can be enriched with OpenAlex and CrossRef metadata. Patent numbers such as `EP1234567A1` may be mixed into `paper_ids`; they are resolved through EPO and come out as patent entries. Entries keep the order of `paper_ids`. The output is BibTeX, CSL-JSON or RIS.
 
 Enrichment fans out per paper, so a large batch can take a while; such a call answers with a job handle to poll using `get_job_result` instead of the citations themselves.
 
@@ -22,7 +22,7 @@ Resolving papers draws on the shared Semantic Scholar rate budget; patent number
 
 **Returns**
 
-`{"format": ..., "output": ...}` where `output` is the formatted text: papers as `@article`-style entries, a book chapter found through CrossRef (`enrich` only) as BibTeX `@incollection`, CSL `chapter` or RIS `CHAP`, and patents as biblatex `@patent`, CSL `patent` or RIS `PAT` entries. Unresolved identifiers are included as comments in the comment style of the chosen format, each with its reason: `not found` for a paper, or the EPO outcome for a patent (`not_found`, `epo_not_configured`, `rate_limited`, `epo_unavailable`, `invalid_patent_number`, `resolve_failed`).
+`{"format": ..., "output": ...}` where `output` is the formatted text: papers as `@article`-style entries, a book chapter found through CrossRef (`enrich` only) as BibTeX `@incollection`, CSL `chapter` or RIS `CHAP`, and patents as biblatex `@patent`, CSL `patent` or RIS `PAT` entries. Unresolved identifiers are included as comments in the comment style of the chosen format, each with its reason: `not found` for a paper (`rate_limited` or `openalex_unavailable` when OpenAlex refused the lookup of a DOI Semantic Scholar does not hold), or the EPO outcome for a patent (`not_found`, `epo_not_configured`, `rate_limited`, `epo_unavailable`, `invalid_patent_number`, `resolve_failed`).
 
 When nothing resolves, `{"error": "no_papers_resolved", "failed": [...], "errors": [{"identifier": ..., "reason": ...}, ...]}`. Other failures return an error mapping.
 

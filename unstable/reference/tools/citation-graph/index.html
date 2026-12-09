@@ -2523,7 +2523,10 @@ continues in the background and returns a job handle to poll with
 </tbody>
 </table>
 <p><strong>Returns</strong></p>
-<p>JSON with <code>data</code> list of <code>{"citingPaper": {...}}</code> dicts.</p>
+<p>JSON with <code>data</code> list of <code>{"citingPaper": {...}}</code> dicts.
+For a paper Semantic Scholar does not know, <code>{"error": "not_found",
+"identifier": ...}</code>; when the identifier is a DOI OpenAlex knows,
+that mapping adds a <code>hint</code> naming the paper.</p>
 <!-- DOMAIN-EXAMPLE-get_citations-START -->
 <!-- A worked example for this tool; kept across regeneration. -->
 <!-- DOMAIN-EXAMPLE-get_citations-END -->
@@ -2574,7 +2577,10 @@ job handle to poll with <code>get_job_result</code>.</p>
 </tbody>
 </table>
 <p><strong>Returns</strong></p>
-<p>JSON with <code>data</code> list of <code>{"citedPaper": {...}}</code> dicts.</p>
+<p>JSON with <code>data</code> list of <code>{"citedPaper": {...}}</code> dicts.
+For a paper Semantic Scholar does not know, <code>{"error": "not_found",
+"identifier": ...}</code>; when the identifier is a DOI OpenAlex knows,
+that mapping adds a <code>hint</code> naming the paper.</p>
 <!-- DOMAIN-EXAMPLE-get_references-START -->
 <!-- A worked example for this tool; kept across regeneration. -->
 <!-- DOMAIN-EXAMPLE-get_references-END -->

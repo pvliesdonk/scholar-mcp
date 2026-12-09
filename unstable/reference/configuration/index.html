@@ -3416,6 +3416,10 @@ scholar-mcp<span class="w"> </span>cache<span class="w"> </span>clear<span class
   Scholar throttling as its reason. Poll <code>get_job_result</code> for the original
   call's answer. If throttling persists, retries stop before the job record's
   TTL and the result is <code>{"error":"rate_limited","retryable":true}</code>.</li>
+<li><strong>Open Library</strong>: 1.1 s between requests, or 0.6 s when
+  <code>SCHOLAR_MCP_CONTACT_EMAIL</code> is set. Open Library allows 1 request per
+  second to clients that do not identify themselves and 3 to those whose
+  User-Agent carries a contact email.</li>
 </ul>
 <h3 id="long-running-tools-and-get_job_result">Long-running tools and <code>get_job_result</code><a class="headerlink" href="#long-running-tools-and-get_job_result" title="Permanent link">&para;</a></h3>
 <p>Every tool whose work can run long runs as a background job when it is slow.
@@ -3555,7 +3559,7 @@ for <code>s2_key_forbidden</code> on real tool calls.</p>
 <td><code>SCHOLAR_MCP_CONTACT_EMAIL</code></td>
 <td>(none)</td>
 <td>No</td>
-<td>Contact email for the OpenAlex polite pool (improves rate limits). Also enables Unpaywall lookups as a PDF fallback source.</td>
+<td>Contact email for the OpenAlex polite pool (improves rate limits). Also enables Unpaywall lookups as a PDF fallback source, and lets Open Library requests run at about 1.7 per second instead of 0.9.</td>
 </tr>
 <tr>
 <td><code>SCHOLAR_MCP_OPENALEX_API_KEY</code></td>
@@ -3606,6 +3610,12 @@ for <code>s2_key_forbidden</code> on real tool calls.</p>
 <td>(none)</td>
 <td>No</td>
 <td>API key for a docling-serve instance that requires one (its DOCLING_SERVE_API_KEY), sent as the X-Api-Key header on every request to it. Leave unset for an instance without a key.</td>
+</tr>
+<tr>
+<td><code>SCHOLAR_MCP_DOCLING_TIMEOUT_S</code></td>
+<td><code>600.0</code></td>
+<td>No</td>
+<td>Seconds to wait for docling-serve to finish one PDF conversion, queueing included, before the tool reports a failure. Raise it for a slow or shared docling-serve, such as a CPU-only instance with one worker.</td>
 </tr>
 <tr>
 <td><code>SCHOLAR_MCP_VLM_API_URL</code></td>

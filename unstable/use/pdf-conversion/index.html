@@ -2840,7 +2840,11 @@ in.</p>
 <li>Standard: <code>$SCHOLAR_MCP_CACHE_DIR/md/&lt;name&gt;.md</code></li>
 <li>VLM: <code>$SCHOLAR_MCP_CACHE_DIR/md/&lt;name&gt;_vlm.md</code></li>
 </ul>
-<p>Switching between modes never overwrites a previous conversion. When VLM is requested but not configured, the response includes a <code>vlm_skip_reason</code> field explaining why (such as <code>"vlm_api_url_not_configured"</code>).</p>
+<p>When VLM is requested but does not run, the response is a standard conversion with <code>vlm_used: false</code> and a <code>vlm_skip_reason</code>:</p>
+<ul>
+<li><code>vlm_api_url_not_configured</code> or <code>vlm_api_key_not_configured</code>: the server has no VLM endpoint.</li>
+<li><code>vlm_enrichment_failed</code>: docling asked the VLM for every formula, code block and figure, and every answer came back empty, usually because the VLM endpoint rejected the requests. docling still finishes the conversion, so the server reads the converted document to tell. A failed request also empties code blocks, so the server then converts the PDF again without VLM and returns that. The result is cached as the standard <code>&lt;name&gt;.md</code>, and a later <code>use_vlm=true</code> request tries the enrichment again. The server log records <code>vlm_enrichment_failed</code> with the docling task.</li>
+</ul>
 <h2 id="docker-compose-with-docling-serve">Docker Compose with docling-serve<a class="headerlink" href="#docker-compose-with-docling-serve" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><span class="nt">services</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">scholar-mcp</span><span class="p">:</span>
@@ -2955,7 +2959,7 @@ converts. To force a fresh conversion, delete the cached <code>.md</code> file.<
 <ul>
 <li><strong>Paywalled papers</strong>: alternative resolution only finds openly available versions. A paywalled paper needs a manual download, which reaches the server through your <a href="../personal-library/">personal library</a>, an <a href="#upload-a-pdf-you-downloaded">upload link</a> or a file path for <code>convert_pdf_to_markdown</code>. <a href="#access-links-for-licensed-papers">Access links</a> point you to your library's copy, and <code>fetch_pdf_by_url</code> takes a direct link you find.</li>
 <li><strong>Conversion quality varies</strong>: OCR quality depends on the PDF source. Scanned papers produce lower-quality results than born-digital PDFs.</li>
-<li><strong>docling-serve polling</strong>: Conversion is asynchronous internally. The server polls docling-serve for completion with a timeout of ~10 minutes (200 polls at 3-second intervals). This happens inside the background job, so the MCP client is not blocked.</li>
+<li><strong>docling-serve polling</strong>: Conversion is asynchronous internally. The server polls docling-serve every 3 seconds and gives up when a conversion has not finished 10 minutes after it was submitted, time spent queued behind other jobs included. Set <code>SCHOLAR_MCP_DOCLING_TIMEOUT_S</code> to wait longer for a slow or shared docling-serve. This happens inside the background job, so the MCP client is not blocked.</li>
 </ul>
 
 

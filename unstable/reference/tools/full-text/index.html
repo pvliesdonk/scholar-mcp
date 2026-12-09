@@ -2572,9 +2572,10 @@ previously converted file is served from cache immediately.</p>
 handles most papers well. Only retry with <code>use_vlm=true</code> when the
 result has garbled formulas or missing figure descriptions.</p>
 <p>VLM and standard results are cached separately (<code>&lt;stem&gt;.md</code> vs
-<code>&lt;stem&gt;_vlm.md</code>), so switching modes never overwrites a previous
-conversion. When VLM is requested but not configured, the response
-includes a <code>vlm_skip_reason</code> field explaining why.</p>
+<code>&lt;stem&gt;_vlm.md</code>). When VLM is requested but does not run, because it
+is not configured or every enrichment came back empty, the result is a
+standard conversion with <code>vlm_used</code> false and a <code>vlm_skip_reason</code>,
+and a later <code>use_vlm=true</code> call tries the enrichment again.</p>
 <p>Markdown is returned in pages of at most 20,000 characters. When
 <code>next_offset</code> is present, call this tool again with that value as
 <code>text_offset</code>; the cached conversion makes later pages inexpensive.
@@ -2601,7 +2602,7 @@ document in one response.</p>
 <td><code>use_vlm</code></td>
 <td><code>boolean</code></td>
 <td><code>false</code></td>
-<td>Use VLM enrichment for formulas and figures. Falls back to standard conversion if VLM is not configured and reports the reason in <code>vlm_skip_reason</code>.</td>
+<td>Use VLM enrichment for formulas and figures. Falls back to standard conversion when VLM does not run and reports why in <code>vlm_skip_reason</code>.</td>
 </tr>
 <tr>
 <td><code>text_offset</code></td>
@@ -2653,9 +2654,10 @@ background job handle rather than an inline result.</p>
 handles most papers well. Only retry with <code>use_vlm=true</code> when the
 result has garbled formulas or missing figure descriptions.</p>
 <p>VLM and standard results are cached separately (<code>&lt;name&gt;.md</code> vs
-<code>&lt;name&gt;_vlm.md</code>), so switching modes never overwrites a previous
-conversion. When VLM is requested but not configured, the response
-includes a <code>vlm_skip_reason</code> field explaining why.</p>
+<code>&lt;name&gt;_vlm.md</code>). When VLM is requested but does not run, because it
+is not configured or every enrichment came back empty, the result is a
+standard conversion with <code>vlm_used</code> false and a <code>vlm_skip_reason</code>,
+and a later <code>use_vlm=true</code> call tries the enrichment again.</p>
 <p>Markdown is returned in pages of at most 20,000 characters. When
 <code>next_offset</code> is present, call this tool again with that value as
 <code>text_offset</code>; the cached conversion makes later pages inexpensive.
@@ -2683,7 +2685,7 @@ document in one response.</p>
 <td><code>use_vlm</code></td>
 <td><code>boolean</code></td>
 <td><code>false</code></td>
-<td>Use VLM enrichment for formula/figure extraction. Falls back to standard conversion if VLM is not configured and reports the reason in <code>vlm_skip_reason</code>.</td>
+<td>Use VLM enrichment for formula/figure extraction. Falls back to standard conversion when VLM does not run and reports why in <code>vlm_skip_reason</code>.</td>
 </tr>
 <tr>
 <td><code>text_offset</code></td>

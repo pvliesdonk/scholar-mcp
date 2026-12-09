@@ -21,9 +21,9 @@ What the server can reach, what it changes and who gets in is set out in the [se
 
 ## Features
 
-Scholar MCP exposes 32 tools that let LLM-powered applications search, cross-reference, and retrieve scholarly sources across four peer domains:
+Scholar MCP exposes 33 tools that let LLM-powered applications search, cross-reference, and retrieve scholarly sources across four peer domains:
 
-- **Papers**: full-text search (year, venue, field, citation filters); single-paper lookup by DOI / S2 ID / arXiv / ACM / PubMed; author profile and name search; forward citations, backward references, BFS citation graph, shortest-path bridge discovery; recommendations from positive/negative examples; BibTeX/CSL-JSON/RIS citation generation, with book chapters CrossRef identifies cited as chapters of their book; OpenAlex enrichment (affiliations, funders, OA status, and concepts).
+- **Papers**: full-text search (year, venue, field, citation filters); single-paper lookup by DOI / S2 ID / arXiv / ACM / PubMed, with OpenAlex answering a DOI Semantic Scholar lacks; author profile and name search; forward citations, backward references, BFS citation graph, shortest-path bridge discovery; recommendations from positive/negative examples; BibTeX/CSL-JSON/RIS citation generation, with book chapters CrossRef identifies cited as chapters of their book; OpenAlex enrichment (affiliations, funders, OA status, and concepts).
 - **Patents**: search across 100+ patent offices via EPO OPS with CPC / applicant / inventor / jurisdiction filters; biblio, claims, description, family, legal and citations sections, with claims and description as Markdown and the description paged; NPL-to-paper resolution via Semantic Scholar (by DOI or arXiv ID, with unconfirmed title-matched candidates for the rest) and NPL-to-book resolution by ISBN via Open Library and paper-to-patent citation discovery; patent PDF download via EPO OPS; biblatex, CSL-JSON and RIS patent citations through `generate_citations`.
 - **Books**: search by title/author/keywords via Open Library; lookup by ISBN or Open Library ID; subject recommendations. Papers with an ISBN are automatically enriched with publisher/edition/cover/subject metadata.
 - **Standards**: identifier resolution, search, and metadata retrieval for NIST, IETF, W3C and ETSI, and for ISO, IEC, IEEE, Common Criteria and CEN/CENELEC from a locally synced catalogue, with optional full-text fetch and Markdown conversion via docling.
@@ -72,7 +72,8 @@ Per-domain depth varies: papers have the richest tool surface and standards the 
 
 ## What you can do
 
-- **Survey a field**: "Find the 20 most-cited papers on graph neural networks from 2020 to 2024 and draft a literature review outline." Composes `search_papers` + `get_citations` + `enrich_paper`.
+- **Survey a field**: "Find 20 papers on graph neural networks from 2020 to 2024 with at least 100 citations each and draft a literature review outline." Composes `search_papers` + `get_citations` + `enrich_paper`.
+- **Find the most-cited work**: "List the ten most-cited papers on software bills of materials, then the newest from this year." Uses `search_papers_bulk`.
 - **Trace a citation path**: "What's the shortest citation path from 'Attention is All You Need' to 'RLHF for dialogue agents'?" Uses `find_bridge_papers` + `get_citation_graph`.
 - **Cross-reference prior art**: "For this patent family, list academic papers it cites and any books or standards that show up in the description." Composes `get_patent` + `batch_resolve` + standards/book enrichment.
 - **Generate a bibliography**: "Emit BibTeX for these 30 DOIs with OpenAlex venue data." Uses `generate_citations`.
@@ -364,7 +365,7 @@ claude mcp add --transport stdio \
 
 The key is optional: without one, requests share Semantic Scholar's public capacity and are throttled more often. Then give Claude a read-only task:
 
-> Find the three most cited papers on retrieval-augmented generation and show how they cite each other.
+> Find three highly cited papers on retrieval-augmented generation and show how they cite each other.
 
 That uses search and the citation graph. PDF download and conversion need write mode and a docling-serve; [PDF conversion](https://pvliesdonk.github.io/scholar-mcp/unstable/use/pdf-conversion/index.md) covers both.
 
@@ -1781,11 +1782,13 @@ Each caller may hold at most `SCHOLAR_MCP_JOBS_MAX_PER_SUBJECT` job records (256
 
 When Semantic Scholar throttles a tool that calls it, a plain MCP call returns a handle straight away, with a `retry_after_s` hint and a `reason` telling the caller to keep polling. The work may run for up to five sixths of `SCHOLAR_MCP_JOBS_RESULT_TTL_S` (about 50 minutes by default), and the reason gives that bound in minutes. It also says that a job still running has no answer yet, so its outcome is unknown. The original work keeps going inside the job, and a graph walk resumes at the node it had reached. If Semantic Scholar keeps refusing, the job completes before its record expires with `{"error": "rate_limited", "retryable": true}`. Other HTTP errors from Semantic Scholar come back as the tool's usual error response.
 
-Every client of the server shares one Semantic Scholar rate budget, because the server paces its requests and backs off as a single Semantic Scholar client, not per caller. Several agents searching in parallel through one server each wait longer. They don't finish sooner. The server's instructions say this at session start, so an agent can plan for it before the first throttle rather than learn it from a deferral. Each tool that draws on the budget says so in its description, so an agent can tell which calls compete for it: `search_papers`, `get_paper`, `get_author`, `enrich_paper`, `recommend_papers`, the citation and graph tools, `fetch_paper_pdf` and `fetch_and_convert`; `batch_resolve` and `generate_citations` for their papers; `get_patent` with its `citations` section; and `create_upload_link` with an identifier.
+Every client of the server shares one Semantic Scholar rate budget, because the server paces its requests and backs off as a single Semantic Scholar client, not per caller. Several agents searching in parallel through one server each wait longer. They don't finish sooner. The server's instructions say this at session start, so an agent can plan for it before the first throttle rather than learn it from a deferral. Each tool that draws on the budget says so in its description, so an agent can tell which calls compete for it: `search_papers`, `search_papers_bulk`, `get_paper`, `get_author`, `enrich_paper`, `recommend_papers`, the citation and graph tools, `fetch_paper_pdf` and `fetch_and_convert`; `batch_resolve` and `generate_citations` for their papers; `get_patent` with its `citations` section; and `create_upload_link` with an identifier.
 
 ## EPO traffic light
 
 When EPO reports its traffic light amber or red, the patent tools wait for it to clear, so they often return a `job_id`. If it hasn't cleared by the time the retries run out, they answer with `{"error": "rate_limited", "retryable": true}` and a hint rather than failing with no explanation.
+
+When EPO answers with a server error (status 5xx) or not at all, the patent tools answer at once with `{"error": "upstream_error", "source": "epo", "retryable": true}`. Nothing is retried inside the call, and nothing is cached, so asking again later gets a fresh answer.
 
 # Automatic enrichment
 
@@ -2138,7 +2141,10 @@ VLM and standard conversions are cached separately:
 - Standard: `$SCHOLAR_MCP_CACHE_DIR/md/<name>.md`
 - VLM: `$SCHOLAR_MCP_CACHE_DIR/md/<name>_vlm.md`
 
-Switching between modes never overwrites a previous conversion. When VLM is requested but not configured, the response includes a `vlm_skip_reason` field explaining why (such as `"vlm_api_url_not_configured"`).
+When VLM is requested but does not run, the response is a standard conversion with `vlm_used: false` and a `vlm_skip_reason`:
+
+- `vlm_api_url_not_configured` or `vlm_api_key_not_configured`: the server has no VLM endpoint.
+- `vlm_enrichment_failed`: docling asked the VLM for every formula, code block and figure, and every answer came back empty, usually because the VLM endpoint rejected the requests. docling still finishes the conversion, so the server reads the converted document to tell. A failed request also empties code blocks, so the server then converts the PDF again without VLM and returns that. The result is cached as the standard `<name>.md`, and a later `use_vlm=true` request tries the enrichment again. The server log records `vlm_enrichment_failed` with the docling task.
 
 ## Docker Compose with docling-serve
 
@@ -2255,7 +2261,7 @@ Download links exist only where upload links do: on an HTTP deployment with `SCH
 
 - **Paywalled papers**: alternative resolution only finds openly available versions. A paywalled paper needs a manual download, which reaches the server through your [personal library](https://pvliesdonk.github.io/scholar-mcp/unstable/use/personal-library/index.md), an [upload link](#upload-a-pdf-you-downloaded) or a file path for `convert_pdf_to_markdown`. [Access links](#access-links-for-licensed-papers) point you to your library's copy, and `fetch_pdf_by_url` takes a direct link you find.
 - **Conversion quality varies**: OCR quality depends on the PDF source. Scanned papers produce lower-quality results than born-digital PDFs.
-- **docling-serve polling**: Conversion is asynchronous internally. The server polls docling-serve for completion with a timeout of ~10 minutes (200 polls at 3-second intervals). This happens inside the background job, so the MCP client is not blocked.
+- **docling-serve polling**: Conversion is asynchronous internally. The server polls docling-serve every 3 seconds and gives up when a conversion has not finished 10 minutes after it was submitted, time spent queued behind other jobs included. Set `SCHOLAR_MCP_DOCLING_TIMEOUT_S` to wait longer for a slow or shared docling-serve. This happens inside the background job, so the MCP client is not blocked.
 
 # Personal library
 
@@ -2330,7 +2336,7 @@ The `file_path` that `search_library` returns, and the `path` of a library copy 
 
 ## See what you hold
 
-`get_paper`, `batch_resolve` and `get_book` mark each record your library holds, so the agent sees that you have a copy before it looks for one. A paper matches an entry by the DOI or arXiv identifier in its Semantic Scholar record, and a book by its ISBN. A chapter or a paper in proceedings doesn't match the book it appears in, even when it carries the book's ISBN; [Organise your library](https://pvliesdonk.github.io/scholar-mcp/unstable/use/organise-your-library/#an-identifier-that-ties-it-to-a-record) says which entries count as parts. The record then carries a `library` object:
+`get_paper`, `batch_resolve` and `get_book` mark each record your library holds, so the agent sees that you have a copy before it looks for one. A paper matches an entry by the DOI or arXiv identifier in its record, from Semantic Scholar or, for a DOI Semantic Scholar lacks, from OpenAlex, and a book by its ISBN. A chapter or a paper in proceedings doesn't match the book it appears in, even when it carries the book's ISBN; [Organise your library](https://pvliesdonk.github.io/scholar-mcp/unstable/use/organise-your-library/#an-identifier-that-ties-it-to-a-record) says which entries count as parts. The record then carries a `library` object:
 
 ```
 {"citekey": "smith2020", "file_exists": true}
@@ -2596,6 +2602,10 @@ scholar-mcp sync-standards --force    # re-sync even if upstream SHA is unchange
 
 Exit codes: `0` on success (or no-op), `1` on hard failure, `3` on partial failure (some bodies succeeded, some did not).
 
+`search_standards` matches a synced record when every word of the query occurs in its identifier or its title, in any order. An en or em dash in a title matches a `-` in the query, and the other way round. NIST, IETF, W3C and ETSI are searched by their own services and match by their rules.
+
+`search_standards` keeps each answer for 30 days. A sync that adds, updates, withdraws or deletes a record, or that reports an error, drops every kept answer, so the next search reads the records as the sync wrote them. A sync that changed nothing keeps them.
+
 After upgrading to a release that corrects synced records
 
 A fix to how records are read from the Relaton dumps only reaches the local copy on the next sync. Such a release forgets the upstream commit recorded for ISO, IEC, and IEEE when the server first opens its cache, so the next `sync-standards` run rewrites every record even if upstream has not changed. Until that run, the records keep what the earlier release stored. Release 3.0 needs this once: ISO and IEC titles synced before it carry only the first part of the title.
@@ -2675,7 +2685,9 @@ A `get_standard("ISO 9001:2015")` call on an unsynced cache triggers a single-fi
 
 ## Joint ISO/IEC standards
 
-Standards like `ISO/IEC 27001:2022` and `ISO/IEC 15408:2022` appear in both dumps. The loader stores each joint identifier once, and the row reflects the dump that last wrote it. Its `body` is that dump's body, `"ISO"` or `"IEC"`, not `"ISO/IEC"`: the records list identifiers of their own dump's type only, so the loader can't tell a joint document from the record.
+Standards like `ISO/IEC 27001:2022` and `ISO/IEC 15408:2022` appear in both dumps. The loader stores each joint identifier once, and the row reflects the dump that last wrote it. Its `body` names every body that publishes it, in ISO, IEC, IEEE order, whichever dump it came from: `"ISO/IEC"`, `"IEC/IEEE"`, `"ISO/IEC/IEEE"` or `"ISO/IEEE"`. A stage or document type in the identifier, as in `ISO/DIS` or `IEC/TR`, does not make a body joint.
+
+The first `sync-standards` run after upgrading to the release that reports joint bodies rewrites every ISO, IEC and IEEE record, even if upstream has not changed. Until that run, synced joint records keep the single body. Records fetched live without a sync are fetched again on their next lookup.
 
 ## Troubleshooting
 
@@ -2696,7 +2708,7 @@ Indicates the unauthenticated limit has been exhausted. Set `SCHOLAR_GITHUB_TOKE
 Open the SQLite cache database (default `$SCHOLAR_MCP_CACHE_DIR/scholar.db`) and query the `standards_sync_runs` table:
 
 ```
-SELECT body, upstream_ref, added, updated, unchanged, withdrawn, errors,
+SELECT body, upstream_ref, added, updated, unchanged, withdrawn, removed, errors,
        datetime(started_at, 'unixepoch') AS started,
        datetime(finished_at, 'unixepoch') AS finished
 FROM standards_sync_runs;
@@ -2853,8 +2865,9 @@ A `StandardRecord` dict, the same shape returned by `get_standard`:
 - `identifier`, canonical form (such as `"RFC 9000"`, `"ISO 9001:2015"`). A W3C specification carries its common name where the server knows one (`"WCAG 2.1"`) and the short name W3C gives it otherwise (`"html401"`); `get_standard` accepts either.
 - `title`, full standard title
 - `body`, standards body (`"IETF"`, `"ISO"`, `"IEEE"`, `"CC"`, `"CEN"`, etc.)
-- `status`, `"published"`, `"withdrawn"`, `"superseded"`, `"draft"`, `"harmonised"`, etc. An ISO, IEC or IEEE record takes it from the stage the Relaton dump records; a cancelled ISO project reports `"withdrawn"`.
-- `superseded_by`, a list of the identifiers that replace this edition, each one `get_standard` accepts. An RFC that later RFCs obsolete is `"superseded"` and lists them: RFC 2616 gives `RFC 7230` to `RFC 7235`. A withdrawn ISO or IEEE edition whose dump record names its replacement does the same: ISO/IEC 27001:2005 gives `ISO/IEC 27001:2013`. An IEEE replacement keeps the "Std" of its identifier (`IEEE Std 1588-2019`), and `get_standard` answers it from the synced copy. A W3C specification that another one replaced lists it too, as Web Forms 2.0 lists `HTML5`, while a retired one with no named successor, such as HTML 4.01, is `"superseded"` with an empty list. An ETSI deliverable whose newest edition ETSI marks as replaced lists the other ETSI standards that replaced it (`ETSI EN 300 328-1` gives `ETSI EN 300 328`); a historical or withdrawn one is `"withdrawn"`. A NIST publication on CSRC that NIST withdrew lists what replaced it, as `NIST SP 800-53 Rev. 4` lists `NIST SP 800-53 Rev. 5` and `FIPS 186-4` lists `FIPS 186-5`; one withdrawn with no replacement named is `"withdrawn"`. CSRC lists about 550 of the more than 11,000 NIST publications, and the rest always read `"published"`. The server reads the CSRC list along with the catalogue every 90 days, so a withdrawal can take that long to show. NIST identifiers spell out a part, volume or version, as `NIST SP 800-57 Part 1 Rev. 5` and `NIST SP 800-160 Vol. 2`, and keep a numbered edition such as `NIST SP 800-73-4`. A publication on CSRC that the NIST catalogue lacks, such as `FIPS 186-3` or the 2005 `NIST SP 800-53`, has a record built from the CSRC list: its title, date, status and link, with no abstract (`scope` is empty). The CSRC white papers (CSWP) have no records. An IEC edition that IEC marks as revised or replaced lists the editions that followed it, as IEC 60335-2-91:2008 lists `IEC 62841-4-4:2020`. About a quarter of them name no successor in the IEC dump and keep an empty list, and a few list every part of the family that replaced them. A withdrawn IEC edition lists nothing. The first `sync-standards` run after upgrading to the release that fills these lists reads the IEC dump again, even if it has not changed; until that run, IEC editions keep an empty list. The other bodies leave the list empty, so an empty list doesn't show that an edition is current. IETF, NIST, W3C and ETSI records cached by an earlier release are fetched again on their next lookup, so they pick up these fields.
+- `status`, `"published"`, `"withdrawn"`, `"superseded"`, `"draft"`, `"harmonised"`, etc. An ISO, IEC or IEEE record takes it from the stage the Relaton dump records; a cancelled ISO project reports `"withdrawn"`. An ETSI edition still on approval reports `"draft"`. `get_standard` returns it only for a deliverable with no other edition: `ETSI EN 302 686` answers with the published V1.1.1, not the V2.1.0 on approval.
+- `superseded_by`, a list of the identifiers that replace this edition, each one `get_standard` accepts. An RFC that later RFCs obsolete is `"superseded"` and lists them: RFC 2616 gives `RFC 7230` to `RFC 7235`. A withdrawn ISO or IEEE edition whose dump record names its replacement does the same: ISO/IEC 27001:2005 gives `ISO/IEC 27001:2013`. An IEEE replacement keeps the "Std" of its identifier (`IEEE Std 1588-2019`), and `get_standard` answers it from the synced copy. A W3C specification that another one replaced lists it too, as Web Forms 2.0 lists `HTML5`, while a retired one with no named successor, such as HTML 4.01, is `"superseded"` with an empty list. An ETSI deliverable whose newest edition ETSI marks as replaced lists the other ETSI standards that replaced it (`ETSI EN 300 328-1` gives `ETSI EN 300 328`); a historical or withdrawn one is `"withdrawn"`. A NIST publication on CSRC that NIST withdrew lists what replaced it, as `NIST SP 800-53 Rev. 4` lists `NIST SP 800-53 Rev. 5` and `FIPS 186-4` lists `FIPS 186-5`; one withdrawn with no replacement named is `"withdrawn"`. CSRC lists about 550 of the more than 11,000 NIST publications, and the rest always read `"published"`. The server reads the CSRC list along with the catalogue every 90 days, so a withdrawal can take that long to show. NIST identifiers spell out a part, volume or version, as `NIST SP 800-57 Part 1 Rev. 5` and `NIST SP 800-160 Vol. 2`, and keep a numbered edition such as `NIST SP 800-73-4`. A publication on CSRC that the NIST catalogue lacks, such as `FIPS 186-3` or the 2005 `NIST SP 800-53`, has a record built from the CSRC list: its title, date, status and link, with no abstract (`scope` is empty). The CSRC white papers (CSWP) are in the CSRC list only, so each has a record built the same way, such as `NIST CSWP 29`, the CSF 2.0, and `NIST CSWP 39` lists `NIST CSWP 39upd1`. An IEC edition that IEC marks as revised or replaced lists the editions that followed it, as IEC 60335-2-91:2008 lists `IEC 62841-4-4:2020`. About a quarter of them name no successor in the IEC dump and keep an empty list, and a few list every part of the family that replaced them. A withdrawn IEC edition lists nothing. The first `sync-standards` run after upgrading to the release that fills these lists reads the IEC dump again, even if it has not changed; until that run, IEC editions keep an empty list. The other bodies leave the list empty, so an empty list doesn't show that an edition is current. IETF, NIST, W3C and ETSI records cached by an earlier release are fetched again on their next lookup, so they pick up these fields.
+- `supersedes`, a list of the identifiers of the editions this one replaced, each one `get_standard` accepts. A synced ISO, IEC or IEEE record lists the ones its Relaton dump names, and a W3C specification the ones W3C links, as `HTML5` lists `web-forms-2` and `Window`. The other bodies leave it empty. W3C records cached by an earlier release are fetched again on their next lookup.
 - `full_text_url`, direct link to the freely downloadable document (when available)
 - `full_text_available`, `True` for Tier 1 sources (IETF, NIST, W3C, ETSI) and CC
 - `library`, present when your [personal library](https://pvliesdonk.github.io/scholar-mcp/unstable/use/personal-library/#standards-you-hold) holds the standard; `get_standard` then reports `full_text_available` as `True` for a copy it can convert
@@ -3049,6 +3062,7 @@ Rate limiting is automatic and not configurable:
 
 - **With or without an API key**: at least 1.1 s between this server's Semantic Scholar requests. A key has a documented introductory allowance of 1 request per second across endpoints. Anonymous requests share upstream capacity with other users.
 - **On HTTP 429**: the server holds all its S2 requests at one shared gate. S2-backed tools keep retrying with a capped backoff. A plain MCP call returns a job handle as soon as its work hits the gate; the handle names Semantic Scholar throttling as its reason. Poll `get_job_result` for the original call's answer. If throttling persists, retries stop before the job record's TTL and the result is `{"error":"rate_limited","retryable":true}`.
+- **Open Library**: 1.1 s between requests, or 0.6 s when `SCHOLAR_MCP_CONTACT_EMAIL` is set. Open Library allows 1 request per second to clients that do not identify themselves and 3 to those whose User-Agent carries a contact email.
 
 ### Long-running tools and `get_job_result`
 
@@ -3124,7 +3138,7 @@ To find a rejected key in the logs, grep for `s2_keepalive_key_forbidden`, which
 | `SCHOLAR_MCP_READ_ONLY`        | `true`              | No       | When true, write-tagged tools (PDF download and conversion cache writes) are hidden. Set false to enable them.                                                                                                                          |
 | `SCHOLAR_MCP_S2_API_KEY`       | (none)              | No       | Semantic Scholar API key. Optional but strongly recommended: a key has an introductory 1 req/s allowance; anonymous users share capacity and may be throttled. Request one at https://www.semanticscholar.org/product/api#api-key-form. |
 | `SCHOLAR_MCP_CACHE_DIR`        | `/data/scholar-mcp` | No       | Directory for the SQLite cache database (cache.db) and downloaded PDFs (pdfs/, md/).                                                                                                                                                    |
-| `SCHOLAR_MCP_CONTACT_EMAIL`    | (none)              | No       | Contact email for the OpenAlex polite pool (improves rate limits). Also enables Unpaywall lookups as a PDF fallback source.                                                                                                             |
+| `SCHOLAR_MCP_CONTACT_EMAIL`    | (none)              | No       | Contact email for the OpenAlex polite pool (improves rate limits). Also enables Unpaywall lookups as a PDF fallback source, and lets Open Library requests run at about 1.7 per second instead of 0.9.                                  |
 | `SCHOLAR_MCP_OPENALEX_API_KEY` | (none)              | No       | OpenAlex API key, sent as a Bearer token to OpenAlex only. Optional. Without a key, OpenAlex allows a smaller daily budget and fewer requests per second. Create one at https://openalex.org/settings/api-key.                          |
 
 ### Standards
@@ -3139,6 +3153,7 @@ To find a rejected key in the logs, grep for `s2_keepalive_key_forbidden`, which
 | ------------------------------------- | -------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SCHOLAR_MCP_DOCLING_URL`             | (none)   | No       | Base URL of a running docling-serve instance for PDF conversion (such as http://localhost:5001). When unset, PDF conversion tools return an error.                                                                                                                                                                            |
 | `SCHOLAR_MCP_DOCLING_API_KEY`         | (none)   | No       | API key for a docling-serve instance that requires one (its DOCLING_SERVE_API_KEY), sent as the X-Api-Key header on every request to it. Leave unset for an instance without a key.                                                                                                                                           |
+| `SCHOLAR_MCP_DOCLING_TIMEOUT_S`       | `600.0`  | No       | Seconds to wait for docling-serve to finish one PDF conversion, queueing included, before the tool reports a failure. Raise it for a slow or shared docling-serve, such as a CPU-only instance with one worker.                                                                                                               |
 | `SCHOLAR_MCP_VLM_API_URL`             | (none)   | No       | OpenAI-compatible VLM endpoint for formula and figure enrichment during PDF conversion.                                                                                                                                                                                                                                       |
 | `SCHOLAR_MCP_VLM_API_KEY`             | (none)   | No       | API key for the VLM endpoint.                                                                                                                                                                                                                                                                                                 |
 | `SCHOLAR_MCP_VLM_MODEL`               | `gpt-4o` | No       | Model name to use with the VLM endpoint.                                                                                                                                                                                                                                                                                      |
@@ -3201,7 +3216,8 @@ Every tool runs with the server's own privileges; the [security model](https://p
 
 | Group            | Tool                                                                                                                                      | Title                       | Does                                                                                                                                                                                                                                                                                                                                            |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Papers           | [`search_papers`](https://pvliesdonk.github.io/scholar-mcp/unstable/reference/tools/papers/#search_papers)                                | Search Papers               | Search Semantic Scholar for papers matching a query.                                                                                                                                                                                                                                                                                            |
+| Papers           | [`search_papers`](https://pvliesdonk.github.io/scholar-mcp/unstable/reference/tools/papers/#search_papers)                                | Search Papers               | Search Semantic Scholar for papers matching a query, ranked by relevance.                                                                                                                                                                                                                                                                       |
+| Papers           | [`search_papers_bulk`](https://pvliesdonk.github.io/scholar-mcp/unstable/reference/tools/papers/#search_papers_bulk)                      | Search Papers in Bulk       | Find papers whose title or abstract contains the query, most cited or newest first.                                                                                                                                                                                                                                                             |
 | Papers           | [`get_paper`](https://pvliesdonk.github.io/scholar-mcp/unstable/reference/tools/papers/#get_paper)                                        | Get Paper                   | Fetch full metadata for a single paper.                                                                                                                                                                                                                                                                                                         |
 | Papers           | [`get_author`](https://pvliesdonk.github.io/scholar-mcp/unstable/reference/tools/papers/#get_author)                                      | Get Author                  | Fetch author profile and publications, or search by name.                                                                                                                                                                                                                                                                                       |
 | Citation graph   | [`get_citations`](https://pvliesdonk.github.io/scholar-mcp/unstable/reference/tools/citation-graph/#get_citations)                        | Get Citations               | Fetch papers that cite the given paper (forward citations).                                                                                                                                                                                                                                                                                     |
@@ -3240,7 +3256,9 @@ Every tool runs with the server's own privileges; the [security model](https://p
 
 **Search Papers.** Read-only. Reaches outside the server.
 
-Search Semantic Scholar for papers matching a query.
+Search Semantic Scholar for papers matching a query, ranked by relevance.
+
+Use `search_papers_bulk` for the most-cited or the newest papers on a topic.
 
 Usually completes in a few seconds. Returns at most 100 papers per call; a larger `limit` is capped at 100, so page further with `offset`.
 
@@ -3250,18 +3268,17 @@ Draws on the shared Semantic Scholar rate budget.
 
 **Parameters**
 
-| Name              | Type                             | Default       | Description                                                                                                                                                                                                               |
-| ----------------- | -------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `query`           | `string`                         | required      | A few distinctive keywords, such as `SBOM completeness accuracy embedded`. Each added term narrows the match, so a long query or a whole question can return a few unrelated papers or none. Plain text, no query syntax. |
-| `fields`          | `compact \| standard \| full`    | `"compact"`   | Field set preset: `compact`, `standard` or `full`.                                                                                                                                                                        |
-| `limit`           | `integer`                        | `10`          | Maximum results to return (max 100).                                                                                                                                                                                      |
-| `offset`          | `integer`                        | `0`           | Pagination offset.                                                                                                                                                                                                        |
-| `year_start`      | `integer \| null`                | `null`        | Earliest publication year (inclusive).                                                                                                                                                                                    |
-| `year_end`        | `integer \| null`                | `null`        | Latest publication year (inclusive).                                                                                                                                                                                      |
-| `fields_of_study` | `array of string \| null`        | `null`        | Filter by fields, such as `["Computer Science"]`.                                                                                                                                                                         |
-| `venue`           | `string \| null`                 | `null`        | Filter by venue name.                                                                                                                                                                                                     |
-| `min_citations`   | `integer \| null`                | `null`        | Minimum citation count.                                                                                                                                                                                                   |
-| `sort`            | `relevance \| citations \| year` | `"relevance"` | Sort order: `relevance`, `citations` or `year`.                                                                                                                                                                           |
+| Name              | Type                          | Default     | Description                                                                                                                                                                                                               |
+| ----------------- | ----------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `query`           | `string`                      | required    | A few distinctive keywords, such as `SBOM completeness accuracy embedded`. Each added term narrows the match, so a long query or a whole question can return a few unrelated papers or none. Plain text, no query syntax. |
+| `fields`          | `compact \| standard \| full` | `"compact"` | Field set preset: `compact`, `standard` or `full`.                                                                                                                                                                        |
+| `limit`           | `integer`                     | `10`        | Maximum results to return (max 100).                                                                                                                                                                                      |
+| `offset`          | `integer`                     | `0`         | Pagination offset.                                                                                                                                                                                                        |
+| `year_start`      | `integer \| null`             | `null`      | Earliest publication year (inclusive).                                                                                                                                                                                    |
+| `year_end`        | `integer \| null`             | `null`      | Latest publication year (inclusive).                                                                                                                                                                                      |
+| `fields_of_study` | `array of string \| null`     | `null`      | Filter by fields, such as `["Computer Science"]`.                                                                                                                                                                         |
+| `venue`           | `string \| null`              | `null`      | Filter by venue name.                                                                                                                                                                                                     |
+| `min_citations`   | `integer \| null`             | `null`      | Minimum citation count.                                                                                                                                                                                                   |
 
 **Returns**
 
@@ -3273,6 +3290,46 @@ A mapping with `data` (list of papers) and `total`. A query of six or more terms
 - **standard**: compact + `authors`, `externalIds`, `abstract`
 - **full**: standard + `tldr`, `openAccessPdf`, `fieldsOfStudy`, `referenceCount`
 
+## `search_papers_bulk`
+
+**Search Papers in Bulk.** Read-only. Reaches outside the server.
+
+Find papers whose title or abstract contains the query, most cited or newest first.
+
+Use it for the most-cited or the latest papers on a topic, or to collect many papers at once; use `search_papers` for the papers most relevant to a question. Matches are not ranked by relevance, so quote a concept of several words as a phrase to keep the papers on topic.
+
+Returns at most 1,000 papers per call; a larger `limit` is capped at 1000, so read on by passing back the `next_offset` and `token` a result carries.
+
+Answers directly in normal use. Should the call run long it continues in the background and returns a job handle to poll with `get_job_result`.
+
+Draws on the shared Semantic Scholar rate budget, one request per call however many papers it returns.
+
+**Parameters**
+
+| Name            | Type                          | Default       | Description                                                                                                                                                                                              |
+| --------------- | ----------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `query`         | `string`                      | required      | Words that must all appear in the title or abstract, such as `"software bill of materials" vulnerability`. Supports `"phrase"`, `\|` for or, `-` to exclude a word, `*` after a prefix, and parentheses. |
+| `sort`          | `citations \| newest \| none` | `"citations"` | `citations` (most cited first), `newest` (latest publication date first) or `none` (no particular order).                                                                                                |
+| `fields`        | `compact \| standard`         | `"compact"`   | `compact` (title, year, venue, citation count, id) or `standard` (adds authors, external ids and the abstract, about ten times the size per paper).                                                      |
+| `limit`         | `integer`                     | `20`          | Papers to return (max 1000). Every call fetches its 1,000 matches afresh, so ask for all you need in one call.                                                                                           |
+| `offset`        | `integer`                     | `0`           | Position within the current set of 1,000 matches; pass `next_offset` from the previous result.                                                                                                           |
+| `year_start`    | `integer \| null`             | `null`        | Earliest publication year (inclusive).                                                                                                                                                                   |
+| `year_end`      | `integer \| null`             | `null`        | Latest publication year (inclusive).                                                                                                                                                                     |
+| `min_citations` | `integer \| null`             | `null`        | Minimum citation count.                                                                                                                                                                                  |
+| `token`         | `string \| null`              | `null`        | `token` from the previous result, whenever it carried one; keep the query, sort and filters the same.                                                                                                    |
+
+**Returns**
+
+A mapping with `data` (papers) and `total`, Semantic Scholar's estimate of the papers matched. `next_offset` is present while the current 1,000 matches hold more papers, with `token` when those matches were read with one; at their end, `token` alone names the next 1,000. A first call with an unquoted query of several words and no query syntax also carries `hint`, advice to quote the concept.
+
+**Example:** the ten most-cited papers on software bills of materials since 2020, with the concept quoted so every word does not match on its own:
+
+```
+{"query": "\"software bill of materials\"", "sort": "citations", "limit": 10, "year_start": 2020}
+```
+
+**Field sets:** `compact` and `standard` as for `search_papers`. Bulk search has no `full` set, because Semantic Scholar rejects `tldr` there.
+
 ## `get_paper`
 
 **Get Paper.** Read-only. Reaches outside the server.
@@ -3282,6 +3339,8 @@ Fetch full metadata for a single paper.
 A cached paper answers immediately. Otherwise the record is fetched and enriched; should that run long it continues in the background and returns a job handle to poll with `get_job_result`.
 
 When the server's personal library (documents the operator obtained by hand) holds the paper, matched by its DOI or arXiv ID, the record also carries `library`: the entry's `citekey` plus a `file_exists` flag checked when the call is made.
+
+A DOI Semantic Scholar does not hold is looked up in OpenAlex; its record comes back in the same shape with `source: "openalex"` and a null `paperId`.
 
 Draws on the shared Semantic Scholar rate budget.
 
@@ -3293,7 +3352,7 @@ Draws on the shared Semantic Scholar rate budget.
 
 **Returns**
 
-A mapping with full paper metadata, or `{"error": "not_found", "identifier": "..."}` if not found. The mapping also carries `access_links`, labelled routes to the paper that the server itself never opens, when the paper has the identifiers a configured route needs. By default that is the doi.org link, so a paper without a DOI gets none. A paper the personal library holds also carries `library`, `{"citekey", "file_exists"}`; any other paper has no such key.
+A mapping with full paper metadata, or `{"error": "not_found", "identifier": "..."}` if not found. A DOI Semantic Scholar does not hold returns OpenAlex's record with `source: "openalex"` and a null `paperId`; when OpenAlex refused that lookup, `{"error": "rate_limited" | "openalex_unavailable", "retryable": ..., "identifier": "..."}`. The mapping also carries `access_links`, labelled routes to the paper that the server itself never opens, when the paper has the identifiers a configured route needs. By default that is the doi.org link, so a paper without a DOI gets none. A paper the personal library holds also carries `library`, `{"citekey", "file_exists"}`; any other paper has no such key.
 
 The record uses the `full` field set plus `journal` (name, volume and pages) and `publicationVenue` (the venue, with its ISSN for a journal).
 
@@ -3358,7 +3417,7 @@ Draws on the shared Semantic Scholar rate budget.
 
 **Returns**
 
-JSON with `data` list of `{"citingPaper": {...}}` dicts.
+JSON with `data` list of `{"citingPaper": {...}}` dicts. For a paper Semantic Scholar does not know, `{"error": "not_found", "identifier": ...}`; when the identifier is a DOI OpenAlex knows, that mapping adds a `hint` naming the paper.
 
 ## `get_references`
 
@@ -3383,7 +3442,7 @@ Draws on the shared Semantic Scholar rate budget.
 
 **Returns**
 
-JSON with `data` list of `{"citedPaper": {...}}` dicts.
+JSON with `data` list of `{"citedPaper": {...}}` dicts. For a paper Semantic Scholar does not know, `{"error": "not_found", "identifier": ...}`; when the identifier is a DOI OpenAlex knows, that mapping adds a `hint` naming the paper.
 
 ## `get_citation_graph`
 
@@ -3645,7 +3704,7 @@ Conversion typically takes 1-5 minutes depending on page count, so expect a back
 
 Tip: start with `use_vlm=false` (the default). Standard conversion handles most papers well. Only retry with `use_vlm=true` when the result has garbled formulas or missing figure descriptions.
 
-VLM and standard results are cached separately (`<stem>.md` vs `<stem>_vlm.md`), so switching modes never overwrites a previous conversion. When VLM is requested but not configured, the response includes a `vlm_skip_reason` field explaining why.
+VLM and standard results are cached separately (`<stem>.md` vs `<stem>_vlm.md`). When VLM is requested but does not run, because it is not configured or every enrichment came back empty, the result is a standard conversion with `vlm_used` false and a `vlm_skip_reason`, and a later `use_vlm=true` call tries the enrichment again.
 
 Markdown is returned in pages of at most 20,000 characters. When `next_offset` is present, call this tool again with that value as `text_offset`; the cached conversion makes later pages inexpensive. Set `max_chars` to null only when the client can accept the complete document in one response.
 
@@ -3654,7 +3713,7 @@ Markdown is returned in pages of at most 20,000 characters. When `next_offset` i
 | Name          | Type              | Default  | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | ------------- | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `file_path`   | `string`          | required | Absolute path to the local PDF file.                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `use_vlm`     | `boolean`         | `false`  | Use VLM enrichment for formulas and figures. Falls back to standard conversion if VLM is not configured and reports the reason in `vlm_skip_reason`.                                                                                                                                                                                                                                                                                                                                                          |
+| `use_vlm`     | `boolean`         | `false`  | Use VLM enrichment for formulas and figures. Falls back to standard conversion when VLM does not run and reports why in `vlm_skip_reason`.                                                                                                                                                                                                                                                                                                                                                                    |
 | `text_offset` | `integer`         | `0`      | Character offset at which the Markdown page starts.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `max_chars`   | `integer \| null` | `20000`  | Maximum Markdown characters to return, capped at 20,000. Pass `null` for the complete text.                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `find`        | `string \| null`  | `null`   | Word or phrase to look for in the Markdown, such as a quotation to check. The page then starts just before the first match at or after `text_offset`, and `find_matches` lists up to 20 matches with their `offset` and `end`; pass the last one's `end` as `text_offset` for the rest. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens, and hyphens and dashes between letters; `exact` marks a verbatim match. `find_total` 0 means no match from `text_offset` on. |
@@ -3683,7 +3742,7 @@ The full pipeline typically takes 1-5 minutes, so expect a background job handle
 
 Tip: start with `use_vlm=false` (the default). Standard conversion handles most papers well. Only retry with `use_vlm=true` when the result has garbled formulas or missing figure descriptions.
 
-VLM and standard results are cached separately (`<name>.md` vs `<name>_vlm.md`), so switching modes never overwrites a previous conversion. When VLM is requested but not configured, the response includes a `vlm_skip_reason` field explaining why.
+VLM and standard results are cached separately (`<name>.md` vs `<name>_vlm.md`). When VLM is requested but does not run, because it is not configured or every enrichment came back empty, the result is a standard conversion with `vlm_used` false and a `vlm_skip_reason`, and a later `use_vlm=true` call tries the enrichment again.
 
 Markdown is returned in pages of at most 20,000 characters. When `next_offset` is present, call this tool again with that value as `text_offset`; the cached conversion makes later pages inexpensive. Set `max_chars` to null only when the client can accept the complete document in one response.
 
@@ -3694,7 +3753,7 @@ Draws on the shared Semantic Scholar rate budget.
 | Name          | Type              | Default  | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | ------------- | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `identifier`  | `string`          | required | Paper identifier (DOI, S2 ID, ARXIV:, etc.).                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `use_vlm`     | `boolean`         | `false`  | Use VLM enrichment for formula/figure extraction. Falls back to standard conversion if VLM is not configured and reports the reason in `vlm_skip_reason`.                                                                                                                                                                                                                                                                                                                                                     |
+| `use_vlm`     | `boolean`         | `false`  | Use VLM enrichment for formula/figure extraction. Falls back to standard conversion when VLM does not run and reports why in `vlm_skip_reason`.                                                                                                                                                                                                                                                                                                                                                               |
 | `text_offset` | `integer`         | `0`      | Character offset at which the Markdown page starts.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `max_chars`   | `integer \| null` | `20000`  | Maximum Markdown characters to return, capped at 20,000. Pass `null` for the complete text.                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `find`        | `string \| null`  | `null`   | Word or phrase to look for in the Markdown, such as a quotation to check. The page then starts just before the first match at or after `text_offset`, and `find_matches` lists up to 20 matches with their `offset` and `end`; pass the last one's `end` as `text_offset` for the rest. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens, and hyphens and dashes between letters; `exact` marks a verbatim match. `find_total` 0 means no match from `text_offset` on. |
@@ -3851,7 +3910,7 @@ It serves PDFs in the PDF cache and under the personal library's root only, and 
 
 Generate formatted citations for papers and patents.
 
-Papers are resolved through Semantic Scholar and can be enriched with OpenAlex and CrossRef metadata. Patent numbers such as `EP1234567A1` may be mixed into `paper_ids`; they are resolved through EPO and come out as patent entries. Entries keep the order of `paper_ids`. The output is BibTeX, CSL-JSON or RIS.
+Papers are resolved through Semantic Scholar, a DOI it does not hold through OpenAlex, and can be enriched with OpenAlex and CrossRef metadata. Patent numbers such as `EP1234567A1` may be mixed into `paper_ids`; they are resolved through EPO and come out as patent entries. Entries keep the order of `paper_ids`. The output is BibTeX, CSL-JSON or RIS.
 
 Enrichment fans out per paper, so a large batch can take a while; such a call answers with a job handle to poll using `get_job_result` instead of the citations themselves.
 
@@ -3867,7 +3926,7 @@ Resolving papers draws on the shared Semantic Scholar rate budget; patent number
 
 **Returns**
 
-`{"format": ..., "output": ...}` where `output` is the formatted text: papers as `@article`-style entries, a book chapter found through CrossRef (`enrich` only) as BibTeX `@incollection`, CSL `chapter` or RIS `CHAP`, and patents as biblatex `@patent`, CSL `patent` or RIS `PAT` entries. Unresolved identifiers are included as comments in the comment style of the chosen format, each with its reason: `not found` for a paper, or the EPO outcome for a patent (`not_found`, `epo_not_configured`, `rate_limited`, `epo_unavailable`, `invalid_patent_number`, `resolve_failed`).
+`{"format": ..., "output": ...}` where `output` is the formatted text: papers as `@article`-style entries, a book chapter found through CrossRef (`enrich` only) as BibTeX `@incollection`, CSL `chapter` or RIS `CHAP`, and patents as biblatex `@patent`, CSL `patent` or RIS `PAT` entries. Unresolved identifiers are included as comments in the comment style of the chosen format, each with its reason: `not found` for a paper (`rate_limited` or `openalex_unavailable` when OpenAlex refused the lookup of a DOI Semantic Scholar does not hold), or the EPO outcome for a patent (`not_found`, `epo_not_configured`, `rate_limited`, `epo_unavailable`, `invalid_patent_number`, `resolve_failed`).
 
 When nothing resolves, `{"error": "no_papers_resolved", "failed": [...], "errors": [{"identifier": ..., "reason": ...}, ...]}`. Other failures return an error mapping.
 
@@ -4301,11 +4360,11 @@ Every answer states its own completeness. `partial` is always present, and when 
 
 **Parameters**
 
-| Name    | Type             | Default  | Description                                                                                                         |
-| ------- | ---------------- | -------- | ------------------------------------------------------------------------------------------------------------------- |
-| `query` | `string`         | required | Identifier, title, or free text.                                                                                    |
-| `body`  | `string \| null` | `null`   | One body to search: `NIST`, `IETF`, `W3C`, `ETSI`, `ISO`, `IEC`, `IEEE`, `CC` or `CEN`. Omit to search all of them. |
-| `limit` | `integer`        | `10`     | Maximum results (max 50).                                                                                           |
+| Name    | Type             | Default  | Description                                                                                                                   |
+| ------- | ---------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `query` | `string`         | required | Identifier, title, or free text. For the catalogue bodies, each word must occur in the identifier or the title, in any order. |
+| `body`  | `string \| null` | `null`   | One body to search: `NIST`, `IETF`, `W3C`, `ETSI`, `ISO`, `IEC`, `IEEE`, `CC` or `CEN`. Omit to search all of them.           |
+| `limit` | `integer`        | `10`     | Maximum results (max 50).                                                                                                     |
 
 **Returns**
 
@@ -4363,7 +4422,7 @@ Nothing is cached on either path, so the retry is not served the failed answer.
 
 **Get Sync Status.** Read-only.
 
-Report the last standards sync run for each standards body. Returns `{"runs": [...]}`, one row per body with body, `upstream_ref`, added, updated, unchanged, withdrawn, errors (non-fatal error strings from the latest run; empty on success), `started_at` and `finished_at` (Unix seconds). runs is empty when no sync has run yet.
+Report the last standards sync run for each standards body. Returns `{"runs": [...]}`, one row per body with body, `upstream_ref`, added, updated, unchanged, withdrawn, removed (records deleted because the upstream source no longer lists them), errors (non-fatal error strings from the latest run; empty on success), `started_at` and `finished_at` (Unix seconds). runs is empty when no sync has run yet.
 
 **Parameters**
 
@@ -4563,7 +4622,7 @@ File listing for scholar-full-text
 
 `skill://scholar-papers/SKILL.md` (text/markdown)
 
-Use when finding, identifying or following the citations of scholarly papers through Semantic Scholar; covers paper identifiers and versions, query shape for `search_papers`, forward and backward citations, recommendations and citation output.
+Use when finding, identifying or following the citations of scholarly papers through Semantic Scholar; covers paper identifiers and versions, query shape for `search_papers` and `search_papers_bulk`, forward and backward citations, recommendations and citation output.
 
 ## `scholar-papers/_manifest`
 

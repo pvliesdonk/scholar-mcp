@@ -499,6 +499,14 @@
       "advancedGroup": "PDF conversion"
     },
     {
+      "id": "docling_timeout_s",
+      "label": "Docling Timeout S",
+      "type": "number",
+      "var": "SCHOLAR_MCP_DOCLING_TIMEOUT_S",
+      "help": "Seconds to wait for docling-serve to finish one PDF conversion, queueing included, before the tool reports a failure. Raise it for a slow or shared docling-serve, such as a CPU-only instance with one worker.",
+      "advancedGroup": "PDF conversion"
+    },
+    {
       "id": "vlm_api_url",
       "label": "Vlm Api Url",
       "type": "text",
@@ -542,7 +550,7 @@
       "label": "Contact Email",
       "type": "text",
       "var": "SCHOLAR_MCP_CONTACT_EMAIL",
-      "help": "Contact email for the OpenAlex polite pool (improves rate limits). Also enables Unpaywall lookups as a PDF fallback source."
+      "help": "Contact email for the OpenAlex polite pool (improves rate limits). Also enables Unpaywall lookups as a PDF fallback source, and lets Open Library requests run at about 1.7 per second instead of 0.9."
     },
     {
       "id": "openalex_api_key",

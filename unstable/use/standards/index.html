@@ -3049,6 +3049,14 @@ scholar-mcp sync-standards --force    # re-sync even if upstream SHA is unchange
 </code></pre></div>
 <p>Exit codes: <code>0</code> on success (or no-op), <code>1</code> on hard failure, <code>3</code> on partial failure
 (some bodies succeeded, some did not).</p>
+<p><code>search_standards</code> matches a synced record when every word of the query
+occurs in its identifier or its title, in any order. An en or em dash in a
+title matches a <code>-</code> in the query, and the other way round. NIST, IETF, W3C
+and ETSI are searched by their own services and match by their rules.</p>
+<p><code>search_standards</code> keeps each answer for 30 days. A sync that adds, updates,
+withdraws or deletes a record, or that reports an error, drops every kept
+answer, so the next search reads the records as the sync wrote them. A sync
+that changed nothing keeps them.</p>
 <div class="admonition note">
 <p class="admonition-title">After upgrading to a release that corrects synced records</p>
 <p>A fix to how records are read from the Relaton dumps only reaches the local
@@ -3131,9 +3139,14 @@ synced copy.</p>
 <h2 id="joint-isoiec-standards">Joint ISO/IEC standards<a class="headerlink" href="#joint-isoiec-standards" title="Permanent link">&para;</a></h2>
 <p>Standards like <code>ISO/IEC 27001:2022</code> and <code>ISO/IEC 15408:2022</code> appear in both dumps. The
 loader stores each joint identifier once, and the row reflects the dump that last
-wrote it. Its <code>body</code> is that dump's body, <code>"ISO"</code> or <code>"IEC"</code>, not <code>"ISO/IEC"</code>: the
-records list identifiers of their own dump's type only, so the loader can't tell a
-joint document from the record.</p>
+wrote it. Its <code>body</code> names every body that publishes it, in ISO, IEC, IEEE order,
+whichever dump it came from: <code>"ISO/IEC"</code>, <code>"IEC/IEEE"</code>, <code>"ISO/IEC/IEEE"</code> or
+<code>"ISO/IEEE"</code>. A stage or document type in the identifier, as in <code>ISO/DIS</code> or
+<code>IEC/TR</code>, does not make a body joint.</p>
+<p>The first <code>sync-standards</code> run after upgrading to the release that reports joint
+bodies rewrites every ISO, IEC and IEEE record, even if upstream has not changed.
+Until that run, synced joint records keep the single body. Records fetched live
+without a sync are fetched again on their next lookup.</p>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <h3 id="removal-pass-aborted">"removal pass aborted"<a class="headerlink" href="#removal-pass-aborted" title="Permanent link">&para;</a></h3>
 <p>A Relaton dump keeps a withdrawn edition at its withdrawn stage, so an identifier
@@ -3154,7 +3167,7 @@ wait an hour.</p>
 <h3 id="inspecting-last-sync">Inspecting last sync<a class="headerlink" href="#inspecting-last-sync" title="Permanent link">&para;</a></h3>
 <p>Open the SQLite cache database (default <code>$SCHOLAR_MCP_CACHE_DIR/scholar.db</code>) and query
 the <code>standards_sync_runs</code> table:</p>
-<div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="n">body</span><span class="p">,</span><span class="w"> </span><span class="n">upstream_ref</span><span class="p">,</span><span class="w"> </span><span class="n">added</span><span class="p">,</span><span class="w"> </span><span class="n">updated</span><span class="p">,</span><span class="w"> </span><span class="n">unchanged</span><span class="p">,</span><span class="w"> </span><span class="n">withdrawn</span><span class="p">,</span><span class="w"> </span><span class="n">errors</span><span class="p">,</span>
+<div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="n">body</span><span class="p">,</span><span class="w"> </span><span class="n">upstream_ref</span><span class="p">,</span><span class="w"> </span><span class="n">added</span><span class="p">,</span><span class="w"> </span><span class="n">updated</span><span class="p">,</span><span class="w"> </span><span class="n">unchanged</span><span class="p">,</span><span class="w"> </span><span class="n">withdrawn</span><span class="p">,</span><span class="w"> </span><span class="n">removed</span><span class="p">,</span><span class="w"> </span><span class="n">errors</span><span class="p">,</span>
 <span class="w">       </span><span class="n">datetime</span><span class="p">(</span><span class="n">started_at</span><span class="p">,</span><span class="w"> </span><span class="s1">'unixepoch'</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">started</span><span class="p">,</span>
 <span class="w">       </span><span class="n">datetime</span><span class="p">(</span><span class="n">finished_at</span><span class="p">,</span><span class="w"> </span><span class="s1">'unixepoch'</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">finished</span>
 <span class="k">FROM</span><span class="w"> </span><span class="n">standards_sync_runs</span><span class="p">;</span>
@@ -3398,7 +3411,10 @@ Directive's list ends on January 20, 2027, when the Machinery Regulation
 <li><code>body</code>, standards body (<code>"IETF"</code>, <code>"ISO"</code>, <code>"IEEE"</code>, <code>"CC"</code>, <code>"CEN"</code>, etc.)</li>
 <li><code>status</code>, <code>"published"</code>, <code>"withdrawn"</code>, <code>"superseded"</code>, <code>"draft"</code>,
   <code>"harmonised"</code>, etc. An ISO, IEC or IEEE record takes it from the stage the
-  Relaton dump records; a cancelled ISO project reports <code>"withdrawn"</code>.</li>
+  Relaton dump records; a cancelled ISO project reports <code>"withdrawn"</code>. An ETSI
+  edition still on approval reports <code>"draft"</code>. <code>get_standard</code> returns it only
+  for a deliverable with no other edition: <code>ETSI EN 302 686</code> answers with the
+  published V1.1.1, not the V2.1.0 on approval.</li>
 <li><code>superseded_by</code>, a list of the identifiers that replace this edition, each one
   <code>get_standard</code> accepts. An RFC that later RFCs obsolete is <code>"superseded"</code> and
   lists them: RFC 2616 gives <code>RFC 7230</code> to <code>RFC 7235</code>. A withdrawn ISO or IEEE
@@ -3423,7 +3439,7 @@ Directive's list ends on January 20, 2027, when the Machinery Regulation
   <code>NIST SP 800-73-4</code>. A publication on CSRC that the NIST catalogue lacks,
   such as <code>FIPS 186-3</code> or the 2005 <code>NIST SP 800-53</code>, has a record built from
   the CSRC list: its title, date, status and link, with no abstract
-  (<code>scope</code> is empty). The CSRC white papers (CSWP) have no records.
+  (<code>scope</code> is empty). The CSRC white papers (CSWP) are in the CSRC list only, so each has a record built the same way, such as <code>NIST CSWP 29</code>, the CSF 2.0, and <code>NIST CSWP 39</code> lists <code>NIST CSWP 39upd1</code>.
   An IEC edition that IEC marks as revised or replaced lists the editions that
   followed it, as IEC 60335-2-91:2008 lists <code>IEC 62841-4-4:2020</code>. About a
   quarter of them name no successor in the IEC dump and keep an empty list,
@@ -3435,6 +3451,12 @@ Directive's list ends on January 20, 2027, when the Machinery Regulation
   so an empty list doesn't show that an edition is current.
   IETF, NIST, W3C and ETSI records cached by an earlier release are
   fetched again on their next lookup, so they pick up these fields.</li>
+<li><code>supersedes</code>, a list of the identifiers of the editions this one replaced,
+  each one <code>get_standard</code> accepts. A synced ISO, IEC or IEEE record lists the
+  ones its Relaton dump names, and a W3C specification the ones W3C links, as
+  <code>HTML5</code> lists <code>web-forms-2</code> and <code>Window</code>. The other bodies leave it empty.
+  W3C records cached by an earlier release are fetched again on their next
+  lookup.</li>
 <li><code>full_text_url</code>, direct link to the freely downloadable document (when available)</li>
 <li><code>full_text_available</code>, <code>True</code> for Tier 1 sources (IETF, NIST, W3C, ETSI) and CC</li>
 <li><code>library</code>, present when your <a href="../personal-library/#standards-you-hold">personal library</a> holds the standard; <code>get_standard</code> then reports <code>full_text_available</code> as <code>True</code> for a copy it can convert</li>

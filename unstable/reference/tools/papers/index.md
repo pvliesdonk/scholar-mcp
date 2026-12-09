@@ -4,7 +4,9 @@
 
 **Search Papers.** Read-only. Reaches outside the server.
 
-Search Semantic Scholar for papers matching a query.
+Search Semantic Scholar for papers matching a query, ranked by relevance.
+
+Use `search_papers_bulk` for the most-cited or the newest papers on a topic.
 
 Usually completes in a few seconds. Returns at most 100 papers per call; a larger `limit` is capped at 100, so page further with `offset`.
 
@@ -14,18 +16,17 @@ Draws on the shared Semantic Scholar rate budget.
 
 **Parameters**
 
-| Name              | Type                             | Default       | Description                                                                                                                                                                                                               |
-| ----------------- | -------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `query`           | `string`                         | required      | A few distinctive keywords, such as `SBOM completeness accuracy embedded`. Each added term narrows the match, so a long query or a whole question can return a few unrelated papers or none. Plain text, no query syntax. |
-| `fields`          | `compact \| standard \| full`    | `"compact"`   | Field set preset: `compact`, `standard` or `full`.                                                                                                                                                                        |
-| `limit`           | `integer`                        | `10`          | Maximum results to return (max 100).                                                                                                                                                                                      |
-| `offset`          | `integer`                        | `0`           | Pagination offset.                                                                                                                                                                                                        |
-| `year_start`      | `integer \| null`                | `null`        | Earliest publication year (inclusive).                                                                                                                                                                                    |
-| `year_end`        | `integer \| null`                | `null`        | Latest publication year (inclusive).                                                                                                                                                                                      |
-| `fields_of_study` | `array of string \| null`        | `null`        | Filter by fields, such as `["Computer Science"]`.                                                                                                                                                                         |
-| `venue`           | `string \| null`                 | `null`        | Filter by venue name.                                                                                                                                                                                                     |
-| `min_citations`   | `integer \| null`                | `null`        | Minimum citation count.                                                                                                                                                                                                   |
-| `sort`            | `relevance \| citations \| year` | `"relevance"` | Sort order: `relevance`, `citations` or `year`.                                                                                                                                                                           |
+| Name              | Type                          | Default     | Description                                                                                                                                                                                                               |
+| ----------------- | ----------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `query`           | `string`                      | required    | A few distinctive keywords, such as `SBOM completeness accuracy embedded`. Each added term narrows the match, so a long query or a whole question can return a few unrelated papers or none. Plain text, no query syntax. |
+| `fields`          | `compact \| standard \| full` | `"compact"` | Field set preset: `compact`, `standard` or `full`.                                                                                                                                                                        |
+| `limit`           | `integer`                     | `10`        | Maximum results to return (max 100).                                                                                                                                                                                      |
+| `offset`          | `integer`                     | `0`         | Pagination offset.                                                                                                                                                                                                        |
+| `year_start`      | `integer \| null`             | `null`      | Earliest publication year (inclusive).                                                                                                                                                                                    |
+| `year_end`        | `integer \| null`             | `null`      | Latest publication year (inclusive).                                                                                                                                                                                      |
+| `fields_of_study` | `array of string \| null`     | `null`      | Filter by fields, such as `["Computer Science"]`.                                                                                                                                                                         |
+| `venue`           | `string \| null`              | `null`      | Filter by venue name.                                                                                                                                                                                                     |
+| `min_citations`   | `integer \| null`             | `null`      | Minimum citation count.                                                                                                                                                                                                   |
 
 **Returns**
 
@@ -37,6 +38,46 @@ A mapping with `data` (list of papers) and `total`. A query of six or more terms
 - **standard**: compact + `authors`, `externalIds`, `abstract`
 - **full**: standard + `tldr`, `openAccessPdf`, `fieldsOfStudy`, `referenceCount`
 
+## `search_papers_bulk`
+
+**Search Papers in Bulk.** Read-only. Reaches outside the server.
+
+Find papers whose title or abstract contains the query, most cited or newest first.
+
+Use it for the most-cited or the latest papers on a topic, or to collect many papers at once; use `search_papers` for the papers most relevant to a question. Matches are not ranked by relevance, so quote a concept of several words as a phrase to keep the papers on topic.
+
+Returns at most 1,000 papers per call; a larger `limit` is capped at 1000, so read on by passing back the `next_offset` and `token` a result carries.
+
+Answers directly in normal use. Should the call run long it continues in the background and returns a job handle to poll with `get_job_result`.
+
+Draws on the shared Semantic Scholar rate budget, one request per call however many papers it returns.
+
+**Parameters**
+
+| Name            | Type                          | Default       | Description                                                                                                                                                                                              |
+| --------------- | ----------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `query`         | `string`                      | required      | Words that must all appear in the title or abstract, such as `"software bill of materials" vulnerability`. Supports `"phrase"`, `\|` for or, `-` to exclude a word, `*` after a prefix, and parentheses. |
+| `sort`          | `citations \| newest \| none` | `"citations"` | `citations` (most cited first), `newest` (latest publication date first) or `none` (no particular order).                                                                                                |
+| `fields`        | `compact \| standard`         | `"compact"`   | `compact` (title, year, venue, citation count, id) or `standard` (adds authors, external ids and the abstract, about ten times the size per paper).                                                      |
+| `limit`         | `integer`                     | `20`          | Papers to return (max 1000). Every call fetches its 1,000 matches afresh, so ask for all you need in one call.                                                                                           |
+| `offset`        | `integer`                     | `0`           | Position within the current set of 1,000 matches; pass `next_offset` from the previous result.                                                                                                           |
+| `year_start`    | `integer \| null`             | `null`        | Earliest publication year (inclusive).                                                                                                                                                                   |
+| `year_end`      | `integer \| null`             | `null`        | Latest publication year (inclusive).                                                                                                                                                                     |
+| `min_citations` | `integer \| null`             | `null`        | Minimum citation count.                                                                                                                                                                                  |
+| `token`         | `string \| null`              | `null`        | `token` from the previous result, whenever it carried one; keep the query, sort and filters the same.                                                                                                    |
+
+**Returns**
+
+A mapping with `data` (papers) and `total`, Semantic Scholar's estimate of the papers matched. `next_offset` is present while the current 1,000 matches hold more papers, with `token` when those matches were read with one; at their end, `token` alone names the next 1,000. A first call with an unquoted query of several words and no query syntax also carries `hint`, advice to quote the concept.
+
+**Example:** the ten most-cited papers on software bills of materials since 2020, with the concept quoted so every word does not match on its own:
+
+```
+{"query": "\"software bill of materials\"", "sort": "citations", "limit": 10, "year_start": 2020}
+```
+
+**Field sets:** `compact` and `standard` as for `search_papers`. Bulk search has no `full` set, because Semantic Scholar rejects `tldr` there.
+
 ## `get_paper`
 
 **Get Paper.** Read-only. Reaches outside the server.
@@ -46,6 +87,8 @@ Fetch full metadata for a single paper.
 A cached paper answers immediately. Otherwise the record is fetched and enriched; should that run long it continues in the background and returns a job handle to poll with `get_job_result`.
 
 When the server's personal library (documents the operator obtained by hand) holds the paper, matched by its DOI or arXiv ID, the record also carries `library`: the entry's `citekey` plus a `file_exists` flag checked when the call is made.
+
+A DOI Semantic Scholar does not hold is looked up in OpenAlex; its record comes back in the same shape with `source: "openalex"` and a null `paperId`.
 
 Draws on the shared Semantic Scholar rate budget.
 
@@ -57,7 +100,7 @@ Draws on the shared Semantic Scholar rate budget.
 
 **Returns**
 
-A mapping with full paper metadata, or `{"error": "not_found", "identifier": "..."}` if not found. The mapping also carries `access_links`, labelled routes to the paper that the server itself never opens, when the paper has the identifiers a configured route needs. By default that is the doi.org link, so a paper without a DOI gets none. A paper the personal library holds also carries `library`, `{"citekey", "file_exists"}`; any other paper has no such key.
+A mapping with full paper metadata, or `{"error": "not_found", "identifier": "..."}` if not found. A DOI Semantic Scholar does not hold returns OpenAlex's record with `source: "openalex"` and a null `paperId`; when OpenAlex refused that lookup, `{"error": "rate_limited" | "openalex_unavailable", "retryable": ..., "identifier": "..."}`. The mapping also carries `access_links`, labelled routes to the paper that the server itself never opens, when the paper has the identifiers a configured route needs. By default that is the doi.org link, so a paper without a DOI gets none. A paper the personal library holds also carries `library`, `{"citekey", "file_exists"}`; any other paper has no such key.
 
 The record uses the `full` field set plus `journal` (name, volume and pages) and `publicationVenue` (the venue, with its ISSN for a journal).
 

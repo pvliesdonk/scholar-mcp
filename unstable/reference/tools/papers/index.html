@@ -1533,6 +1533,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#search_papers_bulk" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        search_papers_bulk
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#get_paper" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2382,6 +2393,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#search_papers_bulk" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        search_papers_bulk
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#get_paper" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2432,7 +2454,8 @@
 
 <h2 id="search_papers"><code>search_papers</code><a class="headerlink" href="#search_papers" title="Permanent link">&para;</a></h2>
 <p><strong>Search Papers.</strong> Read-only. Reaches outside the server.</p>
-<p>Search Semantic Scholar for papers matching a query.</p>
+<p>Search Semantic Scholar for papers matching a query, ranked by relevance.</p>
+<p>Use <code>search_papers_bulk</code> for the most-cited or the newest papers on a topic.</p>
 <p>Usually completes in a few seconds. Returns at most 100 papers per call;
 a larger <code>limit</code> is capped at 100, so page further with <code>offset</code>.</p>
 <p>Answers directly in normal use. Should the call run long it continues in
@@ -2503,12 +2526,6 @@ the background and returns a job handle to poll with <code>get_job_result</code>
 <td><code>null</code></td>
 <td>Minimum citation count.</td>
 </tr>
-<tr>
-<td><code>sort</code></td>
-<td><code>relevance \| citations \| year</code></td>
-<td><code>"relevance"</code></td>
-<td>Sort order: <code>relevance</code>, <code>citations</code> or <code>year</code>.</td>
-</tr>
 </tbody>
 </table>
 <p><strong>Returns</strong></p>
@@ -2524,6 +2541,102 @@ or more terms that matched fewer than ten papers also carries
 </ul>
 <!-- DOMAIN-EXAMPLE-search_papers-END -->
 
+<h2 id="search_papers_bulk"><code>search_papers_bulk</code><a class="headerlink" href="#search_papers_bulk" title="Permanent link">&para;</a></h2>
+<p><strong>Search Papers in Bulk.</strong> Read-only. Reaches outside the server.</p>
+<p>Find papers whose title or abstract contains the query, most cited or newest first.</p>
+<p>Use it for the most-cited or the latest papers on a topic, or to collect
+many papers at once; use <code>search_papers</code> for the papers most relevant to a
+question. Matches are not ranked by relevance, so quote a concept of
+several words as a phrase to keep the papers on topic.</p>
+<p>Returns at most 1,000 papers per call; a larger <code>limit</code> is capped at
+1000, so read on by passing back the <code>next_offset</code> and <code>token</code> a result carries.</p>
+<p>Answers directly in normal use. Should the call run long it continues in
+the background and returns a job handle to poll with <code>get_job_result</code>.</p>
+<p>Draws on the shared Semantic Scholar rate budget, one request per call
+however many papers it returns.</p>
+<p><strong>Parameters</strong></p>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>query</code></td>
+<td><code>string</code></td>
+<td>required</td>
+<td>Words that must all appear in the title or abstract, such as <code>"software bill of materials" vulnerability</code>. Supports <code>"phrase"</code>, <code>\|</code> for or, <code>-</code> to exclude a word, <code>*</code> after a prefix, and parentheses.</td>
+</tr>
+<tr>
+<td><code>sort</code></td>
+<td><code>citations \| newest \| none</code></td>
+<td><code>"citations"</code></td>
+<td><code>citations</code> (most cited first), <code>newest</code> (latest publication date first) or <code>none</code> (no particular order).</td>
+</tr>
+<tr>
+<td><code>fields</code></td>
+<td><code>compact \| standard</code></td>
+<td><code>"compact"</code></td>
+<td><code>compact</code> (title, year, venue, citation count, id) or <code>standard</code> (adds authors, external ids and the abstract, about ten times the size per paper).</td>
+</tr>
+<tr>
+<td><code>limit</code></td>
+<td><code>integer</code></td>
+<td><code>20</code></td>
+<td>Papers to return (max 1000). Every call fetches its 1,000 matches afresh, so ask for all you need in one call.</td>
+</tr>
+<tr>
+<td><code>offset</code></td>
+<td><code>integer</code></td>
+<td><code>0</code></td>
+<td>Position within the current set of 1,000 matches; pass <code>next_offset</code> from the previous result.</td>
+</tr>
+<tr>
+<td><code>year_start</code></td>
+<td><code>integer \| null</code></td>
+<td><code>null</code></td>
+<td>Earliest publication year (inclusive).</td>
+</tr>
+<tr>
+<td><code>year_end</code></td>
+<td><code>integer \| null</code></td>
+<td><code>null</code></td>
+<td>Latest publication year (inclusive).</td>
+</tr>
+<tr>
+<td><code>min_citations</code></td>
+<td><code>integer \| null</code></td>
+<td><code>null</code></td>
+<td>Minimum citation count.</td>
+</tr>
+<tr>
+<td><code>token</code></td>
+<td><code>string \| null</code></td>
+<td><code>null</code></td>
+<td><code>token</code> from the previous result, whenever it carried one; keep the query, sort and filters the same.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Returns</strong></p>
+<p>A mapping with <code>data</code> (papers) and <code>total</code>, Semantic Scholar's
+estimate of the papers matched. <code>next_offset</code> is present while the
+current 1,000 matches hold more papers, with <code>token</code> when those
+matches were read with one; at their end, <code>token</code> alone names the
+next 1,000. A first call with an unquoted query of several words and
+no query syntax also carries <code>hint</code>, advice to quote the concept.</p>
+<!-- DOMAIN-EXAMPLE-search_papers_bulk-START -->
+<p><strong>Example:</strong> the ten most-cited papers on software bills of materials since
+2020, with the concept quoted so every word does not match on its own:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"query"</span><span class="p">:</span><span class="w"> </span><span class="s2">"\"software bill of materials\""</span><span class="p">,</span><span class="w"> </span><span class="nt">"sort"</span><span class="p">:</span><span class="w"> </span><span class="s2">"citations"</span><span class="p">,</span><span class="w"> </span><span class="nt">"limit"</span><span class="p">:</span><span class="w"> </span><span class="mi">10</span><span class="p">,</span><span class="w"> </span><span class="nt">"year_start"</span><span class="p">:</span><span class="w"> </span><span class="mi">2020</span><span class="p">}</span>
+</code></pre></div>
+<p><strong>Field sets:</strong> <code>compact</code> and <code>standard</code> as for <code>search_papers</code>. Bulk search
+has no <code>full</code> set, because Semantic Scholar rejects <code>tldr</code> there.</p>
+<!-- DOMAIN-EXAMPLE-search_papers_bulk-END -->
+
 <h2 id="get_paper"><code>get_paper</code><a class="headerlink" href="#get_paper" title="Permanent link">&para;</a></h2>
 <p><strong>Get Paper.</strong> Read-only. Reaches outside the server.</p>
 <p>Fetch full metadata for a single paper.</p>
@@ -2534,6 +2647,9 @@ a job handle to poll with <code>get_job_result</code>.</p>
 hand) holds the paper, matched by its DOI or arXiv ID, the record also
 carries <code>library</code>: the entry's <code>citekey</code> plus a <code>file_exists</code> flag
 checked when the call is made.</p>
+<p>A DOI Semantic Scholar does not hold is looked up in OpenAlex; its record
+comes back in the same shape with <code>source: "openalex"</code> and a null
+<code>paperId</code>.</p>
 <p>Draws on the shared Semantic Scholar rate budget.</p>
 <p><strong>Parameters</strong></p>
 <table>
@@ -2556,7 +2672,11 @@ checked when the call is made.</p>
 </table>
 <p><strong>Returns</strong></p>
 <p>A mapping with full paper metadata, or
-<code>{"error": "not_found", "identifier": "..."}</code> if not found. The
+<code>{"error": "not_found", "identifier": "..."}</code> if not found. A DOI
+Semantic Scholar does not hold returns OpenAlex's record with
+<code>source: "openalex"</code> and a null <code>paperId</code>; when OpenAlex refused
+that lookup, <code>{"error": "rate_limited" | "openalex_unavailable",
+"retryable": ..., "identifier": "..."}</code>. The
 mapping also carries <code>access_links</code>, labelled routes to the paper
 that the server itself never opens, when the paper has the
 identifiers a configured route needs. By default that is the
