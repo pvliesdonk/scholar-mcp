@@ -207,3 +207,13 @@ async def test_a_run_that_cannot_be_recorded_does_not_stop_the_others(
         assert await cache.get_sync_run("IEC") is not None
     finally:
         await cache.close()
+
+
+async def test_run_sync_records_the_removed_count(cache: ScholarCache) -> None:
+    """get_sync_status shows the rows a sync deleted, not only withdrawn (#646)."""
+    report = dataclasses.replace(_report("ISO", upstream_ref="ref-ISO"), removed=8597)
+    await run_sync([_FakeLoader("ISO", report=report)], cache)
+    row = await cache.get_sync_run("ISO")
+    assert row is not None
+    assert row["removed"] == 8597
+    assert row["withdrawn"] == 0

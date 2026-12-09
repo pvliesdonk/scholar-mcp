@@ -25,7 +25,7 @@ from ._record_types import (
 from ._standards_ranking import rank_standards
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -334,6 +334,7 @@ CREATE TABLE IF NOT EXISTS standards_sync_runs (
     updated       INTEGER NOT NULL,
     unchanged     INTEGER NOT NULL,
     withdrawn     INTEGER NOT NULL,
+    removed       INTEGER NOT NULL DEFAULT 0,
     errors        TEXT NOT NULL,
     started_at    REAL NOT NULL,
     finished_at   REAL NOT NULL
@@ -597,9 +598,50 @@ async def _apply_migrations(db: aiosqlite.Connection) -> None:
     await db.execute(
         "CREATE INDEX IF NOT EXISTS idx_standards_source ON standards(source)"
     )
+    async with db.execute("PRAGMA table_info(standards_sync_runs)") as cur:
+        run_cols = {row[1] for row in await cur.fetchall()}
+    if "removed" not in run_cols:
+        # The rows a sync deleted (#646); a run recorded before is read as 0.
+        await db.execute(
+            "ALTER TABLE standards_sync_runs "
+            "ADD COLUMN removed INTEGER NOT NULL DEFAULT 0"
+        )
     await db.execute("INSERT OR IGNORE INTO schema_version VALUES (2)")
     await _apply_repairs(db)
     await db.commit()
+
+
+# The columns get_sync_run and list_sync_runs read, in this order.
+_SYNC_RUN_KEYS = (
+    "body",
+    "upstream_ref",
+    "added",
+    "updated",
+    "unchanged",
+    "withdrawn",
+    "removed",
+    "errors",
+    "started_at",
+    "finished_at",
+)
+_SELECT_SYNC_RUNS = (
+    "SELECT body, upstream_ref, added, updated, unchanged, withdrawn, removed, "
+    "errors, started_at, finished_at FROM standards_sync_runs"
+)
+
+
+def _sync_run_dict(row: Sequence[Any]) -> dict[str, Any]:
+    """Map a ``standards_sync_runs`` row read with ``_SELECT_SYNC_RUNS``.
+
+    Args:
+        row: The row, in ``_SYNC_RUN_KEYS`` order.
+
+    Returns:
+        The sync run, keyed by column name, with ``errors`` decoded.
+    """
+    run = dict(zip(_SYNC_RUN_KEYS, row, strict=True))
+    run["errors"] = json.loads(run["errors"])
+    return run
 
 
 # Upsert for a standards row. A live write (synced_at NULL) never replaces a
@@ -1786,6 +1828,7 @@ class ScholarCache:
         errors: list[str],
         started_at: float,
         finished_at: float,
+        removed: int = 0,
     ) -> None:
         """Record (or replace) the latest sync run for *body*.
 
@@ -1800,13 +1843,15 @@ class ScholarCache:
             errors: Non-fatal error strings encountered this run.
             started_at: Unix timestamp (seconds) when the run started.
             finished_at: Unix timestamp (seconds) when the run finished.
+            removed: Number of synced records deleted because the upstream
+                dump no longer lists them.
         """
         async with self._writing() as db:
             await db.execute(
                 "INSERT OR REPLACE INTO standards_sync_runs ("
                 "body, upstream_ref, added, updated, unchanged, "
-                "withdrawn, errors, started_at, finished_at"
-                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "withdrawn, removed, errors, started_at, finished_at"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     body,
                     upstream_ref,
@@ -1814,6 +1859,7 @@ class ScholarCache:
                     updated,
                     unchanged,
                     withdrawn,
+                    removed,
                     json.dumps(errors),
                     started_at,
                     finished_at,
@@ -1828,30 +1874,16 @@ class ScholarCache:
 
         Returns:
             Dict with keys ``body``, ``upstream_ref``, ``added``,
-            ``updated``, ``unchanged``, ``withdrawn``, ``errors``,
-            ``started_at``, ``finished_at``.
+            ``updated``, ``unchanged``, ``withdrawn``, ``removed``,
+            ``errors``, ``started_at``, ``finished_at``.
         """
         db = _require_open(self._db)
         async with db.execute(
-            "SELECT body, upstream_ref, added, updated, unchanged, "
-            "withdrawn, errors, started_at, finished_at "
-            "FROM standards_sync_runs WHERE body = ?",
+            _SELECT_SYNC_RUNS + " WHERE body = ?",
             (body,),
         ) as cur:
             row = await cur.fetchone()
-        if row is None:
-            return None
-        return {
-            "body": row[0],
-            "upstream_ref": row[1],
-            "added": row[2],
-            "updated": row[3],
-            "unchanged": row[4],
-            "withdrawn": row[5],
-            "errors": json.loads(row[6]),
-            "started_at": row[7],
-            "finished_at": row[8],
-        }
+        return None if row is None else _sync_run_dict(row)
 
     async def list_sync_runs(self) -> list[dict[str, Any]]:
         """Return every recorded sync run, one per body.
@@ -1860,26 +1892,9 @@ class ScholarCache:
             List of dicts with the same shape as :meth:`get_sync_run`.
         """
         db = _require_open(self._db)
-        async with db.execute(
-            "SELECT body, upstream_ref, added, updated, unchanged, "
-            "withdrawn, errors, started_at, finished_at "
-            "FROM standards_sync_runs ORDER BY body"
-        ) as cur:
+        async with db.execute(_SELECT_SYNC_RUNS + " ORDER BY body") as cur:
             rows = await cur.fetchall()
-        return [
-            {
-                "body": r[0],
-                "upstream_ref": r[1],
-                "added": r[2],
-                "updated": r[3],
-                "unchanged": r[4],
-                "withdrawn": r[5],
-                "errors": json.loads(r[6]),
-                "started_at": r[7],
-                "finished_at": r[8],
-            }
-            for r in rows
-        ]
+        return [_sync_run_dict(r) for r in rows]
 
     # ------------------------------------------------------------------
     # Maintenance

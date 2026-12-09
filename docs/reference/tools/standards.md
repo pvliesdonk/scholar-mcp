@@ -175,7 +175,7 @@ When `full_text` is present, the response also reports `text_offset`,
 
 **Get Sync Status.** Read-only.
 
-Report the last standards sync run for each standards body. Returns `{"runs": [...]}`, one row per body with body, `upstream_ref`, added, updated, unchanged, withdrawn, errors (non-fatal error strings from the latest run; empty on success), `started_at` and `finished_at` (Unix seconds). runs is empty when no sync has run yet.
+Report the last standards sync run for each standards body. Returns `{"runs": [...]}`, one row per body with body, `upstream_ref`, added, updated, unchanged, withdrawn, removed (records deleted because the upstream source no longer lists them), errors (non-fatal error strings from the latest run; empty on success), `started_at` and `finished_at` (Unix seconds). runs is empty when no sync has run yet.
 
 **Parameters**
 
