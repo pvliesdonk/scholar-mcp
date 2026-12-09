@@ -965,12 +965,7 @@ async def test_get_book_by_work_reports_an_author_open_library_failed(
 
 @pytest.mark.parametrize("failure", _NO_ANSWER, ids=_NO_ANSWER_IDS)
 @pytest.mark.parametrize(
-    ("identifier", "edition_path"),
-    [
-        ("9780201633610", "/isbn/9780201633610.json"),
-        ("OL1429049M", "/books/OL1429049M.json"),
-    ],
-    ids=["isbn", "edition"],
+    "identifier", ["9780201633610", "OL1429049M"], ids=["isbn", "edition"]
 )
 @pytest.mark.respx(base_url=OL_BASE)
 async def test_get_book_does_not_cache_authors_open_library_failed(
@@ -978,9 +973,13 @@ async def test_get_book_does_not_cache_authors_open_library_failed(
     mcp: FastMCP,
     service: Service,
     identifier: str,
-    edition_path: str,
     failure: dict[str, Any],
 ) -> None:
+    edition_path = (
+        f"/books/{identifier}.json"
+        if identifier.startswith("OL")
+        else f"/isbn/{identifier}.json"
+    )
     respx_mock.get(edition_path).mock(
         return_value=httpx.Response(200, json=SAMPLE_EDITION_RESPONSE)
     )
