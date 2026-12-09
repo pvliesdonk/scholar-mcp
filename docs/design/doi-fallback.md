@@ -32,10 +32,10 @@ read through the cache `batch_resolve` already shares.
   `rate_limited` or `openalex_unavailable`.
 - `get_references` and `get_citations` stay `not_found`, because OpenAlex
   supplies no citation data here. When OpenAlex knows the DOI, the payload
-  adds a `hint` naming the paper's title and year and pointing at `get_paper`
-  for its metadata and at `search_papers` for an S2 record by title. A
-  refused OpenAlex lookup drops the hint and keeps the plain `not_found`.
-
+  adds a `hint` naming the paper's title and year and pointing at
+  `get_paper` for its metadata. It does not suggest a title search on S2:
+  for the case that prompted this, S2 returns only stub records. A refused
+  OpenAlex lookup drops the hint and keeps the plain `not_found`.
 - `batch_resolve` recognises a DOI the same way (`doi_of`); it used to fall
   back only for a `DOI:`-prefixed identifier.
 
