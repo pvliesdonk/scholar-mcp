@@ -2,6 +2,30 @@
 
 <!-- version list -->
 
+## 3.8.0-rc.0 (2026-12-09)
+
+### Features
+
+- add bulk paper search ordered by citations or date (#915)
+- make the docling-serve conversion timeout configurable (#916)
+- add records for NIST Cybersecurity White Papers (#917)
+- fall back to OpenAlex for a DOI Semantic Scholar does not hold (#923)
+
+### Bug Fixes
+
+- keep the Open Library pace within its unidentified rate limit (#899)
+- don't cache a book whose authors Open Library failed to answer (#900)
+- report an EPO server error as a retryable upstream error (#902)
+- report an IETF, W3C or NIST upstream failure instead of no result (#903)
+- report the records a sync deleted in get_sync_status (#904)
+- drop cached searches when a sync changes records (#905)
+- list the specifications a W3C record replaced (#906)
+- report a joint ISO/IEC or IEEE publication's joint body (#907)
+- report an ETSI edition on approval as a draft (#908)
+- report vlm_used from the conversion, not the configuration (#910)
+- match every word of a catalogue search, in any order (#911)
+- stop offering a sort that relevance search ignores (#912)
+
 ## 3.7.0 (2026-12-07)
 
 ### Features
