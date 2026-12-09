@@ -265,12 +265,11 @@ def _mock_vlm_result(respx_mock: respx.MockRouter, document: dict[str, object]) 
 @pytest.mark.parametrize(
     ("json_content", "vlm_used", "reason"),
     [
-        ({"texts": [_formula(""), _formula("")]}, False, "vlm_enrichment_failed"),
         ({"texts": [_formula(""), _formula("x^2")]}, True, None),
         ({"texts": [{"label": "text", "text": "prose"}]}, True, None),
         (None, True, None),
     ],
-    ids=["all-failed", "some-enriched", "nothing-to-enrich", "no-json"],
+    ids=["some-enriched", "nothing-to-enrich", "no-json"],
 )
 async def test_vlm_outcome_is_read_from_the_document(
     respx_mock: respx.MockRouter,
@@ -290,6 +289,46 @@ async def test_vlm_outcome_is_read_from_the_document(
 
     assert outcome == Conversion("# T & U", vlm_used=vlm_used, vlm_skip_reason=reason)
     assert outcome.md_name("p") == ("p_vlm.md" if vlm_used else "p.md")
+
+
+async def test_failed_enrichment_returns_a_standard_conversion(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """Every enrichment empty: the PDF is converted again without VLM (#604).
+
+    A failed request empties a code block too, so the VLM Markdown is not a
+    standard conversion and is not returned.
+    """
+    _mock_vlm_result(
+        respx_mock,
+        {
+            "md_content": "# T",
+            "json_content": {"texts": [_formula(""), {"label": "code", "text": ""}]},
+        },
+    )
+    standard = respx_mock.post("/v1/convert/file/async").mock(
+        return_value=httpx.Response(200, json={"task_id": "task-std"})
+    )
+    respx_mock.get("/v1/status/poll/task-std").mock(
+        return_value=httpx.Response(200, json={"task_status": "success"})
+    )
+    respx_mock.get("/v1/result/task-std").mock(
+        return_value=httpx.Response(
+            200, json={"document": {"md_content": "# T\n\n```\nprint(1)\n```"}}
+        )
+    )
+
+    outcome = await _vlm_client().convert_outcome(
+        b"%PDF-1.4 fake", "paper.pdf", use_vlm=True, poll_interval=0.0
+    )
+
+    assert standard.called
+    assert outcome == Conversion(
+        "# T\n\n```\nprint(1)\n```",
+        vlm_used=False,
+        vlm_skip_reason="vlm_enrichment_failed",
+    )
+    assert outcome.md_name("p") == "p.md"
 
 
 async def test_vlm_conversion_asks_for_the_json_document(

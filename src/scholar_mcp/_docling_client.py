@@ -301,7 +301,9 @@ class DoclingClient:
         docling keeps converting when a VLM request fails: the formula or
         figure is left without its enrichment, and the task still reports
         success (#604). So whether the enrichment ran is read from the
-        converted document, not from the configuration.
+        converted document, not from the configuration. A failed request
+        also empties a code block, so when every enrichment failed the PDF
+        is converted again without VLM and that conversion is returned.
 
         Args:
             pdf_bytes: Raw PDF bytes.
@@ -313,7 +315,11 @@ class DoclingClient:
             The Markdown with ``vlm_used`` and ``vlm_skip_reason``.
         """
         if use_vlm and self.vlm_available:
-            return await self._convert_vlm(pdf_bytes, filename, poll_interval)
+            outcome = await self._convert_vlm(pdf_bytes, filename, poll_interval)
+            if outcome.vlm_used:
+                return outcome
+            markdown = await self._convert_standard(pdf_bytes, filename, poll_interval)
+            return Conversion(markdown, False, outcome.vlm_skip_reason)
         reason = self.vlm_skip_reason(use_vlm)
         if reason:
             logger.warning("vlm_requested_but_skipped reason=%s", reason)
