@@ -2448,7 +2448,7 @@ wheels = [
 
 [[package]]
 name = "pvliesdonk-scholar-mcp"
-version = "3.8.0rc0"
+version = "3.8.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiosqlite" },
