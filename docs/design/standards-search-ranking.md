@@ -1,8 +1,9 @@
 # Standards search ranking
 
 `search_standards` ranks its results so that a query naming a standard
-without its revision or year finds the current edition first (#487). Every
-source matches by substring. Before this, each returned its first matches in
+without its revision or year finds the current edition first (#487). The live
+sources match by their own rules; the catalogue bodies match when every
+query word occurs in the identifier or the title (#820). Before this, each returned its first matches in
 storage or upstream order: `27001` against ISO returned the 2005 edition and
 two 2013 corrigenda, and the 2022 edition was not among the first three.
 

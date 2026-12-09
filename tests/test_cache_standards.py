@@ -11,7 +11,7 @@ import aiosqlite
 import pytest
 
 from scholar_mcp import _cache as _cache_mod
-from scholar_mcp._cache import ScholarCache
+from scholar_mcp._cache import ScholarCache, _synced_search_words
 from scholar_mcp._record_types import StandardRecord
 
 SAMPLE_STANDARD: StandardRecord = {
@@ -639,3 +639,85 @@ async def test_clear_standards_search_drops_every_cached_search(
     assert await cache.clear_standards_search() == 2
     assert await cache.get_standards_search("a") is None
     assert await cache.get_standards_search("b") is None
+
+
+_EN_DASH = chr(0x2013)
+_EM_DASH = chr(0x2014)
+
+_IEC_62443: StandardRecord = {
+    "identifier": "IEC 62443-3-3:2013",
+    "title": (
+        f"Industrial communication networks {_EN_DASH} Network and system security"
+        f" {_EN_DASH} Part 3-3: System security requirements and security levels"
+    ),
+    "body": "IEC",
+    "status": "published",
+    "full_text_available": False,
+}
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "industrial communication networks security",
+        "security industrial communication networks",
+        "62443 security levels",
+        "networks - network and system",
+        f"networks {_EM_DASH} network and system",
+        "  Industrial   security  ",
+    ],
+    ids=[
+        "all-words",
+        "any-order",
+        "identifier-and-title",
+        "hyphen",
+        "em-dash",
+        "spaces",
+    ],
+)
+async def test_search_synced_standards_matches_every_word(
+    tmp_path: Path, query: str
+) -> None:
+    """Each word may occur in the identifier or the title, in any order (#820)."""
+    cache = ScholarCache(tmp_path / "c.db")
+    await cache.open()
+    await cache.set_standard(
+        _IEC_62443["identifier"], _IEC_62443, source="IEC", synced=True
+    )
+    results = await cache.search_synced_standards(query)
+    await cache.close()
+    assert [r["identifier"] for r in results] == ["IEC 62443-3-3:2013"]
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["industrial communication railway", "62443 quality", "100%", "under_score"],
+    ids=["missing-word", "missing-in-both-fields", "percent", "underscore"],
+)
+async def test_search_synced_standards_needs_every_word(
+    tmp_path: Path, query: str
+) -> None:
+    """A word in neither field, or a LIKE wildcard, matches nothing."""
+    cache = ScholarCache(tmp_path / "c.db")
+    await cache.open()
+    await cache.set_standard(
+        _IEC_62443["identifier"], _IEC_62443, source="IEC", synced=True
+    )
+    results = await cache.search_synced_standards(query)
+    await cache.close()
+    assert results == []
+
+
+@pytest.mark.parametrize(
+    ("query", "words"),
+    [
+        ("industrial  communication", ["industrial", "communication"]),
+        (f"networks {_EN_DASH} security", ["networks", "security"]),
+        (f"62443{_EN_DASH}3-3", ["62443-3-3"]),
+        (f"{_EM_DASH} -", []),
+    ],
+    ids=["spaces", "lone-dash", "dash-in-word", "no-words"],
+)
+def test_synced_search_words(query: str, words: list[str]) -> None:
+    """Whitespace separates words; dashes fold to '-'; punctuation alone drops."""
+    assert _synced_search_words(query) == words

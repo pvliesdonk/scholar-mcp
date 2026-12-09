@@ -71,9 +71,10 @@ Google Books: ISBNs, work and edition IDs, title and author search,
 recommendations, chapters as paper records, and why an excerpt is not the
 book's text. `scholar-standards` covers technical standards: resolving a
 citation, which bodies are asked live and which come from the catalogue,
-partial answers, editions, full text, and library copies. It states the
-current multi-word matching for the catalogue bodies (#820), so the fix
-for #820 updates this skill in the same pull request.
+partial answers, editions, full text, and library copies. It states how
+a multi-word query matches the catalogue bodies (every word, any order,
+#820), so a change to that matching updates the skill in the same pull
+request.
 
 `scholar-delegation`
 ([#861](https://github.com/pvliesdonk/scholar-mcp/issues/861)) is an

@@ -125,19 +125,60 @@ _STANDARD_SEARCH_TTL = 30 * 86400  # 30 days — standards are effectively appen
 # tens of thousands of synced rows; SQL orders them by the coarse ranking keys
 # so the candidates kept are the ones the exact ranking would put first.
 _SYNCED_SEARCH_CANDIDATES = 500
+# A synced row's identifier and title with en and em dashes read as "-", so a
+# word copied from one title matches a sibling written with the other (#820).
+_FOLDED_IDENTIFIER = "replace(replace(identifier, '\u2013', '-'), '\u2014', '-')"
+_FOLDED_TITLE = (
+    "replace(replace(json_extract(data, '$.title'), '\u2013', '-'), '\u2014', '-')"
+)
+# Every query word must occur in the identifier or the title, in any order.
+_SYNCED_SEARCH_WORD = (
+    f"({_FOLDED_IDENTIFIER} LIKE ? ESCAPE '\\' OR {_FOLDED_TITLE} LIKE ? ESCAPE '\\')"
+)
 _SYNCED_SEARCH_SQL = (
     "SELECT data FROM standards WHERE synced_at IS NOT NULL"
     " AND (? IS NULL OR source = ?)"
-    " AND (identifier LIKE ? ESCAPE '\\'"
-    " OR json_extract(data, '$.title') LIKE ? ESCAPE '\\')"
+    " AND {words}"
     " ORDER BY identifier = ? COLLATE NOCASE DESC,"
-    " identifier LIKE ? ESCAPE '\\' DESC,"
+    f" {_FOLDED_IDENTIFIER} LIKE ? ESCAPE '\\' DESC,"
     " CASE json_extract(data, '$.status')"
     " WHEN 'published' THEN 0 WHEN 'superseded' THEN 2"
     " WHEN 'withdrawn' THEN 3 ELSE 1 END,"
     " json_extract(data, '$.published_date') DESC"
     " LIMIT ?"
 )
+_DASHES = str.maketrans({"\u2013": "-", "\u2014": "-"})
+
+
+def _like_pattern(text: str) -> str:
+    """Return a LIKE pattern matching *text* anywhere, wildcards escaped.
+
+    Args:
+        text: The literal text.
+
+    Returns:
+        ``%text%`` with ``\\``, ``%`` and ``_`` escaped.
+    """
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def _synced_search_words(query: str) -> list[str]:
+    """Split a standards query into the words a synced row must contain.
+
+    Words are separated by whitespace; en and em dashes read as ``-``, and
+    a word with no letter or digit (a lone dash) is dropped.
+
+    Args:
+        query: The caller's query.
+
+    Returns:
+        The words, in query order; empty when the query has none.
+    """
+    words = query.translate(_DASHES).split()
+    return [word for word in words if any(ch.isalnum() for ch in word)]
+
+
 # Emptying the standards search cache: a repair registers it whenever cached
 # results no longer match what a fresh search would return.
 _CLEAR_STANDARDS_SEARCH = "DELETE FROM standards_search"
@@ -588,6 +629,9 @@ _REPAIRS: dict[str, str] = {
         "AND json_extract(data, '$.body') = 'ETSI'"
     ),
     "651_standards_search_results": _CLEAR_STANDARDS_SEARCH,
+    # A multi-word query matched the synced bodies as one substring; it now
+    # matches each word, so a cached search returns fewer rows than a new one.
+    "820_standards_search_results": _CLEAR_STANDARDS_SEARCH,
 }
 
 
@@ -1621,11 +1665,13 @@ class ScholarCache:
         source: str | None = None,
         limit: int = 10,
     ) -> list[StandardRecord]:
-        """Full-text search over synced standards using SQL LIKE.
+        """Search synced standards for every word of *query*.
 
-        Searches the ``identifier`` and ``title`` fields of all synced rows
-        (``synced_at IS NOT NULL``). Case-insensitive on ASCII because SQLite
-        LIKE is case-insensitive for ASCII by default.
+        A synced row (``synced_at IS NOT NULL``) matches when each word
+        (:func:`_synced_search_words`) occurs in its ``identifier`` or its
+        ``title``, in any order and either field, with en and em dashes
+        read as ``-`` (#820). Case-insensitive on ASCII because SQLite LIKE
+        is case-insensitive for ASCII by default.
 
         The matches come back ranked, current edition first
         (:func:`~scholar_mcp._standards_ranking.rank_standards`). SQL orders
@@ -1633,9 +1679,10 @@ class ScholarCache:
         ``_SYNCED_SEARCH_CANDIDATES`` are ranked exactly.
 
         Args:
-            query: Substring to match against the identifier column and the
+            query: Words to match against the identifier column and the
                 title field (via json_extract). ``%`` and ``_`` in the query
-                are treated as literals, not LIKE wildcards.
+                are treated as literals, not LIKE wildcards. A query with no
+                word matches every synced row.
             source: Optional body filter (``"ISO"``, ``"IEC"``, …). Pass
                 ``None`` to search all synced bodies.
             limit: Maximum number of results.
@@ -1644,19 +1691,22 @@ class ScholarCache:
             List of matching ``StandardRecord`` dicts, ranked.
         """
         db = _require_open(self._db)
-        escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        pattern = f"%{escaped}%"
-        # In placeholder order: the body filter, the match, the ordering.
+        words = _synced_search_words(query)
+        whole = " ".join(words)
+        # In placeholder order: the body filter, each word twice, the ordering.
         params = (
             source,
             source,
-            pattern,
-            pattern,
-            query.strip(),
-            pattern,
+            *(pattern for word in words for pattern in (_like_pattern(word),) * 2),
+            whole,
+            _like_pattern(whole),
             max(limit, _SYNCED_SEARCH_CANDIDATES),
         )
-        async with db.execute(_SYNCED_SEARCH_SQL, params) as cur:
+        # Only constant fragments are joined; the words travel as parameters.
+        sql = _SYNCED_SEARCH_SQL.format(
+            words=" AND ".join([_SYNCED_SEARCH_WORD] * len(words)) or "1"
+        )
+        async with db.execute(sql, params) as cur:
             rows = await cur.fetchall()
         records = [standard_in_current_shape(json.loads(row[0])) for row in rows]
         return rank_standards(records, query)[:limit]

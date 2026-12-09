@@ -815,6 +815,30 @@ async def test_repair_drops_etsi_rows_cached_before_on_approval(
         await upgraded.close()
 
 
+async def test_repair_drops_searches_cached_before_all_word_matching(
+    tmp_path: Path,
+) -> None:
+    """#820: a cached multi-word search may miss rows every word now finds."""
+    import aiosqlite
+
+    db_path = tmp_path / "standards.db"
+    old = ScholarCache(db_path)
+    await old.open()
+    await old.set_standards_search("industrial security", [])
+    await old.close()
+
+    async with aiosqlite.connect(db_path) as db:
+        await db.execute("DELETE FROM repairs WHERE name LIKE '820_%'")
+        await db.commit()
+
+    upgraded = ScholarCache(db_path)
+    await upgraded.open()
+    try:
+        assert await upgraded.get_standards_search("industrial security") is None
+    finally:
+        await upgraded.close()
+
+
 async def test_repair_drops_w3c_rows_cached_before_supersedes(
     tmp_path: Path,
 ) -> None:
@@ -1199,6 +1223,7 @@ async def test_every_registered_repair_is_valid_sql(cache: ScholarCache) -> None
         "643_live_relaton_rows",
         "651_live_etsi_rows",
         "651_standards_search_results",
+        "820_standards_search_results",
     }
     for statement in _REPAIRS.values():
         await _conn(cache).execute(f"EXPLAIN {statement}")
