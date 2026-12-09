@@ -232,3 +232,4 @@ redirector
 Citavi
 Paperpile
 CPython
+Cybersecurity
