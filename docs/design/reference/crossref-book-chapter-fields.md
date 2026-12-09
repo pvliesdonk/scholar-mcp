@@ -55,6 +55,8 @@ journal fields; [CrossRef work journal fields](crossref-works.md) does.
 - Does not cover: citation lists, licences, abstracts, rate limits beyond the
   headers noted below, or other record types (`book-section`,
   `reference-entry`).
+  The rate limits per pool and request type are in
+  [Crossref search, batch lookup, references, citations and rate limits](crossref-search-and-limits.md).
 - Depended on by: `_enricher_crossref_chapter.py` (#67), which maps a
   chapter and its parent onto `chapter_info`; see
   [CrossRef book chapters](../crossref-book-chapters.md). #593 will read

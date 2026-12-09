@@ -14,6 +14,18 @@ sources:
     title: OpenAlex docs, "Work object"
     resource: https://github.com/ourresearch/openalex-docs/blob/8cec9dba1ee17af56e5de4666f63650a02fb798b/api-entities/works/work-object/README.md
     accessed: 2026-09-28
+  - id: work-attrs
+    title: 'OpenAlex help, "Works: Attributes"'
+    resource: https://help.openalex.org/data/works/attributes.md
+    accessed: 2026-12-09
+  - id: filtering
+    title: OpenAlex help, "Filter"
+    resource: https://help.openalex.org/api/filtering.md
+    accessed: 2026-12-09
+  - id: deprecations
+    title: OpenAlex help, "Deprecations"
+    resource: https://help.openalex.org/api/deprecations.md
+    accessed: 2026-12-09
 ---
 
 # OpenAlex work objects
@@ -38,6 +50,11 @@ them; `batch_resolve`'s DOI fallback maps a whole work onto the S2 field names
 
 - `title` is exactly the same as `display_name`. [source: work-object]
   [pins: tests/test_tools_utility.py::test_openalex_fallback_compact_has_exactly_the_compact_keys]
+- `title` may be null, for about 2.3 million of roughly 465 million works.
+  [source: work-attrs]
+- The `work-object` source above is the archived `ourresearch/openalex-docs`
+  repository; the current field dictionary is the help site's "Works:
+  Attributes" page. [source: work-attrs]
 - `publication_year` is an integer year; `cited_by_count` is the integer
   number of works citing this one. [source: work-object]
   [pins: tests/test_tools_utility.py::test_openalex_fallback_compact_has_exactly_the_compact_keys]
@@ -60,11 +77,18 @@ them; `batch_resolve`'s DOI fallback maps a whole work onto the S2 field names
   `"2919115771"`. [source: work-object] [observed: `curl
   https://api.openalex.org/works/doi:10.1038/nature14539` on 2026-09-28]
   The mapper converts it to a string either way.
+- The current dictionary lists the `ids` keys `openalex`, `doi`, `mag`,
+  `pmid`, `pmcid`, plus `isbn` on books, and no `arxiv`. A live work did carry
+  `ids.arxiv` (`https://arxiv.org/abs/1706.03762`), and `ids.arxiv` is a
+  filter key. [source: work-attrs] [source: filtering] [observed: keyless
+  `GET /works/doi:10.48550/arXiv.1706.03762` on 2026-12-09]
 
 ### Authors, abstract and references
 
-- `authorships` is a list of authorship objects, limited to the first 100
-  authors; each carries `author.display_name`. [source: work-object]
+- `authorships` is a list of authorship objects; each carries
+  `author.display_name`. [source: work-object] The 100-author limit holds only
+  in list responses; the single-work endpoint returns up to 5,000, and
+  `is_authors_truncated` flags truncation. [source: work-attrs]
   [pins: tests/test_tools_utility.py::test_openalex_fallback_standard_maps_authors_ids_and_abstract]
 - OpenAlex publishes no plain-text abstract, only `abstract_inverted_index`,
   which maps each word to its positions in the text. Coverage falls with age:
@@ -75,8 +99,10 @@ them; `batch_resolve`'s DOI fallback maps a whole work onto the S2 field names
   [observed: `curl https://api.openalex.org/works/doi:10.1038/nature14539`
   on 2026-09-28]
 - `referenced_works` lists the OpenAlex IDs this work cites.
-  `referenced_works_count` appears in live records but has no entry in the
-  work-object docs. [source: work-object] [observed: the same request]
+  `referenced_works_count`, the length of `referenced_works`, appeared in
+  live records before the archived docs described it; the current dictionary
+  has an entry for it. [source: work-object] [source: work-attrs]
+  [observed: the same request]
   [pins: tests/test_tools_utility.py::test_openalex_fallback_full_takes_only_a_pdf_url]
 
 ### Open access
@@ -88,8 +114,16 @@ them; `batch_resolve`'s DOI fallback maps a whole work onto the S2 field names
   in the live record `oa_url` was a HAL landing page, not a PDF.
   [observed: the same request]
   [pins: tests/test_tools_utility.py::test_openalex_fallback_full_takes_only_a_pdf_url]
-- `open_access.oa_status` is a lowercase string such as `green`.
-  [observed: the same request]
+- `open_access.oa_status` is one of `diamond`, `gold`, `green`, `hybrid`,
+  `bronze`, `closed`. [source: work-attrs] [observed: `green` in the same
+  request]
+
+### The default works view
+
+- Since 7 December 2026 the default works view hides components and data
+  series, and since 19 November 2026 it hides pulled works. `/works/W...`
+  still answers for a hidden work, and the `doi`, `pmid` and `arxiv` filters
+  find it. [source: deprecations]
 
 ## Where this project departs from the subject
 
@@ -102,6 +136,5 @@ the S2 records this project stores (`"GREEN"`).
 
 ## Not covered
 
-- Whether the S2 `openAccessPdf.status` vocabulary matches OpenAlex's
-  `oa_status` values beyond `green`. [unverified] The S2 reference has no
-  claim for it.
+- Whether S2's `openAccessPdf.status` vocabulary matches OpenAlex's six
+  `oa_status` values. [unverified] The S2 reference has no claim for it.

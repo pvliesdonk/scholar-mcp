@@ -4,6 +4,22 @@ Newest first. One entry per research pass.
 
 ## 2026-12-09
 
+### OpenAlex and Crossref as alternatives to S2
+
+For #926. Two new pages,
+[OpenAlex search, lookup, citation graph and budget](openalex-search-and-graph.md)
+and
+[Crossref search, batch lookup, references, citations and rate limits](crossref-search-and-limits.md),
+written from the vendors' help pages and swagger, and from a keyless probe of
+12 known papers and 4 queries against both APIs. Each page then went through
+an independent refute pass. The pass corrected the scope of OpenAlex's keyless
+budget: a burst of `429 Insufficient budget` came while budget remained, and
+its cause is unverified. It also found that Crossref's `query.title` still
+works. [OpenAlex API keys and limits](openalex-auth.md) was refreshed with the
+costs per call, the lower per-second limits since 27 June 2026, and the
+deprecated `mailto` pool. [OpenAlex work objects](openalex-works.md) gained
+the current field dictionary's corrections and the 2026 default-view changes.
+
 ### Semantic Scholar API: stub records for *Deep learning*
 
 [Semantic Scholar API](semantic-scholar-api.md) gains "A DOI S2 holds no
