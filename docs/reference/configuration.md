@@ -432,6 +432,7 @@ for `s2_key_forbidden` on real tool calls.
 |---|---|---|---|
 | `SCHOLAR_MCP_DOCLING_URL` | (none) | No | Base URL of a running docling-serve instance for PDF conversion (such as http://localhost:5001). When unset, PDF conversion tools return an error. |
 | `SCHOLAR_MCP_DOCLING_API_KEY` | (none) | No | API key for a docling-serve instance that requires one (its DOCLING_SERVE_API_KEY), sent as the X-Api-Key header on every request to it. Leave unset for an instance without a key. |
+| `SCHOLAR_MCP_DOCLING_TIMEOUT_S` | `600.0` | No | Seconds to wait for docling-serve to finish one PDF conversion, queueing included, before the tool reports a failure. Raise it for a slow or shared docling-serve, such as a CPU-only instance with one worker. |
 | `SCHOLAR_MCP_VLM_API_URL` | (none) | No | OpenAI-compatible VLM endpoint for formula and figure enrichment during PDF conversion. |
 | `SCHOLAR_MCP_VLM_API_KEY` | (none) | No | API key for the VLM endpoint. |
 | `SCHOLAR_MCP_VLM_MODEL` | `gpt-4o` | No | Model name to use with the VLM endpoint. |

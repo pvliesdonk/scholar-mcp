@@ -298,6 +298,7 @@ def _build_docling(
         vlm_api_key=config.vlm_api_key,
         vlm_model=config.vlm_model,
         vlm_params=parse_vlm_params(config.vlm_params),
+        timeout_s=config.docling_timeout_s,
     )
     logger.info(
         "docling_configured url=%s api_key=%s vlm_available=%s vlm_model=%s",
