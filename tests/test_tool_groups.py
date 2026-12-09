@@ -39,7 +39,7 @@ async def test_every_domain_tool_has_one_known_group(server: FastMCP) -> None:
         if getattr(t, "fn", None) is not None
         and t.fn.__module__.startswith("scholar_mcp._tools_")  # type: ignore[attr-defined]
     ]
-    assert len(tools) == 28
+    assert len(tools) == 29
     for tool in tools:
         groups = {
             tag.removeprefix("group:") for tag in tool.tags if tag.startswith("group:")

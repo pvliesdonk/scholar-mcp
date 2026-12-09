@@ -216,6 +216,7 @@ async def test_semantic_scholar_tools_advertise_the_shared_budget(
     """
     s2_tools = {
         "search_papers",
+        "search_papers_bulk",
         "get_paper",
         "get_author",
         "get_citations",

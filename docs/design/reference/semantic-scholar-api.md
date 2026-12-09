@@ -180,6 +180,60 @@ throttle policy.
   production `search_papers`, 2026-12-06] The hint is worded for that case
   ("if these are not the papers you meant").
 
+### Bulk search
+
+`search_papers_bulk` (#831) is written from these. Observations marked
+"direct" are keyed calls to `/paper/search/bulk` made on 2026-12-09 while
+designing it.
+
+- The query "will be matched against the paper's title and abstract. All
+  terms are stemmed in English. By default all terms in the query must be
+  present in the paper." It takes `+`, `|`, `-`, `"` for a phrase, `*` for a
+  prefix, parentheses, and `~N` for edit or phrase distance.
+  [source: graph-swagger-search]
+- `sort` is `field:order` over `paperId`, `publicationDate` or
+  `citationCount`; the default is `paperId:asc`, ties break by `paperId`,
+  papers without the sort value come last, and only the default order is
+  safe against data changing while paging. [source: graph-swagger-search]
+  [pins: tests/test_tools_search.py::test_search_papers_bulk_sends_sort_and_filters,
+  tests/test_tools_search.py::test_search_papers_bulk_unsorted_sends_no_sort]
+- A call answers with up to 1,000 papers, an estimated `total` and a
+  continuation `token` when more match. [source: graph-swagger-search]
+  `limit=10` still returned 1,000 papers; the token's second page held
+  1,000 more, none repeated. [observed: direct, 2026-12-09]
+  The tool therefore slices the page itself: `next_offset` comes back with
+  the token that named the page, and S2's next token alone at the page end.
+  Each slice is a fresh request for the whole page.
+  [pins: tests/test_tools_search.py::test_search_papers_bulk_pages_through_the_answer,
+  tests/test_tools_search.py::test_search_papers_bulk_keeps_the_token_while_slicing_its_page]
+- `tldr` is rejected: `400 {"error":"Unrecognized or unsupported fields:
+  [tldr]"}`. [observed: direct, 2026-12-09] So the tool offers only the
+  `compact` and `standard` field sets.
+  [pins: tests/test_tools_search.py::test_search_papers_bulk_never_asks_for_tldr]
+- Size per paper on a 1,000-paper page: `compact` 226 bytes (226,049
+  bytes, 2.7 s), `standard` 1,972 bytes (1,972,337 bytes, 3.1 s), for
+  `differential privacy`. Relevance search's `standard` page of 100 was
+  2,171 bytes per paper. [observed: direct, 2026-12-09]
+- `year`, `minCitationCount` and `publicationDateOrYear` filtered every
+  returned paper (`year=2020-2021`: 1,000 of 1,000; `minCitationCount=500`:
+  90 of 90; `year=2023`: 1,000 of 1,000). `fieldsOfStudy=Medicine` returned
+  papers of which 342 of 1,000 carried that field, and `venue=Nature`
+  returned none where relevance search returned 2,504. [observed: direct,
+  2026-12-09] The tool offers neither of those two filters.
+- An unquoted query of several words drifts off topic under a citation
+  sort, because every word may appear anywhere: `software bill of
+  materials` matched an estimated 1,257 papers and led with *Firewalls and
+  Internet Security* (2003, 657 citations); 1 of its top 20 was in relevance
+  search's top 100. Quoted, `"software bill of materials"` matched 286 and
+  led with SBOM papers (121, 104, 62 citations). [observed: direct,
+  2026-12-09] The tool adds a `hint` to quote the phrase when a query of
+  several words uses no query syntax, on a first call only; it makes no
+  second request to check.
+  [pins: tests/test_tools_search.py::test_bulk_phrase_hint]
+- The keyed limit counts requests across all endpoints (Rate limits and
+  refusals, above), so one bulk call of 1,000 papers costs the budget what
+  one relevance call of 100 does. [source: product] [source: tutorial]
+
 ### Graph endpoint shape
 
 - Paper search offers `minCitationCount`, while

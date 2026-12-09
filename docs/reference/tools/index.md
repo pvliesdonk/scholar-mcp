@@ -16,6 +16,7 @@ Every tool runs with the server's own privileges; the [security model](../../sec
 | Group | Tool | Title | Does |
 |---|---|---|---|
 | Papers | [`search_papers`](papers.md#search_papers) | Search Papers | Search Semantic Scholar for papers matching a query, ranked by relevance. |
+| Papers | [`search_papers_bulk`](papers.md#search_papers_bulk) | Search Papers in Bulk | Find papers whose title or abstract contains the query, most cited or newest first. |
 | Papers | [`get_paper`](papers.md#get_paper) | Get Paper | Fetch full metadata for a single paper. |
 | Papers | [`get_author`](papers.md#get_author) | Get Author | Fetch author profile and publications, or search by name. |
 | Citation graph | [`get_citations`](citation-graph.md#get_citations) | Get Citations | Fetch papers that cite the given paper (forward citations). |

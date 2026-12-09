@@ -19,7 +19,11 @@ from fastmcp_pvl_core import Jobs, JobsConfig, register_job_tools
 from mcp.types import TextContent
 
 from scholar_mcp._record_types import PaperRecord
-from scholar_mcp._tools_search import _long_query_hint, register_search_tools
+from scholar_mcp._tools_search import (
+    _bulk_phrase_hint,
+    _long_query_hint,
+    register_search_tools,
+)
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
 
@@ -82,6 +86,215 @@ async def test_search_papers_sends_no_sort(
     assert "sort" not in params
     assert params["minCitationCount"] == "10"
     assert "sort" not in tools["search_papers"].input_schema["properties"]
+
+
+# Continuation tokens are opaque strings; named so the asserts read as such.
+_FIRST_CONTINUATION = "TOKEN1"
+_PAGE_TWO = "PAGE2"
+
+
+def _bulk_papers(count: int) -> list[dict[str, Any]]:
+    """Return *count* minimal bulk-search papers, ``b0`` upward."""
+    return [{"paperId": f"b{i}", "citationCount": count - i} for i in range(count)]
+
+
+@pytest.mark.respx(base_url=S2_BASE)
+@pytest.mark.parametrize(
+    ("sort", "sent"),
+    [("citations", "citationCount:desc"), ("newest", "publicationDate:desc")],
+)
+async def test_search_papers_bulk_sends_sort_and_filters(
+    respx_mock: respx.MockRouter, mcp: FastMCP, sort: str, sent: str
+) -> None:
+    """The order, the filters and the continuation token reach bulk search (#831)."""
+    route = respx_mock.get("/paper/search/bulk").mock(
+        return_value=httpx.Response(200, json={"data": [], "total": 0})
+    )
+    async with Client(mcp) as client:
+        await client.call_tool(
+            "search_papers_bulk",
+            {
+                "query": '"software bill of materials"',
+                "sort": sort,
+                "year_start": 2020,
+                "min_citations": 5,
+                "token": _FIRST_CONTINUATION,
+            },
+        )
+    params = dict(parse_qsl(route.calls.last.request.url.query.decode()))
+    assert params["query"] == '"software bill of materials"'
+    assert params["sort"] == sent
+    assert params["year"] == "2020-"
+    assert params["minCitationCount"] == "5"
+    assert params["token"] == _FIRST_CONTINUATION
+    assert "limit" not in params
+
+
+@pytest.mark.respx(base_url=S2_BASE)
+async def test_search_papers_bulk_unsorted_sends_no_sort(
+    respx_mock: respx.MockRouter, mcp: FastMCP
+) -> None:
+    """``sort="none"`` leaves S2's default paperId order, the one stable under paging."""
+    route = respx_mock.get("/paper/search/bulk").mock(
+        return_value=httpx.Response(200, json={"data": [], "total": 0})
+    )
+    async with Client(mcp) as client:
+        await client.call_tool("search_papers_bulk", {"query": "sbom", "sort": "none"})
+    params = dict(parse_qsl(route.calls.last.request.url.query.decode()))
+    assert "sort" not in params
+
+
+@pytest.mark.respx(base_url=S2_BASE)
+async def test_search_papers_bulk_never_asks_for_tldr(
+    respx_mock: respx.MockRouter, mcp: FastMCP
+) -> None:
+    """Bulk search rejects ``tldr`` with a 400, so no field set offered asks for it."""
+    route = respx_mock.get("/paper/search/bulk").mock(
+        return_value=httpx.Response(200, json={"data": [], "total": 0})
+    )
+    async with Client(mcp) as client:
+        tools = {tool.name: tool for tool in await client.list_tools()}
+        offered = tools["search_papers_bulk"].input_schema["properties"]["fields"]
+        for preset in offered["enum"]:
+            await client.call_tool(
+                "search_papers_bulk", {"query": "sbom", "fields": preset}
+            )
+    assert set(offered["enum"]) == {"compact", "standard"}
+    for call in route.calls:
+        params = dict(parse_qsl(call.request.url.query.decode()))
+        assert "tldr" not in params["fields"].split(",")
+
+
+@pytest.mark.respx(base_url=S2_BASE)
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        ({"limit": 20}, ("b0", 20, 20, None)),
+        ({"limit": 20, "offset": 40}, ("b40", 20, 60, None)),
+        ({"limit": 50, "offset": 980}, ("b980", 20, None, "NEXT")),
+        ({"limit": 5000}, ("b0", 1000, None, "NEXT")),
+    ],
+    ids=["first-slice", "middle-slice", "page-end", "capped"],
+)
+async def test_search_papers_bulk_pages_through_the_answer(
+    respx_mock: respx.MockRouter,
+    mcp: FastMCP,
+    arguments: dict[str, int],
+    expected: tuple[str, int, int | None, str | None],
+) -> None:
+    """A call returns its slice of S2's 1,000 papers, then hands on the token (#831)."""
+    respx_mock.get("/paper/search/bulk").mock(
+        return_value=httpx.Response(
+            200, json={"data": _bulk_papers(1000), "total": 21316, "token": "NEXT"}
+        )
+    )
+    async with Client(mcp) as client:
+        result = await client.call_tool(
+            "search_papers_bulk", {"query": "privacy", **arguments}
+        )
+    data = json.loads(result.content[0].text)
+    first, count, next_offset, token = expected
+    assert data["data"][0]["paperId"] == first
+    assert len(data["data"]) == count
+    assert data["total"] == 21316
+    assert data.get("next_offset") == next_offset
+    assert data.get("token") == token
+
+
+@pytest.mark.respx(base_url=S2_BASE)
+async def test_search_papers_bulk_keeps_the_token_while_slicing_its_page(
+    respx_mock: respx.MockRouter, mcp: FastMCP
+) -> None:
+    """Slicing a page read with a token hands that token back with next_offset.
+
+    Without it, the next call (``offset`` alone) would read the first 1,000
+    matches again instead of the page the token named.
+    """
+    route = respx_mock.get("/paper/search/bulk").mock(
+        return_value=httpx.Response(
+            200, json={"data": _bulk_papers(1000), "total": 5000, "token": "PAGE3"}
+        )
+    )
+    async with Client(mcp) as client:
+        result = await client.call_tool(
+            "search_papers_bulk",
+            {"query": "privacy budget", "token": _PAGE_TWO, "offset": 20},
+        )
+    data = json.loads(result.content[0].text)
+    params = dict(parse_qsl(route.calls.last.request.url.query.decode()))
+    assert params["token"] == _PAGE_TWO
+    assert data["data"][0]["paperId"] == "b20"
+    assert data["next_offset"] == 40
+    assert data["token"] == _PAGE_TWO
+    assert "hint" not in data, "a continuation repeats a query already hinted"
+
+
+@pytest.mark.respx(base_url=S2_BASE)
+async def test_search_papers_bulk_hints_on_a_first_unquoted_call(
+    respx_mock: respx.MockRouter, mcp: FastMCP
+) -> None:
+    """The phrase hint reaches the result of a first call with a loose query."""
+    respx_mock.get("/paper/search/bulk").mock(
+        return_value=httpx.Response(200, json={"data": [], "total": 1257})
+    )
+    async with Client(mcp) as client:
+        result = await client.call_tool(
+            "search_papers_bulk", {"query": "software bill of materials"}
+        )
+    assert "quoted as a phrase" in json.loads(result.content[0].text)["hint"]
+
+
+@pytest.mark.respx(base_url=S2_BASE)
+async def test_search_papers_bulk_last_page_carries_no_token(
+    respx_mock: respx.MockRouter, mcp: FastMCP
+) -> None:
+    """When S2 sends no token, the last slice says nothing more is there."""
+    respx_mock.get("/paper/search/bulk").mock(
+        return_value=httpx.Response(200, json={"data": _bulk_papers(30), "total": 30})
+    )
+    async with Client(mcp) as client:
+        result = await client.call_tool(
+            "search_papers_bulk", {"query": "privacy", "limit": 50}
+        )
+    data = json.loads(result.content[0].text)
+    assert len(data["data"]) == 30
+    assert "next_offset" not in data
+    assert "token" not in data
+
+
+@pytest.mark.parametrize(
+    ("query", "hinted"),
+    [
+        ("software bill of materials", True),
+        ('"software bill of materials"', False),
+        ('"large language model" hallucination', False),
+        ("sbom", False),
+        ("SBOM | CycloneDX", False),
+        ("privacy -differential", False),
+        ("+privacy budget", False),
+        ("(fish ladder) outflow", False),
+        ("zero-knowledge proof", True),
+    ],
+)
+def test_bulk_phrase_hint(query: str, hinted: bool) -> None:
+    """Only an unquoted query of several words is advised to quote its concept."""
+    hint = _bulk_phrase_hint(query)
+    assert (hint is not None) == hinted
+    if hint:
+        assert "search_papers_bulk" in hint
+
+
+@pytest.mark.respx(base_url=S2_BASE)
+async def test_search_papers_bulk_upstream_error_is_a_payload(
+    respx_mock: respx.MockRouter, mcp: FastMCP
+) -> None:
+    """An S2 error reaches the model as the shared upstream-error payload."""
+    respx_mock.get("/paper/search/bulk").mock(return_value=httpx.Response(400))
+    async with Client(mcp) as client:
+        result = await client.call_tool("search_papers_bulk", {"query": "sbom"})
+    data = json.loads(result.content[0].text)
+    assert data["error"] == "upstream_error"
+    assert data["status"] == 400
 
 
 @pytest.mark.respx(base_url=S2_BASE)

@@ -442,6 +442,48 @@ class S2Client:
             minCitationCount=minCitationCount,
         )
 
+    async def search_papers_bulk(
+        self,
+        query: str,
+        *,
+        fields: str,
+        sort: str | None = None,
+        token: str | None = None,
+        year: str | None = None,
+        min_citation_count: int | None = None,
+        retry: bool = True,
+    ) -> dict[str, Any]:
+        """Match papers by keyword over ``/paper/search/bulk``.
+
+        The endpoint matches stemmed terms in title and abstract, with boolean
+        syntax, ranks nothing, and answers with up to 1,000 papers whatever
+        ``limit`` asks for; ``token`` continues after them (#831).
+
+        Args:
+            query: Bulk query syntax.
+            fields: Comma-separated field names; ``tldr`` is rejected.
+            sort: ``field:order`` over ``citationCount``, ``publicationDate``
+                or ``paperId``; ``None`` for the endpoint's ``paperId`` order.
+            token: Continuation token from the previous page.
+            year: Year range string (e.g. ``"2010-2020"``).
+            min_citation_count: Minimum citation count filter.
+            retry: If False, raise :class:`RateLimitedError` on 429.
+
+        Returns:
+            Dict with ``data``, an estimated ``total`` and, when more papers
+            match, ``token``.
+        """
+        return await self._get(
+            "/paper/search/bulk",
+            retry=retry,
+            query=query,
+            fields=fields,
+            sort=sort,
+            token=token,
+            year=year,
+            minCitationCount=min_citation_count,
+        )
+
     async def match_title(
         self, title: str, *, fields: str, retry: bool = False
     ) -> PaperRecord | None:

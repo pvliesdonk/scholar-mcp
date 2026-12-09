@@ -257,6 +257,7 @@ async def test_job_backed_tools_advertise_the_polling_contract(
         "get_patent",
         "get_citing_patents",
         "search_papers",
+        "search_papers_bulk",
         "get_paper",
         "get_author",
         "recommend_papers",
@@ -336,6 +337,7 @@ async def test_s2_list_tools_advertise_their_limit_cap(client: Client[Any]) -> N
     """
     caps = {
         "search_papers": "capped at 100",
+        "search_papers_bulk": "capped at 1000",
         "get_citations": "capped at 1000",
         "get_references": "capped at 1000",
         "recommend_papers": "capped at 500",

@@ -64,6 +64,103 @@ def _long_query_hint(query: str, total: int) -> str | None:
     )
 
 
+def _year_range(year_start: int | None, year_end: int | None) -> str | None:
+    """Build Semantic Scholar's ``year`` filter from two optional bounds.
+
+    Args:
+        year_start: Earliest publication year, inclusive.
+        year_end: Latest publication year, inclusive.
+
+    Returns:
+        ``"2020-2024"``, ``"2020-"`` or ``"-2024"``, or ``None`` when neither
+        bound is given.
+    """
+    if year_start is None and year_end is None:
+        return None
+    start = "" if year_start is None else str(year_start)
+    end = "" if year_end is None else str(year_end)
+    return f"{start}-{end}"
+
+
+# Bulk search answers with up to this many papers per request, whatever
+# ``limit`` asks for (#831; measured in
+# docs/design/reference/semantic-scholar-api.md, "Bulk search").
+BULK_PAGE_SIZE = 1000
+
+# Characters of bulk query syntax: a query using any of them was shaped on
+# purpose, so _bulk_phrase_hint leaves it alone.
+_BULK_OPERATORS = frozenset('"|()*~')
+
+_BULK_SORTS = {
+    "citations": "citationCount:desc",
+    "newest": "publicationDate:desc",
+    "none": None,
+}
+
+
+def _bulk_phrase_hint(query: str) -> str | None:
+    """Return advice to quote a multi-word bulk query, or ``None``.
+
+    Bulk search requires each word of an unquoted query anywhere in the title
+    or abstract and ranks nothing, so the most-cited matches of a concept's
+    separate words are often off topic: unquoted ``software bill of
+    materials`` led with a 2003 firewall book, quoted it led with SBOM papers.
+    A query that already uses the syntax (a phrase, ``|``, a ``-`` exclusion,
+    a prefix, parentheses) was shaped on purpose and gets no hint.
+
+    Args:
+        query: The query sent to Semantic Scholar.
+
+    Returns:
+        The hint for the result's ``hint`` key, or ``None`` when the query
+        is one word or uses the bulk query syntax.
+    """
+    words = query.split()
+    if len(words) < 2 or any(c in query for c in _BULK_OPERATORS):
+        return None
+    if any(word[0] in "+-" for word in words):
+        return None
+    return (
+        "Each word of this query matched anywhere in the title or abstract. "
+        "If these papers are off topic, call search_papers_bulk again with "
+        'the concept quoted as a phrase, such as "software bill of materials".'
+    )
+
+
+def _bulk_page(
+    result: dict[str, Any], limit: int, offset: int, token: str | None
+) -> dict[str, Any]:
+    """Cut the slice a bulk search call asked for from Semantic Scholar's page.
+
+    While the page holds papers past the slice, ``next_offset`` is set and
+    the *token* that named this page goes with it, so the next call reads
+    the same page. Once the slice reaches the end of the page, S2's new
+    ``token`` is passed on alone, for the next page from its start.
+
+    Args:
+        result: Semantic Scholar's bulk response: ``data``, ``total`` and,
+            when more papers match, ``token``.
+        limit: Papers to return.
+        offset: Index of the first paper within the page.
+        token: The continuation token this call was made with, if any.
+
+    Returns:
+        ``{"data", "total"}`` plus ``next_offset`` (and ``token`` when the
+        page was named by one), or S2's ``token`` when more pages follow.
+    """
+    papers = result.get("data") or []
+    start = max(0, offset)
+    end = start + max(0, limit)
+    page: dict[str, Any] = {"data": papers[start:end], "total": result.get("total")}
+    if end < len(papers):
+        page["next_offset"] = end
+        if token:
+            page["token"] = token
+    elif result.get("token"):
+        page["token"] = result["token"]
+    return page
+
+
 def _covers_author_page(cached: dict[str, Any], needed: int) -> bool:
     """Return whether a cached author record reaches as far as a page needs.
 
@@ -126,6 +223,8 @@ async def search_papers(
 ) -> dict[str, Any]:
     """Search Semantic Scholar for papers matching a query, ranked by relevance.
 
+    Use search_papers_bulk for the most-cited or the newest papers on a topic.
+
     Usually completes in a few seconds. Returns at most 100 papers per call;
     a larger ``limit`` is capped at 100, so page further with ``offset``.
 
@@ -154,14 +253,6 @@ async def search_papers(
         or more terms that matched fewer than ten papers also carries
         ``hint``, advice to retry with fewer keywords.
     """
-    year: str | None = None
-    if year_start is not None and year_end is not None:
-        year = f"{year_start}-{year_end}"
-    elif year_start is not None:
-        year = f"{year_start}-"
-    elif year_end is not None:
-        year = f"-{year_end}"
-
     fos = ",".join(fields_of_study) if fields_of_study else None
 
     try:
@@ -170,7 +261,7 @@ async def search_papers(
             fields=FIELD_SETS[fields],
             limit=clamp_limit(limit, SEARCH_LIMIT_MAX),
             offset=offset,
-            year=year,
+            year=_year_range(year_start, year_end),
             fieldsOfStudy=fos,
             venue=venue,
             minCitationCount=min_citations,
@@ -184,6 +275,79 @@ async def search_papers(
         query, total if isinstance(total, int) else len(result.get("data") or [])
     )
     return {**result, "hint": hint} if hint else result
+
+
+async def search_papers_bulk(
+    query: str,
+    sort: Literal["citations", "newest", "none"] = "citations",
+    fields: Literal["compact", "standard"] = "compact",
+    limit: int = 20,
+    offset: int = 0,
+    year_start: int | None = None,
+    year_end: int | None = None,
+    min_citations: int | None = None,
+    token: str | None = None,
+    service: Service = Depends(get_service),
+) -> dict[str, Any]:
+    """Find papers whose title or abstract contains the query, most cited or newest first.
+
+    Use it for the most-cited or the latest papers on a topic, or to collect
+    many papers at once; use search_papers for the papers most relevant to a
+    question. Matches are not ranked by relevance, so quote a concept of
+    several words as a phrase to keep the papers on topic.
+
+    Returns at most 1,000 papers per call; a larger ``limit`` is capped at
+    1000, so read on by passing back the ``next_offset`` and ``token`` a result carries.
+
+    Answers directly in normal use. Should the call run long it continues in
+    the background and returns a job handle to poll with ``get_job_result``.
+
+    Draws on the shared Semantic Scholar rate budget, one request per call
+    however many papers it returns.
+
+    Args:
+        query: Words that must all appear in the title or abstract, such as
+            ``"software bill of materials" vulnerability``. Supports
+            ``"phrase"``, ``|`` for or, ``-`` to exclude a word, ``*`` after
+            a prefix, and parentheses.
+        sort: ``citations`` (most cited first), ``newest`` (latest
+            publication date first) or ``none`` (no particular order).
+        fields: ``compact`` (title, year, venue, citation count, id) or
+            ``standard`` (adds authors, external ids and the abstract, about
+            ten times the size per paper).
+        limit: Papers to return (max 1000). Every call fetches its 1,000
+            matches afresh, so ask for all you need in one call.
+        offset: Position within the current set of 1,000 matches; pass
+            ``next_offset`` from the previous result.
+        year_start: Earliest publication year (inclusive).
+        year_end: Latest publication year (inclusive).
+        min_citations: Minimum citation count.
+        token: ``token`` from the previous result, whenever it carried one;
+            keep the query, sort and filters the same.
+        service: Injected service.
+
+    Returns:
+        A mapping with ``data`` (papers) and ``total``, Semantic Scholar's
+        estimate of the papers matched. ``next_offset`` is present while the
+        current 1,000 matches hold more papers, with ``token`` when those
+        matches were read with one; at their end, ``token`` alone names the
+        next 1,000. A first call with an unquoted query of several words and
+        no query syntax also carries ``hint``, advice to quote the concept.
+    """
+    try:
+        result = await service.s2.search_papers_bulk(
+            query,
+            fields=FIELD_SETS[fields],
+            sort=_BULK_SORTS[sort],
+            token=token,
+            year=_year_range(year_start, year_end),
+            min_citation_count=min_citations,
+        )
+    except httpx.HTTPStatusError as exc:
+        return s2_error_payload(exc)
+    page = _bulk_page(result, clamp_limit(limit, BULK_PAGE_SIZE), offset, token)
+    hint = None if token else _bulk_phrase_hint(query)
+    return {**page, "hint": hint} if hint else page
 
 
 async def get_paper(
@@ -317,6 +481,18 @@ def register_search_tools(
             "openWorldHint": True,
         },
     )(search_papers)
+    register_s2_tool(
+        mcp,
+        jobs,
+        jobs_config=jobs_config,
+        tags={_GROUP},
+        annotations={
+            "title": "Search Papers in Bulk",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "openWorldHint": True,
+        },
+    )(search_papers_bulk)
     register_s2_tool(
         mcp,
         jobs,

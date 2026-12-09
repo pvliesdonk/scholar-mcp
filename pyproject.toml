@@ -408,6 +408,11 @@ ignore = ["E501"]
 "tests/test_config_wizard_domain.py" = ["F811"]
 # The published-examples test runs the documented Python blocks: exec is the point.
 "tests/test_published_examples.py" = ["S102"]
+# S2Client's endpoint methods take one keyword-only argument per Semantic
+# Scholar query parameter, so their count is the endpoint's, not a design
+# choice; a parameter object would only rename them. An inline noqa would
+# trip RUF100 on the whole-repo pass, where PLR0913 isn't selected.
+"src/scholar_mcp/_s2_client.py" = ["PLR0913"]
 # PROJECT-RUFF-IGNORES-END
 
 [tool.ruff.lint.isort]

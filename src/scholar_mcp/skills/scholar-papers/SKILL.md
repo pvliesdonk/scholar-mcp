@@ -1,8 +1,8 @@
 ---
 name: scholar-papers
-description: Use when finding, identifying or following the citations of scholarly papers through Semantic Scholar; covers paper identifiers and versions, query shape for search_papers, forward and backward citations, recommendations and citation output.
+description: Use when finding, identifying or following the citations of scholarly papers through Semantic Scholar; covers paper identifiers and versions, query shape for search_papers and search_papers_bulk, forward and backward citations, recommendations and citation output.
 metadata:
-  requires-tools: search_papers get_paper get_author get_citations get_references get_citation_graph find_bridge_papers recommend_papers batch_resolve enrich_paper generate_citations search_library
+  requires-tools: search_papers search_papers_bulk get_paper get_author get_citations get_references get_citation_graph find_bridge_papers recommend_papers batch_resolve enrich_paper generate_citations search_library
 ---
 
 # Papers
@@ -67,10 +67,35 @@ search_papers wants a few distinctive keywords, not a question:
   "first N of M" unless you paged or narrowed until the relevant work fits.
 - Results come in relevance order only. `min_citations` keeps influential
   work; `year_start`, `year_end`, `fields_of_study` and `venue` narrow the
-  set. To rank a page by citations, read `citationCount` yourself, and say
-  that it orders the page you fetched, not every match.
+  set. For citation or date order across every match, use
+  search_papers_bulk (below).
   Remember what a filter excluded when you report a result.
 - Search for a recent survey of the topic early.
+
+### Most cited, newest, or many papers
+
+search_papers_bulk returns papers in citation or date order, up to 1,000
+per call for one request against the shared budget. Use it for "the most
+cited work on X", "what appeared on X this year", or to collect a set you
+will sift yourself; keep search_papers for the papers most relevant to a
+question.
+
+- It matches words, not meaning: every word must appear in the title or
+  abstract, and nothing is ranked by relevance. Quote a concept of several
+  words, `"software bill of materials"`, or the most-cited matches of its
+  separate words come first, whatever their topic.
+- Combine phrases and words: `"large language model" hallucination`. Use
+  `|` for alternatives (`SBOM | "software bill of materials"`), `-` to
+  exclude a word, and `*` after a prefix.
+- Ask for all you need in one call, up to 1,000: each call fetches its
+  1,000 matches afresh. `total` is an estimate. To read on, pass back the
+  `next_offset` and `token` the result carries, with the same query, sort
+  and filters.
+- Ask for `standard` fields only when you need abstracts or authors: a
+  standard paper is about ten times the size of a compact one.
+- A relevance search and a bulk search on the same topic complement each
+  other: the first finds what the question is about, the second shows the
+  most cited or newest work that matches its words.
 
 ## Follow citations
 
