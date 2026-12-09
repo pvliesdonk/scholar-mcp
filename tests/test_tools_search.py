@@ -230,6 +230,27 @@ async def test_search_papers_bulk_keeps_the_token_while_slicing_its_page(
 
 
 @pytest.mark.respx(base_url=S2_BASE)
+async def test_search_papers_bulk_hints_only_on_the_first_page(
+    respx_mock: respx.MockRouter, mcp: FastMCP
+) -> None:
+    """A page turned by offset alone continues the hinted query: no hint."""
+    respx_mock.get("/paper/search/bulk").mock(
+        return_value=httpx.Response(
+            200, json={"data": _bulk_papers(1000), "total": 5000}
+        )
+    )
+    async with Client(mcp) as client:
+        first = await client.call_tool(
+            "search_papers_bulk", {"query": "privacy budget"}
+        )
+        later = await client.call_tool(
+            "search_papers_bulk", {"query": "privacy budget", "offset": 20}
+        )
+    assert "hint" in json.loads(first.content[0].text)
+    assert "hint" not in json.loads(later.content[0].text)
+
+
+@pytest.mark.respx(base_url=S2_BASE)
 async def test_search_papers_bulk_hints_on_a_first_unquoted_call(
     respx_mock: respx.MockRouter, mcp: FastMCP
 ) -> None:

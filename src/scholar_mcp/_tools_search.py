@@ -346,7 +346,8 @@ async def search_papers_bulk(
     except httpx.HTTPStatusError as exc:
         return s2_error_payload(exc)
     page = _bulk_page(result, clamp_limit(limit, BULK_PAGE_SIZE), offset, token)
-    hint = None if token else _bulk_phrase_hint(query)
+    # A token or an offset continues a query the first page already hinted.
+    hint = None if token or offset else _bulk_phrase_hint(query)
     return {**page, "hint": hint} if hint else page
 
 
