@@ -1740,8 +1740,8 @@ class _W3CFetcher:
 
         Raises:
             StandardsUpstreamError: W3C never gave a usable answer to the
-                lookup, or to the lookup of a replacement the specification
-                names.
+                lookup, or to the lookup of the specifications it links as
+                replacing it or replaced by it.
         """
         shortname = self._to_shortname(identifier)
         resp = await _upstream_get(
@@ -1838,7 +1838,8 @@ class _W3CFetcher:
 
         Raises:
             StandardsUpstreamError: W3C never gave a usable answer to the
-                catalogue, a matching specification or its replacements.
+                catalogue, a matching specification or the specifications
+                it links as replacing it or replaced by it.
         """
         stubs = await self._ensure_stubs()
         if not stubs:
