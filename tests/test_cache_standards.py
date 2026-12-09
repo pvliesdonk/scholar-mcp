@@ -721,3 +721,26 @@ async def test_search_synced_standards_needs_every_word(
 def test_synced_search_words(query: str, words: list[str]) -> None:
     """Whitespace separates words; dashes fold to '-'; punctuation alone drops."""
     assert _synced_search_words(query) == words
+
+
+async def test_search_synced_standards_ranks_a_dash_variant_exactly(
+    tmp_path: Path,
+) -> None:
+    """A query typed with an en dash still puts its exact edition first."""
+    cache = ScholarCache(tmp_path / "c.db")
+    await cache.open()
+    for identifier, status in (
+        ("IEC 62443-3-3:2013/COR1:2014", "published"),
+        ("IEC 62443-3-3:2013", "withdrawn"),
+    ):
+        record: StandardRecord = {
+            "identifier": identifier,
+            "title": "System security requirements",
+            "body": "IEC",
+            "status": status,
+            "full_text_available": False,
+        }
+        await cache.set_standard(identifier, record, source="IEC", synced=True)
+    results = await cache.search_synced_standards(f"IEC 62443{_EN_DASH}3-3:2013")
+    await cache.close()
+    assert results[0]["identifier"] == "IEC 62443-3-3:2013"

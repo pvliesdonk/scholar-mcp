@@ -1709,7 +1709,7 @@ class ScholarCache:
         async with db.execute(sql, params) as cur:
             rows = await cur.fetchall()
         records = [standard_in_current_shape(json.loads(row[0])) for row in rows]
-        return rank_standards(records, query)[:limit]
+        return rank_standards(records, whole or query)[:limit]
 
     async def get_standard_full_text(self, url: str) -> str | None:
         """Return converted full text for a standard's document, or None.
