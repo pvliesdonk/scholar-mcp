@@ -556,6 +556,14 @@ _REPAIRS: dict[str, str] = {
     # a repeat cannot be told from one without in SQL, so every biblio row is
     # fetched once more, as #405 did for legal events.
     "727_patent_parties_spelled_twice": "DELETE FROM patents",
+    # #649: W3C records list the specifications they replaced now. W3C is
+    # never synced, so every W3C row is live and goes for one refetch; a
+    # cached search holds the same records with supersedes empty.
+    "649_live_w3c_rows": (
+        "DELETE FROM standards WHERE synced_at IS NULL "
+        "AND json_extract(data, '$.body') = 'W3C'"
+    ),
+    "649_standards_search_results": _CLEAR_STANDARDS_SEARCH,
 }
 
 
