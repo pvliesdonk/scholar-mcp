@@ -384,7 +384,7 @@ A `StandardRecord` dict, the same shape returned by `get_standard`:
   `NIST SP 800-73-4`. A publication on CSRC that the NIST catalogue lacks,
   such as `FIPS 186-3` or the 2005 `NIST SP 800-53`, has a record built from
   the CSRC list: its title, date, status and link, with no abstract
-  (`scope` is empty). The CSRC white papers (CSWP) have no records.
+  (`scope` is empty). The CSRC white papers (CSWP) are in the CSRC list only, so each has a record built the same way, such as `NIST CSWP 29`, the CSF 2.0, and `NIST CSWP 39` lists `NIST CSWP 39upd1`.
   An IEC edition that IEC marks as revised or replaced lists the editions that
   followed it, as IEC 60335-2-91:2008 lists `IEC 62841-4-4:2020`. About a
   quarter of them name no successor in the IEC dump and keep an empty list,
