@@ -73,7 +73,7 @@ async def _run_epo(
     """Run an EPO operation with backoff, reporting terminal failures.
 
     The single place the patent tools reach EPO through, so all four answer a
-    throttle or an exhausted quota the same way.
+    throttle, an exhausted quota or an unanswered request the same way.
 
     Args:
         coro_func: Zero-argument async callable performing the EPO work.

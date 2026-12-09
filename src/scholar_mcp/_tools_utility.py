@@ -186,7 +186,8 @@ def _patent_failure(raw: str, exc: Exception) -> dict[str, Any]:
     Returns:
         The error fields of the entry: ``invalid_patent_number`` for an
         unparseable number, ``not_found`` for a publication OPS does not have
-        (its 404, #728), the EPO payload for a throttle or exhausted quota,
+        (its 404, #728), the EPO payload for a throttle, an exhausted quota
+        or an unanswered request,
         and ``resolve_failed`` for anything else.
     """
     if isinstance(exc, ValueError):

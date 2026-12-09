@@ -23,7 +23,8 @@ import epo_ops
 import epo_ops.models
 from lxml import etree as _lxml_etree
 from pypdf import PdfReader, PdfWriter
-from requests.exceptions import HTTPError
+from requests.exceptions import ConnectionError as RequestsConnectionError
+from requests.exceptions import HTTPError, Timeout
 
 from scholar_mcp._epo_xml import (
     parse_biblio_xml,
@@ -195,9 +196,19 @@ class EpoRateLimitedError(RateLimitedError):
         super().__init__(f"EPO rate limited: {service}={color}")
 
 
+class EpoUnavailableError(RuntimeError):
+    """Raised when EPO OPS gives no usable answer to a request.
+
+    Either the response was a server error (status 5xx) or none came back
+    (a connection failure or a timeout). Whether the publication or search
+    result exists is unknown; asking again later may succeed (#893).
+    """
+
+
 EPO_REPORTED_ERRORS: tuple[type[Exception], ...] = (
     RateLimitedError,  # the base of EpoRateLimitedError; covers both
     EpoQuotaExhaustedError,
+    EpoUnavailableError,
 )
 """Upstream conditions the patent tools report to the caller as payloads.
 
@@ -230,7 +241,7 @@ def epo_error_payload(
 ) -> dict[str, Any]:
     """Turn a terminal EPO failure into a caller-facing payload.
 
-    Both cases are expected rather than exceptional, and both are more useful
+    All three cases are expected rather than exceptional, and all are more useful
     to the calling model as a payload it can reason about than as an error.
     The distinction that matters is whether waiting helps, so ``retryable``
     carries it explicitly instead of leaving the caller to read the message.
@@ -244,6 +255,17 @@ def epo_error_payload(
     if isinstance(exc, EpoQuotaExhaustedError):
         logger.warning("epo_unavailable detail=%s", exc)
         return {"error": "epo_unavailable", "detail": str(exc), "retryable": False}
+    if isinstance(exc, EpoUnavailableError):
+        logger.warning("epo_upstream_error detail=%s", exc)
+        return {
+            "error": "upstream_error",
+            "source": "epo",
+            "retryable": True,
+            "detail": (
+                "The EPO patent service failed to answer. The request was "
+                "fine; retry it later."
+            ),
+        }
     logger.info("epo_throttled detail=%s", exc)
     return {
         "error": "rate_limited",
@@ -425,6 +447,42 @@ class EpoClient:
             logger.warning("epo_throttle service=%s color=%s", service, color)
             raise EpoRateLimitedError(color, service=service)
 
+    async def _call_ops(
+        self, call: Callable[..., Any], *args: Any, **kwargs: Any
+    ) -> Any:
+        """Run one blocking OPS request on a thread, under the client's lock.
+
+        A response EPO could not serve (status 5xx) and no response at all
+        (a connection failure or timeout) both raise
+        :class:`EpoUnavailableError`, so every patent tool reports them as a
+        retryable upstream error rather than a server fault (#893). Any other
+        ``HTTPError``, such as the 404 for a publication OPS does not hold,
+        propagates for the caller to interpret.
+
+        Args:
+            call: The python-epo-ops-client method to run.
+            *args: Positional arguments for *call*.
+            **kwargs: Keyword arguments for *call*.
+
+        Returns:
+            The response *call* returned.
+
+        Raises:
+            EpoUnavailableError: When EPO answered 5xx or did not answer.
+        """
+        try:
+            async with self._lock:
+                return await asyncio.to_thread(call, *args, **kwargs)
+        except HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else None
+            if status is None or status < 500:
+                raise
+            raise EpoUnavailableError(f"EPO answered {status}") from exc
+        except (RequestsConnectionError, Timeout) as exc:
+            raise EpoUnavailableError(
+                f"No response from EPO ({type(exc).__name__})"
+            ) from exc
+
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
@@ -457,13 +515,12 @@ class EpoClient:
                 raise EpoQuotaExhaustedError
             raise EpoRateLimitedError(cached_color, service="search")
         try:
-            async with self._lock:
-                response = await asyncio.to_thread(
-                    self._client.published_data_search,
-                    cql_query,
-                    range_begin=range_begin,
-                    range_end=range_end,
-                )
+            response = await self._call_ops(
+                self._client.published_data_search,
+                cql_query,
+                range_begin=range_begin,
+                range_end=range_end,
+            )
         except HTTPError as exc:
             if exc.response is not None and exc.response.status_code == 404:
                 # EPO returns 404 with SERVER.EntityNotFound when no results match.
@@ -492,13 +549,12 @@ class EpoClient:
                 raise EpoQuotaExhaustedError
             raise EpoRateLimitedError(color, service="retrieval")
         inp = self._to_docdb_input(doc)
-        async with self._lock:
-            response = await asyncio.to_thread(
-                self._client.published_data,
-                "publication",
-                inp,
-                endpoint="biblio",
-            )
+        response = await self._call_ops(
+            self._client.published_data,
+            "publication",
+            inp,
+            endpoint="biblio",
+        )
         self._check_throttle(response, service="retrieval")
         return parse_biblio_xml(response.content)
 
@@ -521,13 +577,12 @@ class EpoClient:
                 raise EpoQuotaExhaustedError
             raise EpoRateLimitedError(color, service="retrieval")
         inp = self._to_docdb_input(doc)
-        async with self._lock:
-            response = await asyncio.to_thread(
-                self._client.published_data,
-                "publication",
-                inp,
-                endpoint="claims",
-            )
+        response = await self._call_ops(
+            self._client.published_data,
+            "publication",
+            inp,
+            endpoint="claims",
+        )
         self._check_throttle(response, service="retrieval")
         return parse_claims_xml(response.content)
 
@@ -550,13 +605,12 @@ class EpoClient:
                 raise EpoQuotaExhaustedError
             raise EpoRateLimitedError(color, service="retrieval")
         inp = self._to_docdb_input(doc)
-        async with self._lock:
-            response = await asyncio.to_thread(
-                self._client.published_data,
-                "publication",
-                inp,
-                endpoint="description",
-            )
+        response = await self._call_ops(
+            self._client.published_data,
+            "publication",
+            inp,
+            endpoint="description",
+        )
         self._check_throttle(response, service="retrieval")
         return parse_description_xml(response.content)
 
@@ -579,12 +633,11 @@ class EpoClient:
                 raise EpoQuotaExhaustedError
             raise EpoRateLimitedError(color, service="inpadoc")
         inp = self._to_docdb_input(doc)
-        async with self._lock:
-            response = await asyncio.to_thread(
-                self._client.family,
-                "publication",
-                inp,
-            )
+        response = await self._call_ops(
+            self._client.family,
+            "publication",
+            inp,
+        )
         self._check_throttle(response, service="inpadoc")
         return parse_family_xml(response.content)
 
@@ -607,12 +660,11 @@ class EpoClient:
                 raise EpoQuotaExhaustedError
             raise EpoRateLimitedError(color, service="inpadoc")
         inp = self._to_docdb_input(doc)
-        async with self._lock:
-            response = await asyncio.to_thread(
-                self._client.legal,
-                "publication",
-                inp,
-            )
+        response = await self._call_ops(
+            self._client.legal,
+            "publication",
+            inp,
+        )
         self._check_throttle(response, service="inpadoc")
         return parse_legal_xml(response.content)
 
@@ -636,13 +688,12 @@ class EpoClient:
                 raise EpoQuotaExhaustedError
             raise EpoRateLimitedError(color, service="retrieval")
         inp = self._to_docdb_input(doc)
-        async with self._lock:
-            response = await asyncio.to_thread(
-                self._client.published_data,
-                "publication",
-                inp,
-                endpoint="biblio",
-            )
+        response = await self._call_ops(
+            self._client.published_data,
+            "publication",
+            inp,
+            endpoint="biblio",
+        )
         self._check_throttle(response, service="retrieval")
         return parse_citations_from_biblio(response.content)
 
@@ -672,13 +723,12 @@ class EpoClient:
         inp = self._to_docdb_input(doc)
 
         # Step 1: image inquiry to get the PDF link path
-        async with self._lock:
-            inquiry_resp = await asyncio.to_thread(
-                self._client.published_data,
-                "publication",
-                inp,
-                endpoint="images",
-            )
+        inquiry_resp = await self._call_ops(
+            self._client.published_data,
+            "publication",
+            inp,
+            endpoint="images",
+        )
         self._check_throttle(inquiry_resp, service="retrieval")
 
         instance = _parse_pdf_instance(inquiry_resp.content)
@@ -740,13 +790,12 @@ class EpoClient:
                 raise EpoQuotaExhaustedError
             raise EpoRateLimitedError(color, service="images")
 
-        async with self._lock:
-            pdf_resp = await asyncio.to_thread(
-                self._client.image,
-                link,
-                range=page_no,
-                document_format="application/pdf",
-            )
+        pdf_resp = await self._call_ops(
+            self._client.image,
+            link,
+            range=page_no,
+            document_format="application/pdf",
+        )
         self._check_throttle(pdf_resp, service="images")
         return bytes(pdf_resp.content)
 

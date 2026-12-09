@@ -29,3 +29,5 @@ Every client of the server shares one Semantic Scholar rate budget, because the 
 ## EPO traffic light
 
 When EPO reports its traffic light amber or red, the patent tools wait for it to clear, so they often return a `job_id`. If it hasn't cleared by the time the retries run out, they answer with `{"error": "rate_limited", "retryable": true}` and a hint rather than failing with no explanation.
+
+When EPO answers with a server error (status 5xx) or not at all, the patent tools answer at once with `{"error": "upstream_error", "source": "epo", "retryable": true}`. Nothing is retried inside the call, and nothing is cached, so asking again later gets a fresh answer.
