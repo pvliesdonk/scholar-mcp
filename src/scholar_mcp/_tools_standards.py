@@ -546,7 +546,8 @@ async def _library_full_text(
 _SYNC_STATUS_DESCRIPTION = (
     "Report the last standards sync run for each standards body. "
     'Returns `{"runs": [...]}`, one row per body with body, upstream_ref, '
-    "added, updated, unchanged, withdrawn, errors (non-fatal error "
+    "added, updated, unchanged, withdrawn, removed (records deleted because "
+    "the upstream source no longer lists them), errors (non-fatal error "
     "strings from the latest run; empty on success), started_at and "
     "finished_at (Unix seconds). runs is empty when no sync has run yet."
 )

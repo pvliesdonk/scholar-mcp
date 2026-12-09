@@ -153,6 +153,7 @@ async def run_sync(
                 updated=report.updated,
                 unchanged=report.unchanged,
                 withdrawn=report.withdrawn,
+                removed=report.removed,
                 errors=report.errors,
                 started_at=report.started_at or started,
                 finished_at=report.finished_at or time.time(),

@@ -575,3 +575,57 @@ async def test_search_synced_standards_escapes_wildcards(tmp_path: Path) -> None
     identifiers = [r["identifier"] for r in results]
     assert "ISO_001:2020" in identifiers
     assert "ISO X001:2020" not in identifiers
+
+
+async def test_sync_run_roundtrips_removed(cache: ScholarCache) -> None:
+    await cache.set_sync_run(
+        body="IEC",
+        upstream_ref="abc123",
+        added=0,
+        updated=0,
+        unchanged=10,
+        withdrawn=0,
+        removed=7,
+        errors=[],
+        started_at=1_000_000.0,
+        finished_at=1_000_060.0,
+    )
+    row = await cache.get_sync_run("IEC")
+    assert row is not None
+    assert row["removed"] == 7
+    assert [r["removed"] for r in await cache.list_sync_runs()] == [7]
+
+
+async def test_migration_adds_removed_to_a_sync_runs_table_without_it(
+    tmp_path: Any,
+) -> None:
+    """A run recorded before #646 reads back with removed 0."""
+    db_path = tmp_path / "old_runs.db"
+    async with aiosqlite.connect(db_path) as db:
+        await db.executescript(
+            """
+            CREATE TABLE standards_sync_runs (
+                body          TEXT PRIMARY KEY,
+                upstream_ref  TEXT,
+                added         INTEGER NOT NULL,
+                updated       INTEGER NOT NULL,
+                unchanged     INTEGER NOT NULL,
+                withdrawn     INTEGER NOT NULL,
+                errors        TEXT NOT NULL,
+                started_at    REAL NOT NULL,
+                finished_at   REAL NOT NULL
+            );
+            INSERT INTO standards_sync_runs VALUES
+                ('ISO', 'sha', 1, 2, 3, 4, '[]', 1.0, 2.0);
+            """
+        )
+        await db.commit()
+    c = ScholarCache(db_path)
+    await c.open()
+    try:
+        row = await c.get_sync_run("ISO")
+    finally:
+        await c.close()
+    assert row is not None
+    assert row["removed"] == 0
+    assert row["withdrawn"] == 4

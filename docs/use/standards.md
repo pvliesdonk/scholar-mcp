@@ -173,7 +173,7 @@ Open the SQLite cache database (default `$SCHOLAR_MCP_CACHE_DIR/scholar.db`) and
 the `standards_sync_runs` table:
 
 ```sql
-SELECT body, upstream_ref, added, updated, unchanged, withdrawn, errors,
+SELECT body, upstream_ref, added, updated, unchanged, withdrawn, removed, errors,
        datetime(started_at, 'unixepoch') AS started,
        datetime(finished_at, 'unixepoch') AS finished
 FROM standards_sync_runs;
