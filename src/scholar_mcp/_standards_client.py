@@ -432,6 +432,91 @@ class StandardsUpstreamError(Exception):
         super().__init__(f"{body} upstream error: {detail or status}")
 
 
+async def _upstream_get(
+    http: httpx.AsyncClient,
+    limiter: RateLimiter,
+    body: str,
+    url: str,
+    **kwargs: Any,
+) -> httpx.Response:
+    """GET *url* after *limiter*, raising when no response came back.
+
+    Args:
+        http: The client to send the request with.
+        limiter: The source's rate limiter.
+        body: The source body, for the error and the log.
+        url: The URL to fetch.
+        **kwargs: Passed to :meth:`httpx.AsyncClient.get`.
+
+    Returns:
+        The response, whatever its status.
+
+    Raises:
+        StandardsUpstreamError: The request never completed.
+    """
+    await limiter.acquire()
+    try:
+        return await http.get(url, **kwargs)
+    except httpx.HTTPError as exc:
+        logger.warning(
+            "standards_request_failed body=%s url=%s error=%s", body, url, exc
+        )
+        raise StandardsUpstreamError(
+            body, detail=f"request never reached {body}: {exc}"
+        ) from exc
+
+
+def _refused(body: str, resp: httpx.Response) -> StandardsUpstreamError:
+    """Log a non-200 answer from *body* and return the error to raise.
+
+    Args:
+        body: The source body.
+        resp: The response that was not a 200.
+
+    Returns:
+        The error naming the status.
+    """
+    logger.warning(
+        "standards_api_error body=%s status=%d url=%s",
+        body,
+        resp.status_code,
+        str(resp.url),
+    )
+    return StandardsUpstreamError(
+        body, status=resp.status_code, detail=f"{body} refused the request"
+    )
+
+
+def _json_answer(body: str, resp: httpx.Response) -> Any:
+    """Decode *resp*'s JSON body, raising when it is not JSON.
+
+    Args:
+        body: The source body.
+        resp: A 200 response.
+
+    Returns:
+        The decoded body.
+
+    Raises:
+        StandardsUpstreamError: The body is not JSON.
+    """
+    try:
+        return resp.json()
+    except ValueError as exc:
+        content_type = resp.headers.get("content-type", "unknown")
+        logger.warning(
+            "standards_api_unreadable body=%s url=%s content_type=%s",
+            body,
+            str(resp.url),
+            content_type,
+        )
+        raise StandardsUpstreamError(
+            body,
+            status=resp.status_code,
+            detail=f"answered with a non-JSON body, content-type: {content_type}",
+        ) from exc
+
+
 @runtime_checkable
 class _StandardsFetcher(Protocol):
     """Structural type shared by all body fetchers in StandardsClient.
@@ -444,8 +529,10 @@ class _StandardsFetcher(Protocol):
     and holds no such standard. A fetcher *may* instead raise
     :class:`StandardsUpstreamError` when it never got a usable answer, and
     :class:`StandardsClient` handles both: a failing source is reported
-    alongside whatever the others returned, never as an absence. The fetchers
-    that still swallow their own upstream failures are tracked in #453.
+    alongside whatever the others returned, never as an absence. The network
+    fetchers (IETF, NIST, W3C, ETSI) raise; the Relaton, CC and CEN fetchers
+    read the local synced cache, where an empty answer is a fact about the
+    sync (#453).
     """
 
     async def get(self, identifier: str) -> StandardRecord | None: ...
@@ -485,8 +572,8 @@ class _IETFFetcher:
             Populated StandardRecord or None if not found.
 
         Raises:
-            StandardsUpstreamError: datatracker never answered which RFCs
-                obsolete the one found.
+            StandardsUpstreamError: datatracker never gave a usable answer to
+                the lookup, or to which RFCs obsolete the one found.
         """
         m = re.match(r"(?i)(rfc|bcp|std|fyi)\s*(\d+)", identifier)
         if not m:
@@ -495,18 +582,16 @@ class _IETFFetcher:
         n = int(m.group(2))
         # Datatracker names documents without zero padding: rfc793, bcp47 (#633)
         name = f"{doc_type}{n}"
-        await self._limiter.acquire()
-        resp = await self._http.get(
+        resp = await _upstream_get(
+            self._http,
+            self._limiter,
+            "IETF",
             f"{_IETF_DATATRACKER}/api/v1/doc/document/",
             params={"name": name, "format": "json"},
         )
         if resp.status_code != 200:
-            logger.warning(
-                "ietf_api_error status=%d url=%s", resp.status_code, str(resp.url)
-            )
-            return None
-        data = resp.json()
-        objects = data.get("objects") or []
+            raise _refused("IETF", resp)
+        objects = _json_answer("IETF", resp).get("objects") or []
         if not objects:
             return None
         name = objects[0].get("name", "")
@@ -525,11 +610,13 @@ class _IETFFetcher:
             List of matching StandardRecord dicts.
 
         Raises:
-            StandardsUpstreamError: datatracker never answered which RFCs
-                obsolete the ones found.
+            StandardsUpstreamError: datatracker never gave a usable answer to
+                the search, or to which RFCs obsolete the ones found.
         """
-        await self._limiter.acquire()
-        resp = await self._http.get(
+        resp = await _upstream_get(
+            self._http,
+            self._limiter,
+            "IETF",
             f"{_IETF_DATATRACKER}/api/v1/doc/document/",
             params={
                 "type": "rfc",
@@ -539,11 +626,8 @@ class _IETFFetcher:
             },
         )
         if resp.status_code != 200:
-            logger.warning(
-                "ietf_api_error status=%d url=%s", resp.status_code, str(resp.url)
-            )
-            return []
-        objects = (resp.json().get("objects") or [])[:limit]
+            raise _refused("IETF", resp)
+        objects = (_json_answer("IETF", resp).get("objects") or [])[:limit]
         dates = await self._publication_dates(objects)
         obsoleted_by = await self._obsoleting_rfcs(objects)
         return [
@@ -950,21 +1034,26 @@ class _NISTFetcher:
             )
         return entries
 
-    async def _fetch_mods_url(self) -> str | None:
-        """Get the download URL for the latest MODS XML asset from GitHub releases."""
-        await self._limiter.acquire()
-        resp = await self._http.get(
+    async def _fetch_mods_url(self) -> str:
+        """Get the download URL for the latest MODS XML asset from GitHub releases.
+
+        Returns:
+            The asset's download URL.
+
+        Raises:
+            StandardsUpstreamError: The release lookup never got a usable
+                answer, or the release carries no MODS asset.
+        """
+        resp = await _upstream_get(
+            self._http,
+            self._limiter,
+            "NIST",
             _NIST_MODS_RELEASE_URL,
             headers={"Accept": "application/vnd.github+json"},
         )
         if resp.status_code != 200:
-            logger.warning(
-                "nist_github_api_error status=%d url=%s",
-                resp.status_code,
-                str(resp.url),
-            )
-            return None
-        data = resp.json()
+            raise _refused("NIST", resp)
+        data = _json_answer("NIST", resp)
         for asset in data.get("assets", []):
             if asset.get("name") == _NIST_MODS_ASSET_NAME:
                 # Prefer the GitHub API asset URL (api.github.com) so we can
@@ -972,14 +1061,17 @@ class _NISTFetcher:
                 # the redirect; fall back to browser_download_url.
                 return str(asset.get("url") or asset["browser_download_url"])
         logger.warning("nist_mods_asset_not_found release=%s", data.get("tag_name"))
-        return None
+        raise StandardsUpstreamError(
+            "NIST", status=200, detail="the latest MODS release carries no MODS file"
+        )
 
     async def _fetch_all(self) -> list[Any]:
         """Return parsed NIST catalogue, using disk cache when available.
 
         Raises:
-            StandardsUpstreamError: CSRC's publications export could not be
-                read; nothing is cached, so the next call tries again.
+            StandardsUpstreamError: CSRC's publications export or the MODS
+                catalogue could not be read; nothing is cached, so the next
+                call tries again.
         """
         if self._catalogue is not None:
             return self._catalogue
@@ -996,22 +1088,22 @@ class _NISTFetcher:
             # it nothing is cached, so a CSRC outage should cost no download.
             export = await self._fetch_csrc_export()
             mods_url = await self._fetch_mods_url()
-            if mods_url is None:
-                return []
-
-            await self._limiter.acquire()
-            resp = await self._http.get(
+            resp = await _upstream_get(
+                self._http,
+                self._limiter,
+                "NIST",
                 mods_url,
                 headers={"Accept": "application/octet-stream"},
                 follow_redirects=True,
             )
             if resp.status_code != 200:
-                logger.warning("nist_mods_download_error status=%d", resp.status_code)
-                return []
+                raise _refused("NIST", resp)
             records = _parse_nist_mods(resp.content)
             if not records:
                 logger.warning("nist_mods_empty_after_parse url=%s", mods_url)
-                return []
+                raise StandardsUpstreamError(
+                    "NIST", status=200, detail="the MODS file held no records"
+                )
             applied = _apply_csrc_statuses(records, _csrc_statuses(export))
             added = _csrc_only_records(export, records)
             records.extend(added)
@@ -1593,6 +1685,10 @@ class _W3CFetcher:
 
         Returns:
             List of ``{shortname, title}`` dicts.
+
+        Raises:
+            StandardsUpstreamError: A page never got a usable answer; nothing
+                is cached, so the next call tries again.
         """
         if self._stubs is not None:
             return self._stubs
@@ -1602,17 +1698,18 @@ class _W3CFetcher:
             stubs: list[dict[str, str]] = []
             page = 1
             while True:
-                await self._limiter.acquire()
-                resp = await self._http.get(
+                # A failed page raises before anything is kept, so a partial
+                # list is never cached as the whole catalogue (#453).
+                resp = await _upstream_get(
+                    self._http,
+                    self._limiter,
+                    "W3C",
                     f"{_W3C_API}/specifications",
                     params={"page": page, "limit": 100},
                 )
                 if resp.status_code != 200:
-                    logger.warning(
-                        "w3c_stubs_error status=%d page=%d", resp.status_code, page
-                    )
-                    break
-                data = resp.json()
+                    raise _refused("W3C", resp)
+                data = _json_answer("W3C", resp)
                 page_specs = data.get("_links", {}).get("specifications") or []
                 for spec in page_specs:
                     href = spec.get("href", "")
@@ -1638,18 +1735,19 @@ class _W3CFetcher:
             Populated StandardRecord or None if not found.
 
         Raises:
-            StandardsUpstreamError: The specification names a replacement
-                and the lookup of it never got a usable answer.
+            StandardsUpstreamError: W3C never gave a usable answer to the
+                lookup, or to the lookup of a replacement the specification
+                names.
         """
         shortname = self._to_shortname(identifier)
-        await self._limiter.acquire()
-        resp = await self._http.get(f"{_W3C_API}/specifications/{shortname}")
-        if resp.status_code != 200:
-            logger.warning(
-                "w3c_api_error status=%d url=%s", resp.status_code, str(resp.url)
-            )
+        resp = await _upstream_get(
+            self._http, self._limiter, "W3C", f"{_W3C_API}/specifications/{shortname}"
+        )
+        if resp.status_code == 404:
             return None
-        spec = resp.json()
+        if resp.status_code != 200:
+            raise _refused("W3C", resp)
+        spec = _json_answer("W3C", resp)
         return _normalize_w3c(spec, await self._superseding_specs(spec))
 
     async def _superseding_specs(self, spec: dict) -> list[str]:  # type: ignore[type-arg]
@@ -1710,6 +1808,10 @@ class _W3CFetcher:
 
         Returns:
             List of matching StandardRecord dicts.
+
+        Raises:
+            StandardsUpstreamError: W3C never gave a usable answer to the
+                catalogue, a matching specification or its replacements.
         """
         stubs = await self._ensure_stubs()
         if not stubs:
@@ -1721,21 +1823,20 @@ class _W3CFetcher:
 
         results: list[StandardRecord] = []
         for stub in matches:
-            await self._limiter.acquire()
-            resp = await self._http.get(
-                f"{_W3C_API}/specifications/{stub['shortname']}"
+            resp = await _upstream_get(
+                self._http,
+                self._limiter,
+                "W3C",
+                f"{_W3C_API}/specifications/{stub['shortname']}",
             )
-            if resp.status_code == 200:
-                spec = resp.json()
-                results.append(
-                    _normalize_w3c(spec, await self._superseding_specs(spec))
-                )
-            else:
-                logger.debug(
-                    "w3c_spec_fetch_failed shortname=%s status=%d",
-                    stub["shortname"],
-                    resp.status_code,
-                )
+            if resp.status_code == 404:
+                # Listed but gone: W3C answered that it does not hold it.
+                logger.debug("w3c_spec_not_found shortname=%s", stub["shortname"])
+                continue
+            if resp.status_code != 200:
+                raise _refused("W3C", resp)
+            spec = _json_answer("W3C", resp)
+            results.append(_normalize_w3c(spec, await self._superseding_specs(spec)))
         return results
 
 
