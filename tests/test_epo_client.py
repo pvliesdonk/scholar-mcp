@@ -16,8 +16,10 @@ from requests.exceptions import HTTPError
 from scholar_mcp._epo_client import (
     EpoClient,
     EpoRateLimitedError,
+    EpoUnavailableError,
     _parse_pdf_instance,
     _parse_throttle_header,
+    epo_error_payload,
 )
 from scholar_mcp._patent_numbers import DocdbNumber
 from scholar_mcp._rate_limiter import RateLimitedError
@@ -237,15 +239,74 @@ async def test_search_re_raises_non_404_http_errors(
     epo_client: EpoClient,
     mock_ops_client: MagicMock,
 ) -> None:
-    """search() re-raises HTTPError for non-404 status codes."""
+    """search() re-raises HTTPError for a client error other than 404."""
     fake_response = MagicMock(spec=requests.Response)
-    fake_response.status_code = 500
+    fake_response.status_code = 400
     mock_ops_client.published_data_search.side_effect = HTTPError(
         response=fake_response
     )
 
     with pytest.raises(HTTPError):
         await epo_client.search("ti=Test")
+
+
+# ---------------------------------------------------------------------------
+# #893: an OPS server error or a missing response is EpoUnavailableError
+# ---------------------------------------------------------------------------
+
+
+def _server_error(status: int) -> HTTPError:
+    fake_response = MagicMock(spec=requests.Response)
+    fake_response.status_code = status
+    return HTTPError(f"{status} Server Error", response=fake_response)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        _server_error(500),
+        _server_error(503),
+        requests.ConnectionError("reset"),
+        requests.Timeout("read timed out"),
+    ],
+    ids=["500", "503", "connect", "timeout"],
+)
+async def test_ops_without_an_answer_raises_unavailable(
+    epo_client: EpoClient,
+    mock_ops_client: MagicMock,
+    failure: Exception,
+) -> None:
+    mock_ops_client.published_data_search.side_effect = failure
+    mock_ops_client.published_data.side_effect = failure
+
+    with pytest.raises(EpoUnavailableError):
+        await epo_client.search("ti=Test")
+    with pytest.raises(EpoUnavailableError):
+        await epo_client.get_biblio(DocdbNumber("EP", "3491801", "B1"))
+
+
+async def test_ops_404_is_not_unavailable(
+    epo_client: EpoClient,
+    mock_ops_client: MagicMock,
+) -> None:
+    """A 404 is an answer: it reaches the caller as the HTTPError it was."""
+    fake_response = MagicMock(spec=requests.Response)
+    fake_response.status_code = 404
+    mock_ops_client.published_data.side_effect = HTTPError(response=fake_response)
+
+    with pytest.raises(HTTPError):
+        await epo_client.get_biblio(DocdbNumber("EP", "3491801", "B1"))
+
+
+def test_unavailable_payload_is_retryable_upstream_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level("INFO"):
+        payload = epo_error_payload(EpoUnavailableError("EPO answered 500"))
+    assert payload["error"] == "upstream_error"
+    assert payload["source"] == "epo"
+    assert payload["retryable"] is True
+    assert [r.levelname for r in caplog.records] == ["WARNING"]
 
 
 # ---------------------------------------------------------------------------

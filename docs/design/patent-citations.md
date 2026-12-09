@@ -19,7 +19,7 @@ order, and unresolved
 identifiers are listed in input order as comments, with the reason
 (`not found` for a paper; for a patent, the code `_resolve_patent` returns:
 `not_found`, `epo_not_configured`, `rate_limited`, `epo_unavailable`,
-`invalid_patent_number`, `resolve_failed`). A failed patent never fails the
+`upstream_error`, `invalid_patent_number`, `resolve_failed`). A failed patent never fails the
 call. A call where nothing resolves returns `no_papers_resolved` with
 `failed` as before, plus an `errors` list carrying each identifier's reason,
 so a caller can tell an EPO throttle (retry later) from a bad number.

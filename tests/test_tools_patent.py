@@ -20,6 +20,7 @@ from scholar_mcp._epo_client import (
     EpoClient,
     EpoQuotaExhaustedError,
     EpoRateLimitedError,
+    EpoUnavailableError,
 )
 from scholar_mcp._record_types import PatentRecord
 from scholar_mcp._tools_patent import (
@@ -2028,14 +2029,13 @@ async def test_get_patent_ops_404_on_every_section_returns_patent_not_found(
 async def test_get_patent_ops_server_error_is_not_not_found(
     service: Service, slow_jobs: Jobs
 ) -> None:
-    """Only a 404 means not found; a 500 still fails the call."""
-    epo = _make_epo_client(raise_on_biblio=_ops_http_error(500))
+    """Only a 404 means not found; an unanswered request is an upstream error."""
+    epo = _make_epo_client(raise_on_biblio=EpoUnavailableError("EPO answered 500"))
     async with Client(_citing_app(service, slow_jobs, epo)) as client:
-        result = await client.call_tool(
-            "get_patent", {"patent_number": "EP9999999B1"}, raise_on_error=False
-        )
-    assert result.is_error
-    assert "patent_not_found" not in result.content[0].text
+        result = await client.call_tool("get_patent", {"patent_number": "EP9999999B1"})
+    data = json.loads(result.content[0].text)
+    assert data["error"] == "upstream_error"
+    assert await service.cache.get_patent("EP.9999999.B1") is None
 
 
 async def test_get_patent_section_error_on_existing_patent_still_fails(
@@ -2043,7 +2043,20 @@ async def test_get_patent_section_error_on_existing_patent_still_fails(
 ) -> None:
     """A failing section on a patent that exists is not masked."""
     epo = _make_epo_client()
-    epo.get_claims = AsyncMock(side_effect=_ops_http_error(500))  # type: ignore[method-assign]
+    epo.get_claims = AsyncMock(side_effect=EpoUnavailableError("EPO answered 500"))  # type: ignore[method-assign]
+    async with Client(_citing_app(service, slow_jobs, epo)) as client:
+        result = await client.call_tool(
+            "get_patent", {"patent_number": "EP1234567A1", "sections": ["claims"]}
+        )
+    assert json.loads(result.content[0].text)["error"] == "upstream_error"
+
+
+async def test_get_patent_unexpected_section_failure_still_fails(
+    service: Service, slow_jobs: Jobs
+) -> None:
+    """A failure that is not an EPO condition still reaches the boundary."""
+    epo = _make_epo_client()
+    epo.get_claims = AsyncMock(side_effect=_ops_http_error(400))  # type: ignore[method-assign]
     async with Client(_citing_app(service, slow_jobs, epo)) as client:
         result = await client.call_tool(
             "get_patent",
@@ -2300,3 +2313,49 @@ def test_fetch_patent_pdf_cached_markdown_finds_a_string(
     match = data["find_matches"][0]
     assert (match["field"], match["offset"], match["end"]) == ("markdown", 12, 27)
     assert match["exact"] is False
+
+
+# ---------------------------------------------------------------------------
+# #893: an OPS server error or no response is a retryable upstream_error
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [_ops_http_error(500), requests.ConnectionError("reset")],
+    ids=["500", "connect"],
+)
+@pytest.mark.parametrize(
+    "call",
+    [
+        ("get_patent", {"patent_number": "US11234567B2"}),
+        ("search_patents", {"query": "software bill of materials"}),
+        ("get_citing_patents", {"paper_id": "10.1000/xyz"}),
+        ("fetch_patent_pdf", {"patent_number": "EP3491801B1"}),
+    ],
+    ids=["get_patent", "search_patents", "get_citing_patents", "fetch_patent_pdf"],
+)
+async def test_ops_without_an_answer_is_a_retryable_upstream_error(
+    service: Service,
+    slow_jobs: Jobs,
+    caplog: pytest.LogCaptureFixture,
+    call: tuple[str, dict[str, Any]],
+    failure: Exception,
+) -> None:
+    mock_ops = MagicMock()
+    mock_ops.published_data.side_effect = failure
+    mock_ops.published_data_search.side_effect = failure
+    # The OPS client is a mock and never authenticates.
+    placeholder = "unused"
+    epo = EpoClient(
+        consumer_key=placeholder, consumer_secret=placeholder, _client=mock_ops
+    )
+    tool, arguments = call
+    with caplog.at_level("INFO"):
+        async with Client(_citing_app(service, slow_jobs, epo)) as client:
+            result = await client.call_tool(tool, arguments)
+    data = json.loads(result.content[0].text)
+    assert data["error"] == "upstream_error"
+    assert data["source"] == "epo"
+    assert data["retryable"] is True
+    assert not [r for r in caplog.records if r.levelname == "ERROR"]
