@@ -506,6 +506,7 @@ class EpoClient:
 
         Raises:
             EpoRateLimitedError: When the EPO traffic light is not green.
+            EpoUnavailableError: When EPO answered 5xx or did not answer.
         """
         if self._is_service_throttled("search"):
             cached_color = self._throttle_cache.get(
@@ -541,6 +542,7 @@ class EpoClient:
 
         Raises:
             EpoRateLimitedError: When the EPO traffic light is not green.
+            EpoUnavailableError: When EPO answered 5xx or did not answer.
         """
         if self._is_service_throttled("retrieval"):
             cached = self._throttle_cache
@@ -569,6 +571,7 @@ class EpoClient:
 
         Raises:
             EpoRateLimitedError: When the EPO traffic light is not green.
+            EpoUnavailableError: When EPO answered 5xx or did not answer.
         """
         if self._is_service_throttled("retrieval"):
             cached = self._throttle_cache
@@ -597,6 +600,7 @@ class EpoClient:
 
         Raises:
             EpoRateLimitedError: When the EPO traffic light is not green.
+            EpoUnavailableError: When EPO answered 5xx or did not answer.
         """
         if self._is_service_throttled("retrieval"):
             cached = self._throttle_cache
@@ -625,6 +629,7 @@ class EpoClient:
 
         Raises:
             EpoRateLimitedError: When the EPO traffic light is not green.
+            EpoUnavailableError: When EPO answered 5xx or did not answer.
         """
         if self._is_service_throttled("inpadoc"):
             cached = self._throttle_cache
@@ -652,6 +657,7 @@ class EpoClient:
 
         Raises:
             EpoRateLimitedError: When the EPO traffic light is not green.
+            EpoUnavailableError: When EPO answered 5xx or did not answer.
         """
         if self._is_service_throttled("inpadoc"):
             cached = self._throttle_cache
@@ -680,6 +686,7 @@ class EpoClient:
 
         Raises:
             EpoRateLimitedError: When the EPO traffic light is not green.
+            EpoUnavailableError: When EPO answered 5xx or did not answer.
         """
         if self._is_service_throttled("retrieval"):
             cached = self._throttle_cache
@@ -711,6 +718,7 @@ class EpoClient:
 
         Raises:
             EpoRateLimitedError: When the EPO traffic light is not green.
+            EpoUnavailableError: When EPO answered 5xx or did not answer.
             ValueError: If no PDF is available for this patent.
         """
         if self._is_service_throttled("retrieval"):
@@ -783,6 +791,7 @@ class EpoClient:
         Raises:
             EpoQuotaExhaustedError: When the daily quota is spent.
             EpoRateLimitedError: When either light is not green.
+            EpoUnavailableError: When EPO answered 5xx or did not answer.
         """
         if self._is_service_throttled("images"):
             color = self._throttle_color("images")
