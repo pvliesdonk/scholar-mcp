@@ -311,6 +311,19 @@ class ProjectConfig:
             },
         },
     )
+    docling_timeout_s: float = field(
+        default=600.0,
+        metadata={
+            "help": (
+                "Seconds to wait for docling-serve to finish one PDF "
+                "conversion, queueing included, before the tool reports a "
+                "failure. Raise it for a slow or shared docling-serve, such "
+                "as a CPU-only instance with one worker."
+            ),
+            "tags": ("pdf",),
+            "wizard": {"group": "PDF conversion"},
+        },
+    )
     # Populated from SCHOLAR_GITHUB_TOKEN (not SCHOLAR_MCP_GITHUB_TOKEN) — the
     # conventional GitHub-tooling env name users expect. The non-prefixed read
     # is invisible to the domain env-var scan, so the var is declared in
@@ -335,6 +348,30 @@ class ProjectConfig:
             The path, or ``None`` for an unset or empty value.
         """
         return Path(value) if value else None
+
+    @staticmethod
+    def _seconds(value: str | None, default: float, name: str) -> float:
+        """Parse a duration in seconds from an env value.
+
+        Args:
+            value: The raw env value; unset or empty means *default*.
+            default: The duration when the variable is unset.
+            name: The variable's suffix, named in the error.
+
+        Returns:
+            The duration in seconds.
+
+        Raises:
+            ConfigurationError: If *value* is not a number.
+        """
+        if not value:
+            return default
+        try:
+            return float(value)
+        except ValueError:
+            raise ConfigurationError(
+                f"{_ENV_PREFIX}_{name} must be a number of seconds, got {value!r}"
+            ) from None
 
     # CONFIG-FIELDS-END
 
@@ -383,6 +420,11 @@ class ProjectConfig:
             raise ConfigurationError(
                 f"SCHOLAR_MCP_VLM_PARAMS is invalid: {exc}"
             ) from None
+        if not 0 < self.docling_timeout_s < float("inf"):
+            raise ConfigurationError(
+                "SCHOLAR_MCP_DOCLING_TIMEOUT_S must be a positive number of "
+                f"seconds, got {self.docling_timeout_s}"
+            )
         # CONFIG-VALIDATE-END
 
     @classmethod
@@ -397,6 +439,9 @@ class ProjectConfig:
             s2_api_key=env(_ENV_PREFIX, "S2_API_KEY"),
             docling_url=env(_ENV_PREFIX, "DOCLING_URL"),
             docling_api_key=env(_ENV_PREFIX, "DOCLING_API_KEY"),
+            docling_timeout_s=cls._seconds(
+                env(_ENV_PREFIX, "DOCLING_TIMEOUT_S"), 600.0, "DOCLING_TIMEOUT_S"
+            ),
             vlm_api_url=env(_ENV_PREFIX, "VLM_API_URL"),
             vlm_api_key=env(_ENV_PREFIX, "VLM_API_KEY"),
             vlm_model=env(_ENV_PREFIX, "VLM_MODEL", "gpt-4o") or "gpt-4o",

@@ -156,3 +156,23 @@ def test_openalex_api_key_default_none(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_openalex_api_key_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SCHOLAR_MCP_OPENALEX_API_KEY", "oa-key")
     assert ProjectConfig.from_env().openalex_api_key == "oa-key"
+
+
+def test_docling_timeout_read_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """SCHOLAR_MCP_DOCLING_TIMEOUT_S sets the conversion wait; unset keeps 600 s (#810)."""
+    monkeypatch.delenv("SCHOLAR_MCP_DOCLING_TIMEOUT_S", raising=False)
+    assert ProjectConfig.from_env().docling_timeout_s == 600.0
+    monkeypatch.setenv("SCHOLAR_MCP_DOCLING_TIMEOUT_S", "1800")
+    assert ProjectConfig.from_env().docling_timeout_s == 1800.0
+
+
+@pytest.mark.parametrize("raw", ["ten minutes", "0", "-5", "nan", "inf"])
+def test_invalid_docling_timeout_refuses_startup(
+    monkeypatch: pytest.MonkeyPatch, raw: str
+) -> None:
+    """A docling timeout that is not a positive number is a configuration error."""
+    from fastmcp_pvl_core import ConfigurationError
+
+    monkeypatch.setenv("SCHOLAR_MCP_DOCLING_TIMEOUT_S", raw)
+    with pytest.raises(ConfigurationError, match="SCHOLAR_MCP_DOCLING_TIMEOUT_S"):
+        ProjectConfig.from_env()

@@ -94,6 +94,12 @@
           "isSecret": true
         },
         {
+          "name": "SCHOLAR_MCP_DOCLING_TIMEOUT_S",
+          "description": "Seconds to wait for docling-serve to finish one PDF conversion, queueing included, before the tool reports a failure. Raise it for a slow or shared docling-serve, such as a CPU-only instance with one worker.",
+          "format": "number",
+          "default": "600.0"
+        },
+        {
           "name": "SCHOLAR_MCP_VLM_API_URL",
           "description": "OpenAI-compatible VLM endpoint for formula and figure enrichment during PDF conversion."
         },
@@ -405,6 +411,12 @@
           "name": "SCHOLAR_MCP_DOCLING_API_KEY",
           "description": "API key for a docling-serve instance that requires one (its DOCLING_SERVE_API_KEY), sent as the X-Api-Key header on every request to it. Leave unset for an instance without a key.",
           "isSecret": true
+        },
+        {
+          "name": "SCHOLAR_MCP_DOCLING_TIMEOUT_S",
+          "description": "Seconds to wait for docling-serve to finish one PDF conversion, queueing included, before the tool reports a failure. Raise it for a slow or shared docling-serve, such as a CPU-only instance with one worker.",
+          "format": "number",
+          "default": "600.0"
         },
         {
           "name": "SCHOLAR_MCP_VLM_API_URL",

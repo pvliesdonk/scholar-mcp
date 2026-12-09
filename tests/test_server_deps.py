@@ -226,6 +226,21 @@ async def test_build_docling_passes_vlm_params(monkeypatch: pytest.MonkeyPatch) 
     await http.aclose()
 
 
+async def test_build_docling_passes_the_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """SCHOLAR_MCP_DOCLING_TIMEOUT_S reaches the docling client (#810)."""
+    monkeypatch.setenv("SCHOLAR_MCP_DOCLING_URL", "http://docling.invalid")
+    monkeypatch.setenv("SCHOLAR_MCP_DOCLING_TIMEOUT_S", "1800")
+
+    http, docling = _build_docling(ProjectConfig.from_env())
+
+    assert docling is not None
+    assert docling.timeout_s == 1800.0
+    assert http is not None
+    await http.aclose()
+
+
 async def test_build_docling_sends_api_key_header(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:

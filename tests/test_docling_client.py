@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 import httpx
 import pytest
@@ -98,6 +99,34 @@ async def test_convert_polls_until_success(
     result = await client.convert(b"pdf", "test.pdf", use_vlm=False, poll_interval=0.0)
     assert result == "# Done"
     assert call_count == 3
+
+
+@pytest.mark.respx(base_url=DOCLING_BASE)
+@pytest.mark.parametrize("timeout_s", [0.05, 0.2])
+async def test_convert_gives_up_after_the_configured_timeout(
+    respx_mock: respx.MockRouter, timeout_s: float
+) -> None:
+    """A task still pending at the deadline fails, after polling until then (#810)."""
+    task_id = "task-slow"
+    respx_mock.post("/v1/convert/file/async").mock(
+        return_value=httpx.Response(200, json={"task_id": task_id})
+    )
+    poll = respx_mock.get(f"/v1/status/poll/{task_id}").mock(
+        return_value=httpx.Response(200, json={"task_status": "pending"})
+    )
+    client = DoclingClient(
+        http_client=httpx.AsyncClient(base_url=DOCLING_BASE, timeout=30.0),
+        vlm_api_url=None,
+        vlm_api_key=None,
+        vlm_model="gpt-4o",
+        timeout_s=timeout_s,
+    )
+    started = time.monotonic()
+    with pytest.raises(RuntimeError, match="timed out after"):
+        await client.convert(b"pdf", "slow.pdf", use_vlm=False, poll_interval=0.01)
+    elapsed = time.monotonic() - started
+    assert timeout_s <= elapsed < timeout_s + 1.0
+    assert poll.call_count >= 2
 
 
 @pytest.mark.respx(base_url=DOCLING_BASE)

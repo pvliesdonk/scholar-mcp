@@ -7,6 +7,7 @@ import base64
 import html
 import json
 import logging
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -175,6 +176,8 @@ class DoclingClient:
         vlm_model: Model name for VLM enrichment.
         vlm_params: Request parameters merged over the defaults in every
             VLM call, for model-specific settings such as ``temperature``.
+        timeout_s: How long to wait for one conversion task, from its
+            submission, before giving up on it.
     """
 
     http_client: httpx.AsyncClient
@@ -182,6 +185,7 @@ class DoclingClient:
     vlm_api_key: str | None
     vlm_model: str
     vlm_params: dict[str, Any] = field(default_factory=dict)
+    timeout_s: float = 600.0
 
     def _engine_params(self, max_completion_tokens: int) -> dict[str, Any]:
         """Build the request parameters for one VLM engine.
@@ -202,16 +206,14 @@ class DoclingClient:
         """True if VLM enrichment is configured."""
         return bool(self.vlm_api_url and self.vlm_api_key)
 
-    async def _poll(
-        self, task_id: str, poll_interval: float = 3.0, max_polls: int = 200
-    ) -> dict[str, Any]:
+    async def _poll(self, task_id: str, poll_interval: float = 3.0) -> dict[str, Any]:
         """Poll task until complete, then fetch and return its result.
+
+        Polls until the task ends or :attr:`timeout_s` has passed (#810).
 
         Args:
             task_id: Task ID returned by the async submit endpoint.
             poll_interval: Seconds between status polls.
-            max_polls: Maximum poll attempts before giving up (default 200,
-                ~10 min at 3 s/poll).
 
         Returns:
             The task's result object, as docling-serve returns it.
@@ -219,7 +221,8 @@ class DoclingClient:
         Raises:
             RuntimeError: If the task fails or times out.
         """
-        for _ in range(max_polls):
+        deadline = time.monotonic() + self.timeout_s
+        while time.monotonic() < deadline:
             await asyncio.sleep(poll_interval)
             r = await self.http_client.get(f"/v1/status/poll/{task_id}", timeout=30)
             r.raise_for_status()
@@ -241,7 +244,9 @@ class DoclingClient:
                 return result
 
             logger.debug("docling_polling task_id=%s status=%s", task_id, status)
-        raise RuntimeError(f"docling task {task_id} timed out after {max_polls} polls")
+        raise RuntimeError(
+            f"docling task {task_id} timed out after {self.timeout_s:g} s"
+        )
 
     def vlm_skip_reason(self, use_vlm: bool) -> str | None:
         """Return why VLM was skipped, or None if it was used or not requested.
