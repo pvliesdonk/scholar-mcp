@@ -22,7 +22,7 @@ import pytest
 from fastmcp.client import Client
 from fastmcp_pvl_core import register_job_tools
 
-from scholar_mcp._docling_client import DoclingClient
+from scholar_mcp._docling_client import Conversion, DoclingClient
 from scholar_mcp._library import LibraryEntry, LibraryIndex, PersonalLibrary
 from scholar_mcp._library_copies import (
     LibraryCopies,
@@ -35,6 +35,7 @@ from scholar_mcp._record_types import StandardRecord
 from scholar_mcp._tools_pdf import _local_markdown_stem, convert_pdf_to_markdown
 from scholar_mcp._tools_standards import register_standards_tools
 from tests.conftest import PlainClient, tasks_server
+from tests.fixtures.conversions import converted
 from tests.fixtures.library import PDF_BYTES
 
 if TYPE_CHECKING:
@@ -282,7 +283,9 @@ def library_service(service: Service, library_base: Path) -> Service:
 def docling(library_service: Service) -> MagicMock:
     """A docling client whose conversion returns fixed Markdown."""
     client = MagicMock(spec=DoclingClient)
-    client.convert = AsyncMock(return_value="# Widget Safety\n\nShall be safe.\n")
+    text = "# Widget Safety\n\nShall be safe.\n"
+    client.convert = AsyncMock(return_value=text)
+    client.convert_outcome = AsyncMock(return_value=converted(text))
     library_service.docling = client
     return client
 
@@ -726,8 +729,8 @@ async def test_full_text_comes_from_the_library_copy(
     assert data["library"] == {"citekey": "widgetFull", "file_exists": True}
     download.assert_not_called()
     pdf = library_base / "docs" / "widget-full.pdf"
-    docling.convert.assert_awaited_once()
-    assert docling.convert.await_args.args[0] == PDF_BYTES
+    docling.convert_outcome.assert_awaited_once()
+    assert docling.convert_outcome.await_args.args[0] == PDF_BYTES
     stem = markdown_stem("widgetFull", pdf.resolve())
     assert stem == await _local_markdown_stem(library_service, pdf)
     md_path = library_service.config.cache_dir / "md" / f"{stem}.md"
@@ -750,7 +753,7 @@ async def test_a_second_call_reads_the_shared_markdown(
         library_service, slow_jobs, identifier="IEC 99001-2:2019", fetch_full_text=True
     )
     assert data["full_text"] == "# Converted earlier\n"
-    docling.convert.assert_not_called()
+    docling.convert_outcome.assert_not_called()
 
 
 async def test_convert_pdf_to_markdown_and_get_standard_share_one_conversion(
@@ -764,7 +767,7 @@ async def test_convert_pdf_to_markdown_and_get_standard_share_one_conversion(
         library_service, slow_jobs, identifier="IEC 99001-2:2019", fetch_full_text=True
     )
     assert data["full_text"] == converted["markdown"]
-    docling.convert.assert_awaited_once()
+    docling.convert_outcome.assert_awaited_once()
 
 
 async def test_a_bought_copy_replacing_a_preview_is_converted_afresh(
@@ -777,10 +780,12 @@ async def test_a_bought_copy_replacing_a_preview_is_converted_afresh(
     keyword, under the same citekey; get_standard converts the new file.
     """
 
-    async def convert(pdf_bytes: bytes, name: str, **kwargs: Any) -> str:  # noqa: ARG001
-        return "# Bought text" if b"%bought" in pdf_bytes else "# Preview text"
+    async def convert(pdf_bytes: bytes, name: str, **kwargs: Any) -> Conversion:  # noqa: ARG001
+        return converted(
+            "# Bought text" if b"%bought" in pdf_bytes else "# Preview text"
+        )
 
-    docling.convert = AsyncMock(side_effect=convert)
+    docling.convert_outcome = AsyncMock(side_effect=convert)
     document = library_base / "docs" / "gadget.pdf"
     preview = await convert_pdf_to_markdown(str(document), service=library_service)
     assert preview["markdown"] == "# Preview text"
@@ -801,7 +806,7 @@ async def test_a_bought_copy_replacing_a_preview_is_converted_afresh(
 
     assert data["library"] == {"citekey": "gadgetPreview", "file_exists": True}
     assert data["full_text"] == "# Bought text"
-    assert docling.convert.await_count == 2
+    assert docling.convert_outcome.await_count == 2
 
 
 async def test_a_document_made_a_pdf_since_load_is_converted(
@@ -821,14 +826,14 @@ async def test_a_document_made_a_pdf_since_load_is_converted(
     )
     assert listed["full_text_available"] is True
     assert converted["full_text"].startswith("# Widget Safety")
-    docling.convert.assert_awaited_once()
+    docling.convert_outcome.assert_awaited_once()
 
 
 async def test_the_library_text_is_paged(
     library_service: Service, slow_jobs: Jobs, docling: MagicMock
 ) -> None:
     """The library text keeps get_standard's paging contract."""
-    docling.convert = AsyncMock(return_value="x" * 50)
+    docling.convert_outcome = AsyncMock(return_value=converted("x" * 50))
     await library_service.cache.set_standard("IEC 99001-2:2019", _WIDGET)
     data = await _get(
         library_service,
@@ -860,6 +865,7 @@ async def test_a_preview_is_never_converted(
     assert "full_text" not in data
     assert "full_text_error" not in data
     assert data["library"]["preview"] is True
+    docling.convert_outcome.assert_not_called()
     docling.convert.assert_not_called()
     download.assert_not_called()
 
@@ -882,6 +888,7 @@ async def test_an_unusable_copy_falls_back_to_the_download(
             library_service, slow_jobs, identifier="RFC 99005", fetch_full_text=True
         )
     download.assert_awaited_once_with(url)
+    docling.convert_outcome.assert_not_called()
     assert docling.convert.await_args.args[0] == b"%PDF-1.7 net"
     assert data["full_text"].startswith("# Widget Safety")
     assert data["library"] == {"citekey": "gone", "file_exists": False}
@@ -906,6 +913,7 @@ async def test_a_copy_that_was_never_a_pdf_is_passed_over_quietly(
     assert "full_text" not in data
     assert data["library"] == {"citekey": "notPdf", "file_exists": True}
     assert data["full_text_available"] is False
+    docling.convert_outcome.assert_not_called()
     docling.convert.assert_not_called()
     assert not [r for r in caplog.records if r.msg.startswith("library_copy_unusable")]
 
@@ -914,7 +922,7 @@ async def test_a_failed_conversion_of_the_copy_is_reported(
     library_service: Service, slow_jobs: Jobs, docling: MagicMock
 ) -> None:
     """The record comes back with the reason in ``full_text_error``."""
-    docling.convert = AsyncMock(side_effect=RuntimeError("docling down"))
+    docling.convert_outcome = AsyncMock(side_effect=RuntimeError("docling down"))
     await library_service.cache.set_standard("IEC 99001-2:2019", _WIDGET)
     data = await _get(
         library_service, slow_jobs, identifier="IEC 99001-2:2019", fetch_full_text=True
@@ -942,12 +950,12 @@ async def test_a_slow_conversion_of_the_copy_becomes_a_job(
 ) -> None:
     """Under a short deadline the call is promoted; the job's result is marked."""
 
-    async def slow_convert(*args: object, **kwargs: object) -> str:  # noqa: ARG001
+    async def slow_convert(*args: object, **kwargs: object) -> Conversion:  # noqa: ARG001
         await asyncio.sleep(0.2)
-        return "# Slow"
+        return converted("# Slow")
 
     client = MagicMock(spec=DoclingClient)
-    client.convert = slow_convert
+    client.convert_outcome = slow_convert
     library_service.docling = client
     await library_service.cache.set_standard("IEC 99001-2:2019", _WIDGET)
 

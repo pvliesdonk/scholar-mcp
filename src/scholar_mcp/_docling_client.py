@@ -52,6 +52,118 @@ def parse_vlm_params(raw: str | None) -> dict[str, Any]:
     return params
 
 
+@dataclass(frozen=True)
+class Conversion:
+    """A PDF's Markdown and what became of the VLM enrichment asked for.
+
+    Attributes:
+        markdown: The converted Markdown.
+        vlm_used: Whether VLM enrichment ran: at least one formula, code
+            block or figure came back enriched, or the document had none.
+        vlm_skip_reason: Why enrichment was asked for and did not run, or
+            ``None``.
+    """
+
+    markdown: str
+    vlm_used: bool
+    vlm_skip_reason: str | None
+
+    def md_name(self, stem: str) -> str:
+        """Return the cache file name for this conversion of *stem*.
+
+        Only an enriched conversion goes to ``<stem>_vlm.md``; one whose
+        enrichment failed is a standard conversion and is cached as such.
+
+        Args:
+            stem: The document's cache stem.
+
+        Returns:
+            ``<stem>_vlm.md`` or ``<stem>.md``.
+        """
+        return f"{stem}{'_vlm' if self.vlm_used else ''}.md"
+
+    def report(self) -> dict[str, Any]:
+        """Return the ``vlm_used`` and ``vlm_skip_reason`` result fields.
+
+        Returns:
+            ``vlm_used``, plus ``vlm_skip_reason`` when there is one.
+        """
+        fields: dict[str, Any] = {"vlm_used": self.vlm_used}
+        if self.vlm_skip_reason:
+            fields["vlm_skip_reason"] = self.vlm_skip_reason
+        return fields
+
+
+def _markdown(result: dict[str, Any], task_id: str) -> str:
+    """Return the Markdown of a docling-serve task result.
+
+    Args:
+        result: The result object of a finished task.
+        task_id: The task, for the error message.
+
+    Returns:
+        The Markdown.
+
+    Raises:
+        RuntimeError: The result holds no Markdown.
+    """
+    doc = result.get("document") or {}
+    md = doc.get("md_content") or doc.get("markdown") or result.get("md_content")
+    if not md:
+        raise RuntimeError(f"docling task {task_id} returned no markdown")
+    return str(md)
+
+
+# The text items a VLM enrichment rewrites. docling builds a formula with
+# empty text and fills it from the VLM; a failed request leaves it empty, and
+# empties a code block too (docling 2.155, code_formula_vlm_model.py).
+_ENRICHED_TEXT_LABELS = frozenset({"formula", "code"})
+
+
+def _description_text(picture: dict[str, Any]) -> str | None:
+    """Return a picture's VLM description, or ``None`` if none was attempted.
+
+    docling stores a failed description as empty text (docling 2.155,
+    picture_description_base_model.py); a picture it skipped has none.
+    Older documents keep it as a ``description`` annotation.
+
+    Args:
+        picture: One entry of a DoclingDocument's ``pictures``.
+
+    Returns:
+        The description text, possibly empty, or ``None``.
+    """
+    description = (picture.get("meta") or {}).get("description")
+    if isinstance(description, dict):
+        return str(description.get("text") or "")
+    for annotation in picture.get("annotations") or []:
+        if isinstance(annotation, dict) and annotation.get("kind") == "description":
+            return str(annotation.get("text") or "")
+    return None
+
+
+def _enrichment_counts(document: dict[str, Any]) -> tuple[int, int]:
+    """Count the enrichments a converted document shows attempted and done.
+
+    Args:
+        document: The DoclingDocument JSON of a VLM conversion.
+
+    Returns:
+        ``(attempted, enriched)``.
+    """
+    outputs = [
+        str(item.get("text") or "")
+        for item in document.get("texts") or []
+        if isinstance(item, dict) and item.get("label") in _ENRICHED_TEXT_LABELS
+    ]
+    for picture in document.get("pictures") or []:
+        if isinstance(picture, dict):
+            text = _description_text(picture)
+            if text is not None:
+                outputs.append(text)
+    return len(outputs), sum(1 for text in outputs if text.strip())
+
+
 @dataclass
 class DoclingClient:
     """Client for docling-serve async conversion API.
@@ -92,8 +204,8 @@ class DoclingClient:
 
     async def _poll(
         self, task_id: str, poll_interval: float = 3.0, max_polls: int = 200
-    ) -> str:
-        """Poll task until complete, then fetch and return markdown.
+    ) -> dict[str, Any]:
+        """Poll task until complete, then fetch and return its result.
 
         Args:
             task_id: Task ID returned by the async submit endpoint.
@@ -102,10 +214,10 @@ class DoclingClient:
                 ~10 min at 3 s/poll).
 
         Returns:
-            Markdown string.
+            The task's result object, as docling-serve returns it.
 
         Raises:
-            RuntimeError: If task fails, returns no markdown, or times out.
+            RuntimeError: If the task fails or times out.
         """
         for _ in range(max_polls):
             await asyncio.sleep(poll_interval)
@@ -125,17 +237,8 @@ class DoclingClient:
                     f"/v1/result/{task_id}", timeout=30
                 )
                 result_r.raise_for_status()
-                result = result_r.json()
-                doc = result.get("document") or {}
-                md = (
-                    doc.get("md_content")
-                    or doc.get("markdown")
-                    or result.get("md_content")
-                    or ""
-                )
-                if not md:
-                    raise RuntimeError(f"docling task {task_id} returned no markdown")
-                return md
+                result: dict[str, Any] = result_r.json()
+                return result
 
             logger.debug("docling_polling task_id=%s status=%s", task_id, status)
         raise RuntimeError(f"docling task {task_id} timed out after {max_polls} polls")
@@ -169,6 +272,7 @@ class DoclingClient:
 
         Chooses the VLM-enhanced path if ``use_vlm=True`` and VLM is
         configured; otherwise falls back to the standard path automatically.
+        :meth:`convert_outcome` also says whether the enrichment ran.
 
         Args:
             pdf_bytes: Raw PDF bytes.
@@ -179,12 +283,48 @@ class DoclingClient:
         Returns:
             Markdown string.
         """
+        outcome = await self.convert_outcome(
+            pdf_bytes, filename, use_vlm=use_vlm, poll_interval=poll_interval
+        )
+        return outcome.markdown
+
+    async def convert_outcome(
+        self,
+        pdf_bytes: bytes,
+        filename: str,
+        *,
+        use_vlm: bool = False,
+        poll_interval: float = 3.0,
+    ) -> Conversion:
+        """Convert a PDF to Markdown and say whether VLM enrichment ran.
+
+        docling keeps converting when a VLM request fails: the formula or
+        figure is left without its enrichment, and the task still reports
+        success (#604). So whether the enrichment ran is read from the
+        converted document, not from the configuration. A failed request
+        also empties a code block, so when every enrichment failed the PDF
+        is converted again without VLM and that conversion is returned.
+
+        Args:
+            pdf_bytes: Raw PDF bytes.
+            filename: Filename hint for docling.
+            use_vlm: Request VLM enrichment for formulas and figures.
+            poll_interval: Seconds between status poll requests.
+
+        Returns:
+            The Markdown with ``vlm_used`` and ``vlm_skip_reason``.
+        """
         if use_vlm and self.vlm_available:
-            return await self._convert_vlm(pdf_bytes, filename, poll_interval)
-        if use_vlm:
-            reason = self.vlm_skip_reason(use_vlm)
+            outcome = await self._convert_vlm(pdf_bytes, filename, poll_interval)
+            if outcome.vlm_used:
+                return outcome
+            markdown = await self._convert_standard(pdf_bytes, filename, poll_interval)
+            return Conversion(markdown, False, outcome.vlm_skip_reason)
+        reason = self.vlm_skip_reason(use_vlm)
+        if reason:
             logger.warning("vlm_requested_but_skipped reason=%s", reason)
-        return await self._convert_standard(pdf_bytes, filename, poll_interval)
+        markdown = await self._convert_standard(pdf_bytes, filename, poll_interval)
+        return Conversion(markdown, vlm_used=False, vlm_skip_reason=reason)
 
     async def _convert_standard(
         self, pdf_bytes: bytes, filename: str, poll_interval: float
@@ -203,15 +343,16 @@ class DoclingClient:
         task_id = r.json().get("task_id") or r.json().get("id")
         if not task_id:
             raise RuntimeError(f"docling did not return task_id: {r.text[:200]}")
-        return await self._poll(task_id, poll_interval)
+        return _markdown(await self._poll(task_id, poll_interval), task_id)
 
     async def _convert_vlm(
         self, pdf_bytes: bytes, filename: str, poll_interval: float
-    ) -> str:
+    ) -> Conversion:
         b64 = base64.b64encode(pdf_bytes).decode("ascii")
         payload = {
             "options": {
-                "to_formats": ["md"],
+                # The JSON document shows which enrichments produced text.
+                "to_formats": ["md", "json"],
                 "pipeline": "standard",
                 "do_ocr": True,
                 "image_export_mode": "placeholder",
@@ -271,5 +412,20 @@ class DoclingClient:
         task_id = r.json().get("task_id") or r.json().get("id")
         if not task_id:
             raise RuntimeError(f"docling VLM did not return task_id: {r.text[:200]}")
-        md = await self._poll(task_id, poll_interval)
-        return html.unescape(md)
+        result = await self._poll(task_id, poll_interval)
+        markdown = html.unescape(_markdown(result, task_id))
+        document = (result.get("document") or {}).get("json_content")
+        if not isinstance(document, dict):
+            # An answer without the document cannot show a failure; report
+            # what was asked for, as before #604.
+            logger.debug("vlm_outcome_unknown task_id=%s", task_id)
+            return Conversion(markdown, vlm_used=True, vlm_skip_reason=None)
+        attempted, enriched = _enrichment_counts(document)
+        if attempted and not enriched:
+            logger.warning(
+                "vlm_enrichment_failed task_id=%s attempted=%d", task_id, attempted
+            )
+            return Conversion(
+                markdown, vlm_used=False, vlm_skip_reason="vlm_enrichment_failed"
+            )
+        return Conversion(markdown, vlm_used=True, vlm_skip_reason=None)

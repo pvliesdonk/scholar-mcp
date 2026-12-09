@@ -26,13 +26,14 @@ from fastmcp.client import Client
 from fastmcp_pvl_core import Jobs, JobsConfig, register_job_tools
 
 from scholar_mcp import _library_copies, _tools_pdf
-from scholar_mcp._docling_client import DoclingClient
+from scholar_mcp._docling_client import Conversion, DoclingClient
 from scholar_mcp._library import PersonalLibrary, is_pdf_head, read_document_head
 from scholar_mcp._library_copies import LibraryCopies, markdown_stem
 from scholar_mcp._rate_limiter import S2_RETRY_CONTEXT
 from scholar_mcp._tools_pdf import register_pdf_tools
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
+from tests.fixtures.conversions import converted
 from tests.fixtures.library import BIB_TEXT, PDF_BYTES, write_library
 from tests.test_tools_pdf import DOCLING_BASE, S2_BASE, pdf_app
 
@@ -541,8 +542,8 @@ async def test_fetch_and_convert_converts_the_library_copy(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The library file is converted in place; Markdown takes its stem."""
-    convert = AsyncMock(return_value="# Secure Widgets")
-    monkeypatch.setattr(docling_service.docling, "convert", convert)
+    convert = AsyncMock(return_value=converted("# Secure Widgets"))
+    monkeypatch.setattr(docling_service.docling, "convert_outcome", convert)
     before = sorted(p.relative_to(library_base) for p in library_base.rglob("*"))
 
     with respx.mock() as router:
@@ -576,7 +577,9 @@ async def test_fetch_and_convert_library_copy_keeps_the_record(
 ) -> None:
     """With a record, ``metadata`` stays and only the citekey is added."""
     monkeypatch.setattr(
-        docling_service.docling, "convert", AsyncMock(return_value="# Text")
+        docling_service.docling,
+        "convert_outcome",
+        AsyncMock(return_value=converted("# Text")),
     )
     record = _record("p1", DOI=_SMITH_DOI)
     with respx.mock() as router:
@@ -613,7 +616,7 @@ async def test_fetch_and_convert_library_copy_conversion_fails(
     """A failed conversion still names the library copy it tried."""
     monkeypatch.setattr(
         docling_service.docling,
-        "convert",
+        "convert_outcome",
         AsyncMock(side_effect=RuntimeError("docling down")),
     )
     with respx.mock() as router:
@@ -651,10 +654,10 @@ async def test_same_file_name_keeps_separate_markdown(
     from its own bytes instead of being served the first paper's text.
     """
 
-    async def convert(pdf_bytes: bytes, name: str, **kwargs: Any) -> str:  # noqa: ARG001
-        return "# other" if b"%other" in pdf_bytes else "# smith"
+    async def convert(pdf_bytes: bytes, name: str, **kwargs: Any) -> Conversion:  # noqa: ARG001
+        return converted("# other" if b"%other" in pdf_bytes else "# smith")
 
-    monkeypatch.setattr(docling_service.docling, "convert", convert)
+    monkeypatch.setattr(docling_service.docling, "convert_outcome", convert)
     app = pdf_app(docling_service, slow_jobs)
     with respx.mock() as router:
         router.get(**_PAPER_ROUTE).mock(return_value=httpx.Response(404))
@@ -681,11 +684,11 @@ async def test_replaced_document_is_converted_again(
     old conversion.
     """
 
-    async def convert(pdf_bytes: bytes, name: str, **kwargs: Any) -> str:  # noqa: ARG001
-        return "# replaced" if b"%replaced" in pdf_bytes else "# original"
+    async def convert(pdf_bytes: bytes, name: str, **kwargs: Any) -> Conversion:  # noqa: ARG001
+        return converted("# replaced" if b"%replaced" in pdf_bytes else "# original")
 
     mock = AsyncMock(side_effect=convert)
-    monkeypatch.setattr(docling_service.docling, "convert", mock)
+    monkeypatch.setattr(docling_service.docling, "convert_outcome", mock)
     app = pdf_app(docling_service, slow_jobs)
     with respx.mock() as router:
         router.get(**_PAPER_ROUTE).mock(return_value=httpx.Response(404))
@@ -755,10 +758,10 @@ async def test_convert_keys_library_documents_by_citekey(
     fetch_and_convert uses, whatever form of the path the caller passes.
     """
 
-    async def convert(pdf_bytes: bytes, name: str, **kwargs: Any) -> str:  # noqa: ARG001
-        return "# other" if b"%other" in pdf_bytes else "# smith"
+    async def convert(pdf_bytes: bytes, name: str, **kwargs: Any) -> Conversion:  # noqa: ARG001
+        return converted("# other" if b"%other" in pdf_bytes else "# smith")
 
-    monkeypatch.setattr(docling_service.docling, "convert", convert)
+    monkeypatch.setattr(docling_service.docling, "convert_outcome", convert)
     app = pdf_app(docling_service, slow_jobs)
     # An unresolved form of the path still finds the entry.
     smith = library_base / "bib" / ".." / "docs" / "smith2020.pdf"
@@ -789,11 +792,11 @@ async def test_convert_replaced_library_document_is_converted_again(
     both tools.
     """
 
-    async def convert(pdf_bytes: bytes, name: str, **kwargs: Any) -> str:  # noqa: ARG001
-        return "# replaced" if b"%replaced" in pdf_bytes else "# original"
+    async def convert(pdf_bytes: bytes, name: str, **kwargs: Any) -> Conversion:  # noqa: ARG001
+        return converted("# replaced" if b"%replaced" in pdf_bytes else "# original")
 
     mock = AsyncMock(side_effect=convert)
-    monkeypatch.setattr(docling_service.docling, "convert", mock)
+    monkeypatch.setattr(docling_service.docling, "convert_outcome", mock)
     app = pdf_app(docling_service, slow_jobs)
     document = library_base / "docs" / "smith2020.pdf"
     with respx.mock() as router:
@@ -817,15 +820,15 @@ async def test_convert_shares_the_library_markdown_with_fetch_and_convert(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A conversion fetch_and_convert cached is served, not converted again."""
-    convert = AsyncMock(return_value="# Secure Widgets")
-    monkeypatch.setattr(docling_service.docling, "convert", convert)
+    convert = AsyncMock(return_value=converted("# Secure Widgets"))
+    monkeypatch.setattr(docling_service.docling, "convert_outcome", convert)
     app = pdf_app(docling_service, slow_jobs)
     with respx.mock() as router:
         router.get(**_PAPER_ROUTE).mock(return_value=httpx.Response(404))
         fetched = await _call(app, "fetch_and_convert", _SMITH_DOI)
-    converted = await _convert(app, library_base / "docs" / "smith2020.pdf")
-    assert converted["path"] == fetched["md_path"]
-    assert converted["markdown"] == "# Secure Widgets"
+    conversion = await _convert(app, library_base / "docs" / "smith2020.pdf")
+    assert conversion["path"] == fetched["md_path"]
+    assert conversion["markdown"] == "# Secure Widgets"
     assert convert.await_count == 1
 
 
@@ -837,7 +840,9 @@ async def test_convert_keeps_the_file_stem_outside_the_library(
 ) -> None:
     """A PDF no library entry names is keyed by its file stem, as before."""
     monkeypatch.setattr(
-        docling_service.docling, "convert", AsyncMock(return_value="# loose")
+        docling_service.docling,
+        "convert_outcome",
+        AsyncMock(return_value=converted("# loose")),
     )
     loose = tmp_path / "elsewhere" / "smith2020.pdf"
     loose.parent.mkdir()

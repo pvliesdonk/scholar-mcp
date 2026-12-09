@@ -93,9 +93,10 @@ handles most papers well. Only retry with ``use_vlm=true`` when the
 result has garbled formulas or missing figure descriptions.
 
 VLM and standard results are cached separately (``<stem>.md`` vs
-``<stem>_vlm.md``), so switching modes never overwrites a previous
-conversion. When VLM is requested but not configured, the response
-includes a ``vlm_skip_reason`` field explaining why.
+``<stem>_vlm.md``). When VLM is requested but does not run, because it
+is not configured or every enrichment came back empty, the result is a
+standard conversion with ``vlm_used`` false and a ``vlm_skip_reason``,
+and a later ``use_vlm=true`` call tries the enrichment again.
 
 Markdown is returned in pages of at most 20,000 characters. When
 ``next_offset`` is present, call this tool again with that value as
@@ -108,7 +109,7 @@ document in one response.
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `file_path` | `string` | required | Absolute path to the local PDF file. |
-| `use_vlm` | `boolean` | `false` | Use VLM enrichment for formulas and figures. Falls back to standard conversion if VLM is not configured and reports the reason in ``vlm_skip_reason``. |
+| `use_vlm` | `boolean` | `false` | Use VLM enrichment for formulas and figures. Falls back to standard conversion when VLM does not run and reports why in ``vlm_skip_reason``. |
 | `text_offset` | `integer` | `0` | Character offset at which the Markdown page starts. |
 | `max_chars` | `integer \| null` | `20000` | Maximum Markdown characters to return, capped at 20,000. Pass ``null`` for the complete text. |
 | `find` | `string \| null` | `null` | Word or phrase to look for in the Markdown, such as a quotation to check. The page then starts just before the first match at or after ``text_offset``, and ``find_matches`` lists up to 20 matches with their ``offset`` and ``end``; pass the last one's ``end`` as ``text_offset`` for the rest. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens, and hyphens and dashes between letters; ``exact`` marks a verbatim match. ``find_total`` 0 means no match from ``text_offset`` on. |
@@ -154,9 +155,10 @@ handles most papers well. Only retry with ``use_vlm=true`` when the
 result has garbled formulas or missing figure descriptions.
 
 VLM and standard results are cached separately (``<name>.md`` vs
-``<name>_vlm.md``), so switching modes never overwrites a previous
-conversion. When VLM is requested but not configured, the response
-includes a ``vlm_skip_reason`` field explaining why.
+``<name>_vlm.md``). When VLM is requested but does not run, because it
+is not configured or every enrichment came back empty, the result is a
+standard conversion with ``vlm_used`` false and a ``vlm_skip_reason``,
+and a later ``use_vlm=true`` call tries the enrichment again.
 
 Markdown is returned in pages of at most 20,000 characters. When
 ``next_offset`` is present, call this tool again with that value as
@@ -171,7 +173,7 @@ Draws on the shared Semantic Scholar rate budget.
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `identifier` | `string` | required | Paper identifier (DOI, S2 ID, ARXIV:, etc.). |
-| `use_vlm` | `boolean` | `false` | Use VLM enrichment for formula/figure extraction. Falls back to standard conversion if VLM is not configured and reports the reason in ``vlm_skip_reason``. |
+| `use_vlm` | `boolean` | `false` | Use VLM enrichment for formula/figure extraction. Falls back to standard conversion when VLM does not run and reports why in ``vlm_skip_reason``. |
 | `text_offset` | `integer` | `0` | Character offset at which the Markdown page starts. |
 | `max_chars` | `integer \| null` | `20000` | Maximum Markdown characters to return, capped at 20,000. Pass ``null`` for the complete text. |
 | `find` | `string \| null` | `null` | Word or phrase to look for in the Markdown, such as a quotation to check. The page then starts just before the first match at or after ``text_offset``, and ``find_matches`` lists up to 20 matches with their ``offset`` and ``end``; pass the last one's ``end`` as ``text_offset`` for the rest. Matching ignores case, extra spaces and line breaks, quote and dash style, soft hyphens, and hyphens and dashes between letters; ``exact`` marks a verbatim match. ``find_total`` 0 means no match from ``text_offset`` on. |

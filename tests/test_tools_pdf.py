@@ -33,7 +33,7 @@ from fastmcp_pvl_core import Jobs, JobsConfig, register_job_tools
 from mcp.types import TextContent
 
 from scholar_mcp import _url_guard
-from scholar_mcp._docling_client import DoclingClient
+from scholar_mcp._docling_client import Conversion, DoclingClient
 from scholar_mcp._tools_pdf import (
     _cached_pdf_is_valid,
     _write_pdf_cache,
@@ -41,6 +41,7 @@ from scholar_mcp._tools_pdf import (
 )
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
+from tests.fixtures.conversions import converted
 
 # ---------------------------------------------------------------------------
 # DoclingClient.vlm_skip_reason unit tests
@@ -269,9 +270,9 @@ async def test_paper_pdf_tools_reject_non_pdf_response(
         "openAccessPdf": {"url": pdf_url},
         "title": "HTML response",
     }
-    convert = AsyncMock(return_value="# Should not run")
+    convert = AsyncMock(return_value=converted("# Should not run"))
     assert service_with_docling.docling is not None
-    monkeypatch.setattr(service_with_docling.docling, "convert", convert)
+    monkeypatch.setattr(service_with_docling.docling, "convert_outcome", convert)
 
     with respx.mock(assert_all_called=False) as router:
         router.get(f"{S2_BASE}/paper/{paper_id}").mock(
@@ -463,8 +464,8 @@ async def test_convert_standard(
     pdf.write_bytes(b"%PDF fake")
     monkeypatch.setattr(
         service_with_docling.docling,
-        "convert",
-        AsyncMock(return_value="# Paper\n\nText."),
+        "convert_outcome",
+        AsyncMock(return_value=converted("# Paper\n\nText.")),
     )
 
     async with Client(pdf_app(service_with_docling, slow_jobs)) as client:
@@ -489,7 +490,7 @@ async def test_convert_docling_failure(
     pdf.write_bytes(b"%PDF fake")
     monkeypatch.setattr(
         service_with_docling.docling,
-        "convert",
+        "convert_outcome",
         AsyncMock(side_effect=RuntimeError("converter exploded")),
     )
 
@@ -585,7 +586,7 @@ async def test_convert_standard_vlm_not_configured_includes_skip_reason(
     pdf.write_bytes(b"%PDF fake")
     monkeypatch.setattr(
         service_with_docling.docling,
-        "convert",
+        "_convert_standard",
         AsyncMock(return_value="# Paper\n\nText."),
     )
 
@@ -618,8 +619,8 @@ async def test_fetch_and_convert_success(
     }
     monkeypatch.setattr(
         service_with_docling.docling,
-        "convert",
-        AsyncMock(return_value="# Converted\n\nMarkdown content."),
+        "convert_outcome",
+        AsyncMock(return_value=converted("# Converted\n\nMarkdown content.")),
     )
 
     with respx.mock(assert_all_called=False) as router:
@@ -664,8 +665,8 @@ async def test_fetch_and_convert_finds_cached_pdf_without_candidates(
     (pdf_dir / "c1.pdf").write_bytes(b"%PDF-1.7 uploaded")
     monkeypatch.setattr(
         service_with_docling.docling,
-        "convert",
-        AsyncMock(return_value="# Uploaded\n\nBody."),
+        "convert_outcome",
+        AsyncMock(return_value=converted("# Uploaded\n\nBody.")),
     )
 
     with respx.mock(assert_all_called=False) as router:
@@ -698,8 +699,8 @@ async def test_fetch_and_convert_reuses_cached_markdown(
         "openAccessPdf": {"url": pdf_url},
         "title": "Cached Markdown Test",
     }
-    convert = AsyncMock(return_value="# Converted once")
-    monkeypatch.setattr(service_with_docling.docling, "convert", convert)
+    convert = AsyncMock(return_value=converted("# Converted once"))
+    monkeypatch.setattr(service_with_docling.docling, "convert_outcome", convert)
 
     with respx.mock(assert_all_called=False) as router:
         router.get(f"{S2_BASE}/paper/fcc_cache").mock(
@@ -756,8 +757,10 @@ async def test_fetch_and_convert_vlm_and_standard_cache_separately(
         vlm_api_key="k",
         vlm_model="gpt-4o",
     )
-    convert = AsyncMock(return_value="# Converted")
-    service_with_docling.docling.convert = convert  # type: ignore[method-assign]
+    standard = AsyncMock(return_value="# Converted")
+    enriched = AsyncMock(return_value=converted("# Converted", vlm_used=True))
+    service_with_docling.docling._convert_standard = standard  # type: ignore[method-assign]
+    service_with_docling.docling._convert_vlm = enriched  # type: ignore[method-assign]
 
     with respx.mock(assert_all_called=False) as router:
         router.get(f"{S2_BASE}/paper/fcc_vlm").mock(
@@ -777,7 +780,8 @@ async def test_fetch_and_convert_vlm_and_standard_cache_separately(
 
     plain_data = json.loads(plain.content[0].text)
     vlm_data = json.loads(vlm.content[0].text)
-    assert convert.await_count == 2
+    assert standard.await_count == 1
+    assert enriched.await_count == 1
     assert plain_data["md_path"] != vlm_data["md_path"]
     assert vlm_data["md_path"].endswith("_vlm.md")
     assert vlm_data["vlm_used"] is True
@@ -797,8 +801,8 @@ async def test_fetch_and_convert_arxiv_fallback(
     }
     monkeypatch.setattr(
         service_with_docling.docling,
-        "convert",
-        AsyncMock(return_value="# ArXiv Paper\n\nContent."),
+        "convert_outcome",
+        AsyncMock(return_value=converted("# ArXiv Paper\n\nContent.")),
     )
 
     with respx.mock(assert_all_called=False) as router:
@@ -856,8 +860,8 @@ async def test_fetch_pdf_by_url_download_and_convert(
     pdf_url = "https://example.com/custom/paper.pdf"
     monkeypatch.setattr(
         service_with_docling.docling,
-        "convert",
-        AsyncMock(return_value="# Custom Paper\n\nFrom URL."),
+        "convert_outcome",
+        AsyncMock(return_value=converted("# Custom Paper\n\nFrom URL.")),
     )
 
     with respx.mock(assert_all_called=False) as router:
@@ -924,9 +928,9 @@ async def test_fetch_pdf_by_url_rejects_non_pdf_before_conversion(
 ) -> None:
     """A successful HTTP response without a PDF header is not sent to docling."""
     pdf_url = "https://example.com/html.pdf"
-    convert = AsyncMock(return_value="# Should not run")
+    convert = AsyncMock(return_value=converted("# Should not run"))
     assert service_with_docling.docling is not None
-    monkeypatch.setattr(service_with_docling.docling, "convert", convert)
+    monkeypatch.setattr(service_with_docling.docling, "convert_outcome", convert)
 
     with respx.mock(assert_all_called=False) as router:
         router.get(pdf_url).mock(
@@ -956,9 +960,9 @@ async def test_fetch_pdf_by_url_accepts_pdf_header_when_content_type_is_html(
 ) -> None:
     """The PDF signature is authoritative when a server labels it as HTML."""
     pdf_url = "https://example.com/mislabeled.pdf"
-    convert = AsyncMock(return_value="# Converted PDF")
+    convert = AsyncMock(return_value=converted("# Converted PDF"))
     assert service_with_docling.docling is not None
-    monkeypatch.setattr(service_with_docling.docling, "convert", convert)
+    monkeypatch.setattr(service_with_docling.docling, "convert_outcome", convert)
 
     with respx.mock(assert_all_called=False) as router:
         router.get(pdf_url).mock(
@@ -1103,11 +1107,11 @@ async def test_slow_conversion_is_promoted_and_polled(
     pdf = tmp_path / "slow.pdf"
     pdf.write_bytes(b"%PDF fake")
 
-    async def slow_convert(*args: object, **kwargs: object) -> str:  # noqa: ARG001
+    async def slow_convert(*args: object, **kwargs: object) -> Conversion:  # noqa: ARG001
         await asyncio.sleep(0.2)
-        return "# Slow\n\nConverted late."
+        return converted("# Slow\n\nConverted late.")
 
-    monkeypatch.setattr(service_with_docling.docling, "convert", slow_convert)
+    monkeypatch.setattr(service_with_docling.docling, "convert_outcome", slow_convert)
 
     async with PlainClient(pdf_app(service_with_docling, jobs)) as client:
         result = await client.call_tool(
@@ -1229,7 +1233,7 @@ async def test_fetch_and_convert_conversion_failure(
     }
     monkeypatch.setattr(
         service_with_docling.docling,
-        "convert",
+        "convert_outcome",
         AsyncMock(side_effect=RuntimeError("boom")),
     )
 
@@ -1295,7 +1299,7 @@ async def test_fetch_pdf_by_url_conversion_failure(
     pdf_url = "https://example.com/url_conv.pdf"
     monkeypatch.setattr(
         service_with_docling.docling,
-        "convert",
+        "convert_outcome",
         AsyncMock(side_effect=RuntimeError("boom")),
     )
 
@@ -1352,7 +1356,9 @@ async def test_fetch_and_convert_reads_metadata_from_the_paper_cache(
         },
     )
     monkeypatch.setattr(
-        service_with_docling.docling, "convert", AsyncMock(return_value="# From cache")
+        service_with_docling.docling,
+        "convert_outcome",
+        AsyncMock(return_value=converted("# From cache")),
     )
 
     with respx.mock(assert_all_called=False) as router:
@@ -1381,7 +1387,9 @@ async def test_fetch_and_convert_caches_the_resolved_paper(
         "openAccessPdf": {"url": pdf_url},
     }
     monkeypatch.setattr(
-        service_with_docling.docling, "convert", AsyncMock(return_value="# Stored")
+        service_with_docling.docling,
+        "convert_outcome",
+        AsyncMock(return_value=converted("# Stored")),
     )
 
     with respx.mock(assert_all_called=False) as router:
@@ -1409,7 +1417,9 @@ async def test_fetch_and_convert_stores_an_alias_for_a_doi_identifier(
         "openAccessPdf": {"url": pdf_url},
     }
     monkeypatch.setattr(
-        service_with_docling.docling, "convert", AsyncMock(return_value="# Aliased")
+        service_with_docling.docling,
+        "convert_outcome",
+        AsyncMock(return_value=converted("# Aliased")),
     )
 
     with respx.mock(assert_all_called=False) as router:
@@ -2033,11 +2043,11 @@ async def test_fetch_and_convert_skips_markdown_cache_when_pdf_replaced(
     pdf_path = pdf_dir / "r1.pdf"
     pdf_path.write_bytes(b"%PDF-1.7 wrong paper")
 
-    async def convert_while_replaced(*_args: Any, **_kwargs: Any) -> str:
+    async def convert_while_replaced(*_args: Any, **_kwargs: Any) -> Conversion:
         pdf_path.unlink()
-        return "# Wrong paper"
+        return converted("# Wrong paper")
 
-    service_with_docling.docling.convert = convert_while_replaced  # type: ignore[union-attr,method-assign]
+    service_with_docling.docling.convert_outcome = convert_while_replaced  # type: ignore[union-attr,method-assign]
     with respx.mock(assert_all_called=False) as router:
         router.get(f"{S2_BASE}/paper/r1").mock(
             return_value=httpx.Response(
@@ -2059,11 +2069,11 @@ async def test_convert_skips_markdown_cache_when_pdf_replaced(
     pdf_path = pdf_dir / "r2.pdf"
     pdf_path.write_bytes(b"%PDF-1.7 wrong paper")
 
-    async def convert_while_replaced(*_args: Any, **_kwargs: Any) -> str:
+    async def convert_while_replaced(*_args: Any, **_kwargs: Any) -> Conversion:
         pdf_path.unlink()
-        return "# Wrong paper"
+        return converted("# Wrong paper")
 
-    service_with_docling.docling.convert = convert_while_replaced  # type: ignore[union-attr,method-assign]
+    service_with_docling.docling.convert_outcome = convert_while_replaced  # type: ignore[union-attr,method-assign]
     async with Client(pdf_app(service_with_docling, slow_jobs)) as client:
         await client.call_tool("convert_pdf_to_markdown", {"file_path": str(pdf_path)})
 
@@ -2108,8 +2118,8 @@ async def test_convert_refuses_an_empty_find_before_converting(
 ) -> None:
     pdf = tmp_path / "paper.pdf"
     pdf.write_bytes(b"%PDF fake")
-    convert = AsyncMock(return_value="# never")
-    monkeypatch.setattr(service_with_docling.docling, "convert", convert)
+    convert = AsyncMock(return_value=converted("# never"))
+    monkeypatch.setattr(service_with_docling.docling, "convert_outcome", convert)
 
     async with Client(mcp_with_docling) as client:
         result = await client.call_tool(
@@ -2132,9 +2142,11 @@ async def test_fetch_and_convert_finds_a_string(
     paper_json = {"paperId": "fd1", "openAccessPdf": {"url": pdf_url}, "title": "F"}
     monkeypatch.setattr(
         service_with_docling.docling,
-        "convert",
+        "convert_outcome",
         AsyncMock(
-            return_value=f"# Converted\n\nThe {chr(0x201C)}quoted{chr(0x201D)} claim."
+            return_value=converted(
+                f"# Converted\n\nThe {chr(0x201C)}quoted{chr(0x201D)} claim."
+            )
         ),
     )
 
@@ -2184,8 +2196,8 @@ async def test_fetch_pdf_by_url_finds_a_string(
     pdf_url = "https://example.com/custom/find.pdf"
     monkeypatch.setattr(
         service_with_docling.docling,
-        "convert",
-        AsyncMock(return_value="# Custom Paper\n\nFrom URL."),
+        "convert_outcome",
+        AsyncMock(return_value=converted("# Custom Paper\n\nFrom URL.")),
     )
 
     with respx.mock(assert_all_called=False) as router:
@@ -2203,3 +2215,31 @@ async def test_fetch_pdf_by_url_finds_a_string(
     assert data["find_matches"] == []
     assert data["text_offset"] == 0
     assert data["markdown"] == "# Custom Paper\n\nFrom URL."
+
+
+async def test_failed_vlm_enrichment_is_cached_as_a_standard_conversion(
+    service_with_docling: Service,
+    tmp_path: Path,
+    slow_jobs: Jobs,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A VLM conversion whose enrichment all failed is not filed as _vlm (#604)."""
+    pdf = tmp_path / "paper.pdf"
+    pdf.write_bytes(b"%PDF fake")
+    monkeypatch.setattr(
+        service_with_docling.docling,
+        "convert_outcome",
+        AsyncMock(
+            return_value=converted("# Paper", vlm_skip_reason="vlm_enrichment_failed")
+        ),
+    )
+
+    async with Client(pdf_app(service_with_docling, slow_jobs)) as client:
+        result = await client.call_tool(
+            "convert_pdf_to_markdown", {"file_path": str(pdf), "use_vlm": True}
+        )
+
+    data = json.loads(result.content[0].text)
+    assert data["vlm_used"] is False
+    assert data["vlm_skip_reason"] == "vlm_enrichment_failed"
+    assert data["path"].endswith("/paper.md")
