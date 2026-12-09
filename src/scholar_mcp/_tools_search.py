@@ -122,10 +122,9 @@ async def search_papers(
     fields_of_study: list[str] | None = None,
     venue: str | None = None,
     min_citations: int | None = None,
-    sort: Literal["relevance", "citations", "year"] = "relevance",
     service: Service = Depends(get_service),
 ) -> dict[str, Any]:
-    """Search Semantic Scholar for papers matching a query.
+    """Search Semantic Scholar for papers matching a query, ranked by relevance.
 
     Usually completes in a few seconds. Returns at most 100 papers per call;
     a larger ``limit`` is capped at 100, so page further with ``offset``.
@@ -148,7 +147,6 @@ async def search_papers(
         fields_of_study: Filter by fields, such as ``["Computer Science"]``.
         venue: Filter by venue name.
         min_citations: Minimum citation count.
-        sort: Sort order: ``relevance``, ``citations`` or ``year``.
         service: Injected service.
 
     Returns:
@@ -164,11 +162,6 @@ async def search_papers(
     elif year_end is not None:
         year = f"-{year_end}"
 
-    s2_sort = {
-        "relevance": None,
-        "citations": "citationCount:desc",
-        "year": "publicationDate:desc",
-    }.get(sort)
     fos = ",".join(fields_of_study) if fields_of_study else None
 
     try:
@@ -181,7 +174,6 @@ async def search_papers(
             fieldsOfStudy=fos,
             venue=venue,
             minCitationCount=min_citations,
-            sort=s2_sort,
         )
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code == 404:

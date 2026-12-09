@@ -79,7 +79,7 @@ claude mcp add --transport stdio \
 
 The key is optional: without one, requests share Semantic Scholar's public capacity and are throttled more often. Then give Claude a read-only task:
 
-> Find the three most cited papers on retrieval-augmented generation and show how they cite each other.
+> Find three highly cited papers on retrieval-augmented generation and show how they cite each other.
 
 That uses search and the citation graph. PDF download and conversion need write mode and a docling-serve; [PDF conversion](../use/pdf-conversion.md) covers both.
 

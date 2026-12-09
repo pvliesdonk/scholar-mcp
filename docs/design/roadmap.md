@@ -165,11 +165,12 @@ index holds the argument for the direction and order.
   taken in through `copier update` rather than written here as drift.
 - **[evidenced: milestone `063 workflow-skill` and [the 3.7 release
   notes](../releases/3.7.md)]** The skills and both server changes shipped in
-  v3.7.0. One piece of guidance still teaches a broken parameter: the
-  `scholar-papers` skill recommends `sort="citations"`, which Semantic
-  Scholar's relevance search ignores. **[stated]** The fix for that parameter
-  ([#831](https://github.com/pvliesdonk/scholar-mcp/issues/831)) also corrects
-  the skill and the README, and epic
+  v3.7.0. One piece of guidance taught a broken parameter: the
+  `scholar-papers` skill recommended `sort="citations"`, which Semantic
+  Scholar's relevance search ignores. **[stated]** `search_papers` no longer
+  takes `sort`, and the skill and the README no longer promise a citation
+  order; the bulk search that delivers one is the rest of
+  [#831](https://github.com/pvliesdonk/scholar-mcp/issues/831), and epic
   [#846](https://github.com/pvliesdonk/scholar-mcp/issues/846) closes with it.
 
 ### Searching the personal library

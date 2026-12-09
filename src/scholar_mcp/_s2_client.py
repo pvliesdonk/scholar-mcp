@@ -409,10 +409,11 @@ class S2Client:
         fieldsOfStudy: str | None = None,
         venue: str | None = None,
         minCitationCount: int | None = None,
-        sort: str | None = None,
         retry: bool = True,
     ) -> dict[str, Any]:
-        """Search the S2 corpus.
+        """Search the S2 corpus by relevance (``/paper/search``).
+
+        The endpoint ranks by relevance only and takes no ``sort`` (#831).
 
         Args:
             query: Search query string.
@@ -423,7 +424,6 @@ class S2Client:
             fieldsOfStudy: Comma-separated fields of study filter.
             venue: Venue filter string.
             minCitationCount: Minimum citation count filter.
-            sort: Sort order string.
             retry: If False, raise :class:`RateLimitedError` on 429.
 
         Returns:
@@ -440,7 +440,6 @@ class S2Client:
             fieldsOfStudy=fieldsOfStudy,
             venue=venue,
             minCitationCount=minCitationCount,
-            sort=sort,
         )
 
     async def match_title(

@@ -68,6 +68,23 @@ async def test_search_papers_returns_results(
 
 
 @pytest.mark.respx(base_url=S2_BASE)
+async def test_search_papers_sends_no_sort(
+    respx_mock: respx.MockRouter, mcp: FastMCP
+) -> None:
+    """Relevance search takes no sort, so none is sent or offered (#831)."""
+    route = respx_mock.get("/paper/search").mock(
+        return_value=httpx.Response(200, json={"data": [], "total": 0})
+    )
+    async with Client(mcp) as client:
+        await client.call_tool("search_papers", {"query": "sbom", "min_citations": 10})
+        tools = {tool.name: tool for tool in await client.list_tools()}
+    params = dict(parse_qsl(route.calls.last.request.url.query.decode()))
+    assert "sort" not in params
+    assert params["minCitationCount"] == "10"
+    assert "sort" not in tools["search_papers"].input_schema["properties"]
+
+
+@pytest.mark.respx(base_url=S2_BASE)
 async def test_get_paper_returns_full_metadata(
     respx_mock: respx.MockRouter, mcp: FastMCP
 ) -> None:

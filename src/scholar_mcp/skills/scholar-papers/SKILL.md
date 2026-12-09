@@ -65,8 +65,10 @@ search_papers wants a few distinctive keywords, not a question:
   it means a long query matched few papers.
 - `total` is the number of matches; the page holds at most `limit`. Report
   "first N of M" unless you paged or narrowed until the relevant work fits.
-- `sort="citations"` with `min_citations` surfaces influential work fast;
-  `year_start`, `year_end`, `fields_of_study` and `venue` narrow the set.
+- Results come in relevance order only. `min_citations` keeps influential
+  work; `year_start`, `year_end`, `fields_of_study` and `venue` narrow the
+  set. To rank a page by citations, read `citationCount` yourself, and say
+  that it orders the page you fetched, not every match.
   Remember what a filter excluded when you report a result.
 - Search for a recent survey of the topic early.
 
