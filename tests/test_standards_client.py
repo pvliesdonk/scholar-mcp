@@ -1232,19 +1232,22 @@ async def test_nist_in_memory_cache_used_on_second_search(
 
 
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
-async def test_nist_github_api_failure_returns_empty(
+async def test_nist_github_api_failure_raises(
     respx_mock: respx.MockRouter, tmp_path: Path
 ) -> None:
-    """GitHub API failure logs warning and returns empty list."""
+    """A failed GitHub release lookup is an upstream failure, not no results."""
     respx_mock.get("/repos/usnistgov/NIST-Tech-Pubs/releases/latest").mock(
         return_value=httpx.Response(503)
     )
     _mock_csrc_export(respx_mock)
     http = httpx.AsyncClient(base_url=GITHUB_RELEASES_URL)
     fetcher = _NISTFetcher(http, RateLimiter(delay=0.0), cache_dir=tmp_path)
-    results = await fetcher.search("800-53", limit=5)
+    with pytest.raises(StandardsUpstreamError) as info:
+        await fetcher.search("800-53", limit=5)
     await http.aclose()
-    assert results == []
+    assert info.value.body == "NIST"
+    assert info.value.status == 503
+    assert not list(tmp_path.glob("nist_catalogue*.json"))
 
 
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
@@ -1351,10 +1354,10 @@ async def test_nist_disk_cache_that_is_not_a_list_triggers_re_download(
 
 
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
-async def test_nist_invalid_mods_xml_returns_empty(
+async def test_nist_invalid_mods_xml_raises(
     respx_mock: respx.MockRouter, tmp_path: Path
 ) -> None:
-    """Malformed MODS XML logs warning and returns empty list."""
+    """Malformed MODS XML is an upstream failure, not an empty catalogue."""
     respx_mock.get("/repos/usnistgov/NIST-Tech-Pubs/releases/latest").mock(
         return_value=httpx.Response(200, json=SAMPLE_GITHUB_RELEASE)
     )
@@ -1364,9 +1367,10 @@ async def test_nist_invalid_mods_xml_returns_empty(
     _mock_csrc_export(respx_mock)
     http = httpx.AsyncClient(base_url=GITHUB_RELEASES_URL)
     fetcher = _NISTFetcher(http, RateLimiter(delay=0.0), cache_dir=tmp_path)
-    results = await fetcher.search("800-53", limit=5)
+    with pytest.raises(StandardsUpstreamError) as info:
+        await fetcher.search("800-53", limit=5)
     await http.aclose()
-    assert results == []
+    assert info.value.body == "NIST"
 
 
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
@@ -1761,14 +1765,19 @@ async def test_w3c_get_not_found(respx_mock: respx.MockRouter) -> None:
 
 
 @pytest.mark.respx(base_url=W3C_API_BASE)
-async def test_w3c_search_non200_returns_empty(respx_mock: respx.MockRouter) -> None:
-    """search() returns [] if stubs page returns non-200."""
-    respx_mock.get("/specifications").mock(return_value=httpx.Response(503))
+async def test_w3c_search_non200_raises_and_caches_nothing(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """A failed catalogue page raises, and no partial catalogue is kept."""
+    route = respx_mock.get("/specifications")
+    route.mock(return_value=httpx.Response(503))
     http = httpx.AsyncClient(base_url=W3C_API_BASE)
     fetcher = _W3CFetcher(http, RateLimiter(delay=0.0))
-    results = await fetcher.search("WCAG", limit=5)
+    with pytest.raises(StandardsUpstreamError) as info:
+        await fetcher.search("WCAG", limit=5)
+    assert info.value.body == "W3C"
+    assert fetcher._stubs is None
     await http.aclose()
-    assert results == []
 
 
 # ---------------------------------------------------------------------------
@@ -2158,13 +2167,14 @@ async def test_standards_client_resolve_stub_on_fetch_fail(
 
 
 @pytest.mark.respx(base_url=IETF_BASE)
-async def test_ietf_get_non200_returns_none(respx_mock: respx.MockRouter) -> None:
+async def test_ietf_get_non200_raises(respx_mock: respx.MockRouter) -> None:
     respx_mock.get("/api/v1/doc/document/").mock(return_value=httpx.Response(503))
     http = httpx.AsyncClient()
     fetcher = _IETFFetcher(http, RateLimiter(delay=0.0))
-    record = await fetcher.get("RFC 9000")
+    with pytest.raises(StandardsUpstreamError) as info:
+        await fetcher.get("RFC 9000")
     await http.aclose()
-    assert record is None
+    assert (info.value.body, info.value.status) == ("IETF", 503)
 
 
 async def test_ietf_get_unrecognised_identifier_returns_none() -> None:
@@ -2177,13 +2187,13 @@ async def test_ietf_get_unrecognised_identifier_returns_none() -> None:
 
 
 @pytest.mark.respx(base_url=IETF_BASE)
-async def test_ietf_search_non200_returns_empty(respx_mock: respx.MockRouter) -> None:
+async def test_ietf_search_non200_raises(respx_mock: respx.MockRouter) -> None:
     respx_mock.get("/api/v1/doc/document/").mock(return_value=httpx.Response(503))
     http = httpx.AsyncClient()
     fetcher = _IETFFetcher(http, RateLimiter(delay=0.0))
-    results = await fetcher.search("QUIC", limit=5)
+    with pytest.raises(StandardsUpstreamError):
+        await fetcher.search("QUIC", limit=5)
     await http.aclose()
-    assert results == []
 
 
 def test_normalize_ietf_empty_name() -> None:
@@ -2385,8 +2395,9 @@ async def test_search_all_bodies_keeps_results_and_reports_failures() -> None:
         await http.aclose()
     # The working bodies still answer ...
     assert any(r.get("body") == "IETF" for r in records)
-    # ... and the failing one is named rather than dropped.
-    assert [f.body for f in failures] == ["ETSI"]
+    # ... and the failing ones are named rather than dropped: ETSI refused,
+    # and NIST's catalogue lookup on GitHub answered 503 (#453).
+    assert sorted(f.body for f in failures) == ["ETSI", "NIST"]
 
 
 @pytest.mark.respx(base_url=ETSI_BASE)
@@ -2426,7 +2437,8 @@ async def test_get_fallback_continues_past_a_failing_fetcher() -> None:
         record, failures = await client.get_with_failures("some-unknown-standard-xyz")
         await http.aclose()
     assert record is None
-    assert [f.body for f in failures] == ["ETSI"]
+    # W3C's 404 is an answer; NIST's 503 and ETSI's 403 are not (#453).
+    assert sorted(f.body for f in failures) == ["ETSI", "NIST"]
 
 
 async def test_search_keeps_its_plain_signature() -> None:
@@ -3327,3 +3339,115 @@ def test_resolve_identifier_in_text_finds_deliverable_forms_with_text_around(
 ) -> None:
     """The first identifier in the text resolves, the deliverable forms included."""
     assert resolve_identifier_in_text(raw) == expected
+
+
+# ---------------------------------------------------------------------------
+# #453: the IETF, W3C and NIST fetchers report an upstream failure
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.respx(base_url=IETF_BASE)
+async def test_ietf_request_that_never_completes_raises(
+    respx_mock: respx.MockRouter,
+) -> None:
+    respx_mock.get("/api/v1/doc/document/").mock(
+        side_effect=httpx.ConnectError("reset")
+    )
+    http = httpx.AsyncClient()
+    fetcher = _IETFFetcher(http, RateLimiter(delay=0.0))
+    with pytest.raises(StandardsUpstreamError) as info:
+        await fetcher.search("QUIC", limit=5)
+    await http.aclose()
+    assert (info.value.body, info.value.status) == ("IETF", None)
+
+
+@pytest.mark.respx(base_url=IETF_BASE)
+async def test_ietf_non_json_answer_raises(respx_mock: respx.MockRouter) -> None:
+    respx_mock.get("/api/v1/doc/document/").mock(
+        return_value=httpx.Response(
+            200, text="<html>maintenance</html>", headers={"content-type": "text/html"}
+        )
+    )
+    http = httpx.AsyncClient()
+    fetcher = _IETFFetcher(http, RateLimiter(delay=0.0))
+    with pytest.raises(StandardsUpstreamError) as info:
+        await fetcher.get("RFC 9000")
+    await http.aclose()
+    assert "text/html" in info.value.detail
+
+
+@pytest.mark.parametrize(
+    ("status", "raises"), [(404, False), (500, True)], ids=["404", "500"]
+)
+@pytest.mark.respx(base_url=W3C_API_BASE)
+async def test_w3c_get_reads_404_as_absent_and_5xx_as_failure(
+    respx_mock: respx.MockRouter, status: int, raises: bool
+) -> None:
+    respx_mock.get("/specifications/WCAG21").mock(return_value=httpx.Response(status))
+    http = httpx.AsyncClient(base_url=W3C_API_BASE)
+    fetcher = _W3CFetcher(http, RateLimiter(delay=0.0))
+    if raises:
+        with pytest.raises(StandardsUpstreamError):
+            await fetcher.get("WCAG 2.1")
+    else:
+        assert await fetcher.get("WCAG 2.1") is None
+    await http.aclose()
+
+
+@pytest.mark.parametrize(
+    ("status", "raises"), [(404, False), (503, True)], ids=["404", "503"]
+)
+@pytest.mark.respx(base_url=W3C_API_BASE)
+async def test_w3c_search_skips_a_listed_spec_that_404s_and_raises_on_5xx(
+    respx_mock: respx.MockRouter, status: int, raises: bool
+) -> None:
+    respx_mock.get("/specifications", params={"page": "1"}).mock(
+        return_value=httpx.Response(200, json=SAMPLE_W3C_PAGE1)
+    )
+    respx_mock.get("/specifications", params={"page": "2"}).mock(
+        return_value=httpx.Response(200, json=SAMPLE_W3C_PAGE2)
+    )
+    respx_mock.get("/specifications/WCAG21").mock(return_value=httpx.Response(status))
+    http = httpx.AsyncClient(base_url=W3C_API_BASE)
+    fetcher = _W3CFetcher(http, RateLimiter(delay=0.0))
+    if raises:
+        with pytest.raises(StandardsUpstreamError):
+            await fetcher.search("Web Content Accessibility", limit=5)
+    else:
+        assert await fetcher.search("Web Content Accessibility", limit=5) == []
+    await http.aclose()
+
+
+@pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
+async def test_nist_release_without_mods_asset_raises(
+    respx_mock: respx.MockRouter, tmp_path: Path
+) -> None:
+    respx_mock.get("/repos/usnistgov/NIST-Tech-Pubs/releases/latest").mock(
+        return_value=httpx.Response(200, json={"tag_name": "Jan2026", "assets": []})
+    )
+    _mock_csrc_export(respx_mock)
+    http = httpx.AsyncClient(base_url=GITHUB_RELEASES_URL)
+    fetcher = _NISTFetcher(http, RateLimiter(delay=0.0), cache_dir=tmp_path)
+    with pytest.raises(StandardsUpstreamError) as info:
+        await fetcher.search("800-53", limit=5)
+    await http.aclose()
+    assert info.value.body == "NIST"
+
+
+@pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
+async def test_nist_mods_download_failure_raises(
+    respx_mock: respx.MockRouter, tmp_path: Path
+) -> None:
+    respx_mock.get("/repos/usnistgov/NIST-Tech-Pubs/releases/latest").mock(
+        return_value=httpx.Response(200, json=SAMPLE_GITHUB_RELEASE)
+    )
+    respx_mock.get(re.compile(r".*allrecords-MODS\.xml.*")).mock(
+        return_value=httpx.Response(502)
+    )
+    _mock_csrc_export(respx_mock)
+    http = httpx.AsyncClient(base_url=GITHUB_RELEASES_URL)
+    fetcher = _NISTFetcher(http, RateLimiter(delay=0.0), cache_dir=tmp_path)
+    with pytest.raises(StandardsUpstreamError) as info:
+        await fetcher.search("800-53", limit=5)
+    await http.aclose()
+    assert info.value.status == 502
