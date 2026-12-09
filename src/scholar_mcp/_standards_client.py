@@ -1624,8 +1624,12 @@ _W3C_SHORTNAME_MAP: dict[str, str] = {
     "HTML Living Standard": "html",
 }
 _W3C_NAME_BY_SHORTNAME = {v: k for k, v in _W3C_SHORTNAME_MAP.items()}
-# One page of a specification's superseded-by collection; the most seen is 6.
+# One page of a specification's superseded-by or supersedes collection; the
+# most seen is 6.
 _W3C_COLLECTION_ITEMS = 100
+# The key under ``_links`` that lists a collection's specifications, by the
+# link relation that names the collection.
+_W3C_COLLECTION_KEYS = {"superseded-by": "superseded", "supersedes": "supersedes"}
 
 
 def _w3c_identifiers(links: list[dict]) -> list[str]:  # type: ignore[type-arg]
@@ -1736,8 +1740,8 @@ class _W3CFetcher:
 
         Raises:
             StandardsUpstreamError: W3C never gave a usable answer to the
-                lookup, or to the lookup of a replacement the specification
-                names.
+                lookup, or to the lookup of the specifications it links as
+                replacing it or replaced by it.
         """
         shortname = self._to_shortname(identifier)
         resp = await _upstream_get(
@@ -1748,53 +1752,76 @@ class _W3CFetcher:
         if resp.status_code != 200:
             raise _refused("W3C", resp)
         spec = _json_answer("W3C", resp)
-        return _normalize_w3c(spec, await self._superseding_specs(spec))
+        return await self._record(spec)
 
-    async def _superseding_specs(self, spec: dict) -> list[str]:  # type: ignore[type-arg]
-        """Return the identifiers of the specifications that replace ``spec``.
+    async def _linked_specs(self, spec: dict, rel: str) -> list[str]:  # type: ignore[type-arg]
+        """Return the identifiers of the specifications ``spec`` links as *rel*.
 
-        A replaced specification links its replacements as a collection,
-        ``_links.superseded-by``, which takes one more request; most
-        specifications have no such link and cost none (#638). As for an
-        obsoleted RFC, a missing answer would read as the stated status and
-        be cached, so a failed lookup raises.
+        A specification links the ones that replace it as a collection,
+        ``_links.superseded-by`` (#638), and the ones it replaced as
+        ``_links.supersedes`` (#649). Each takes one more request; most
+        specifications have neither link and cost none. As for an obsoleted
+        RFC, a missing answer would read as no link at all and be cached, so
+        a failed lookup raises.
 
         Args:
             spec: W3C API specification object.
+            rel: ``"superseded-by"`` or ``"supersedes"``.
 
         Returns:
-            Identifiers in the form ``get`` accepts; empty when nothing
-            replaces the specification.
+            Identifiers in the form ``get`` accepts; empty when ``spec`` has
+            no such link.
 
         Raises:
             StandardsUpstreamError: The lookup never got a usable answer.
         """
-        link = ((spec.get("_links") or {}).get("superseded-by") or {}).get("href")
+        link = ((spec.get("_links") or {}).get(rel) or {}).get("href")
         if not link:
             return []
         await self._limiter.acquire()
         try:
             resp = await self._http.get(link, params={"items": _W3C_COLLECTION_ITEMS})
         except httpx.HTTPError as exc:
-            logger.warning("w3c_superseded_by_request_failed error=%s", exc)
+            logger.warning("w3c_link_request_failed rel=%s error=%s", rel, exc)
             raise StandardsUpstreamError(
-                "W3C", detail=f"replacement lookup never reached the W3C API: {exc}"
+                "W3C", detail=f"{rel} lookup never reached the W3C API: {exc}"
             ) from exc
         if resp.status_code != 200:
             logger.warning(
-                "w3c_superseded_by_error status=%d url=%s",
+                "w3c_link_error rel=%s status=%d url=%s",
+                rel,
                 resp.status_code,
                 str(resp.url),
             )
             raise StandardsUpstreamError(
                 "W3C",
                 status=resp.status_code,
-                detail="the W3C API refused the replacement lookup",
+                detail=f"the W3C API refused the {rel} lookup",
             )
         payload = resp.json()
         if (payload.get("pages") or 1) > 1:
-            logger.warning("w3c_superseded_by_truncated url=%s", link)
-        return _w3c_identifiers((payload.get("_links") or {}).get("superseded") or [])
+            logger.warning("w3c_link_truncated rel=%s url=%s", rel, link)
+        items = (payload.get("_links") or {}).get(_W3C_COLLECTION_KEYS[rel]) or []
+        return _w3c_identifiers(items)
+
+    async def _record(self, spec: dict) -> StandardRecord:  # type: ignore[type-arg]
+        """Build the record for ``spec`` with both supersession links read.
+
+        Args:
+            spec: W3C API specification object.
+
+        Returns:
+            Populated StandardRecord.
+
+        Raises:
+            StandardsUpstreamError: Either link's lookup never got a usable
+                answer.
+        """
+        return _normalize_w3c(
+            spec,
+            superseded_by=await self._linked_specs(spec, "superseded-by"),
+            supersedes=await self._linked_specs(spec, "supersedes"),
+        )
 
     async def search(self, query: str, *, limit: int = 10) -> list[StandardRecord]:
         """Search W3C specifications by keyword against cached stubs.
@@ -1811,7 +1838,8 @@ class _W3CFetcher:
 
         Raises:
             StandardsUpstreamError: W3C never gave a usable answer to the
-                catalogue, a matching specification or its replacements.
+                catalogue, a matching specification or the specifications
+                it links as replacing it or replaced by it.
         """
         stubs = await self._ensure_stubs()
         if not stubs:
@@ -1836,13 +1864,14 @@ class _W3CFetcher:
             if resp.status_code != 200:
                 raise _refused("W3C", resp)
             spec = _json_answer("W3C", resp)
-            results.append(_normalize_w3c(spec, await self._superseding_specs(spec)))
+            results.append(await self._record(spec))
         return results
 
 
 def _normalize_w3c(
     spec: dict,  # type: ignore[type-arg]
     superseded_by: list[str] | None = None,
+    supersedes: list[str] | None = None,
 ) -> StandardRecord:
     """Normalise a W3C API specification object to a StandardRecord.
 
@@ -1857,6 +1886,7 @@ def _normalize_w3c(
     Args:
         spec: Raw W3C API specification object.
         superseded_by: Identifiers of the specifications that replace it.
+        supersedes: Identifiers of the specifications it replaced.
 
     Returns:
         Populated StandardRecord.
@@ -1884,7 +1914,7 @@ def _normalize_w3c(
         published_date=published,
         withdrawn_date=None,
         superseded_by=list(superseded_by or []),
-        supersedes=[],
+        supersedes=list(supersedes or []),
         scope=spec.get("description"),
         committee=None,
         url=tr_url,

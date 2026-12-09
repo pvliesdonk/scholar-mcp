@@ -723,6 +723,41 @@ async def test_repair_drops_nist_rows_cached_before_csrc_was_read(
         await upgraded.close()
 
 
+async def test_repair_drops_w3c_rows_cached_before_supersedes(
+    tmp_path: Path,
+) -> None:
+    """#649: a W3C row cached before supersedes was read lists none.
+
+    HTML5 would keep supersedes: [] for 90 days. Other bodies' rows stay.
+    """
+    import aiosqlite
+
+    db_path = tmp_path / "standards.db"
+    old = ScholarCache(db_path)
+    await old.open()
+    await old.set_standard(
+        "HTML5", {"identifier": "HTML5", "body": "W3C", "supersedes": []}
+    )
+    await old.set_standard(
+        "RFC 9000", {"identifier": "RFC 9000", "body": "IETF", "title": "QUIC"}
+    )
+    await old.set_standards_search("html", [{"identifier": "HTML5"}])
+    await old.close()
+
+    async with aiosqlite.connect(db_path) as db:
+        await db.execute("DELETE FROM repairs WHERE name LIKE '649_%'")
+        await db.commit()
+
+    upgraded = ScholarCache(db_path)
+    await upgraded.open()
+    try:
+        assert await upgraded.get_standard("HTML5") is None
+        assert await upgraded.get_standard("RFC 9000") is not None
+        assert await upgraded.get_standards_search("html") is None
+    finally:
+        await upgraded.close()
+
+
 async def test_repair_drops_ietf_w3c_etsi_rows_cached_before_supersession(
     tmp_path: Path,
 ) -> None:
@@ -1066,6 +1101,8 @@ async def test_every_registered_repair_is_valid_sql(cache: ScholarCache) -> None
         "44_patent_claims_as_markdown",
         "44_patent_descriptions_as_markdown",
         "727_patent_parties_spelled_twice",
+        "649_live_w3c_rows",
+        "649_standards_search_results",
     }
     for statement in _REPAIRS.values():
         await _conn(cache).execute(f"EXPLAIN {statement}")

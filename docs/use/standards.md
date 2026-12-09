@@ -382,6 +382,12 @@ A `StandardRecord` dict, the same shape returned by `get_standard`:
   so an empty list doesn't show that an edition is current.
   IETF, NIST, W3C and ETSI records cached by an earlier release are
   fetched again on their next lookup, so they pick up these fields.
+- `supersedes`, a list of the identifiers of the editions this one replaced,
+  each one `get_standard` accepts. A synced ISO, IEC or IEEE record lists the
+  ones its Relaton dump names, and a W3C specification the ones W3C links, as
+  `HTML5` lists `web-forms-2` and `Window`. The other bodies leave it empty.
+  W3C records cached by an earlier release are fetched again on their next
+  lookup.
 - `full_text_url`, direct link to the freely downloadable document (when available)
 - `full_text_available`, `True` for Tier 1 sources (IETF, NIST, W3C, ETSI) and CC
 - `library`, present when your [personal library](personal-library.md#standards-you-hold) holds the standard; `get_standard` then reports `full_text_available` as `True` for a copy it can convert

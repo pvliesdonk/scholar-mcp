@@ -92,6 +92,12 @@ ETSI has its own page, [ETSI standards search data endpoint](etsi-standards-sear
   with an empty list. [observed: `StandardsClient.get_with_failures` called
   live, and each of the 39 distinct replacements fetched through it,
   2026-11-15] [pins: tests/test_standards_client.py::test_w3c_get_replaced_spec_lists_its_replacement, tests/test_standards_client.py::test_w3c_get_without_replacement_link_makes_no_second_request, tests/test_standards_client.py::test_w3c_get_raises_when_replacement_lookup_fails, tests/test_standards_client.py::test_w3c_identifiers_from_a_real_collection]
+- `_W3CFetcher` follows a specification's `supersedes` link the same way,
+  one more request only when the link is present, and lists the replaced
+  specifications in `supersedes`: HTML5 reports `web-forms-2` and `Window`.
+  A failed lookup raises. [observed: `_W3CFetcher.get("HTML5")` against
+  recorded API answers, 2026-12-09]
+  [pins: tests/test_standards_client.py::test_w3c_get_lists_the_specifications_it_replaced]
 - `_IETFFetcher` asks datatracker for the `obs` relations of every RFC it
   returns, in one request per lookup or search. RFC 2616 reports
   `superseded` with `superseded_by` RFC 7230 to 7235, and RFC 2246, which is
@@ -224,6 +230,11 @@ ETSI has its own page, [ETSI standards search data endpoint](etsi-standards-sear
   `{href, title}` links to the replacing specifications. The most entries one
   holds is six (`REC-rdf-syntax`). [observed: the collections of the 41
   replaced specifications, 2026-11-15]
+- The `supersedes` link has the same shape: an `href` to
+  `/specifications/{shortname}/supersedes`, whose `_links.supersedes` (not
+  `_links.superseded`) lists the replaced specifications. HTML5's lists Web
+  Forms 2.0 and Window Object 1.0. [observed:
+  `https://api.w3.org/specifications/html5/supersedes?items=100`, 2026-12-09]
 - The `/specifications` list omits replaced specifications: none of the 41 is
   among its 1,721 entries, and with `embed=true` no entry carries a
   `superseded-by` link. 39 entries carry `supersedes`, and following those
@@ -295,9 +306,7 @@ ETSI has its own page, [ETSI standards search data endpoint](etsi-standards-sear
   catalogue, 2026-11-20]
   [pins: tests/test_standards_client.py::test_resolve_nist_keeps_the_whole_document_number]
   IETF reads datatracker's `obs` relations since #637, and W3C the
-  `superseded-by` link since #638.
-- A W3C specification's `supersedes` collection is not read, so a record's
-  `supersedes` stays empty.
+  `superseded-by` link since #638 and the `supersedes` link since #649.
 
 ## Not covered
 

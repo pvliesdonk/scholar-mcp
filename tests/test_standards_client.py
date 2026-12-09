@@ -3031,7 +3031,51 @@ async def test_w3c_search_lists_replacements_too(
         results = await fetcher.search("web forms")
 
     assert [r["superseded_by"] for r in results] == [["HTML5"]]
-    assert "w3c_superseded_by_truncated" in caplog.text
+    assert "w3c_link_truncated" in caplog.text
+
+
+@pytest.mark.respx(base_url=W3C_API_BASE)
+async def test_w3c_get_lists_the_specifications_it_replaced(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """#649: HTML5 replaced Web Forms 2.0 and Window Object 1.0."""
+    respx_mock.get("/specifications/html5").mock(
+        return_value=httpx.Response(200, json=_w3c_fixture("html5.json"))
+    )
+    respx_mock.get("/specifications/html5/supersedes").mock(
+        return_value=httpx.Response(200, json=_w3c_fixture("html5-supersedes.json"))
+    )
+    fetcher = _W3CFetcher(httpx.AsyncClient(), RateLimiter(delay=0.0))
+
+    record = await fetcher.get("HTML5")
+
+    assert record is not None
+    assert record["supersedes"] == ["web-forms-2", "Window"]
+    assert record["superseded_by"] == []
+    assert len(respx_mock.calls) == 2
+
+
+@pytest.mark.parametrize("failure", ["status", "transport"])
+@pytest.mark.respx(base_url=W3C_API_BASE)
+async def test_w3c_get_raises_when_supersedes_lookup_fails(
+    respx_mock: respx.MockRouter, failure: str
+) -> None:
+    """A lost answer would be cached as replacing nothing, so it raises."""
+    respx_mock.get("/specifications/html5").mock(
+        return_value=httpx.Response(200, json=_w3c_fixture("html5.json"))
+    )
+    route = respx_mock.get("/specifications/html5/supersedes")
+    if failure == "status":
+        route.mock(return_value=httpx.Response(503))
+    else:
+        route.mock(side_effect=httpx.ConnectError("refused"))
+    fetcher = _W3CFetcher(httpx.AsyncClient(), RateLimiter(delay=0.0))
+
+    with pytest.raises(StandardsUpstreamError) as excinfo:
+        await fetcher.get("HTML5")
+
+    assert excinfo.value.body == "W3C"
+    assert excinfo.value.status == (503 if failure == "status" else None)
 
 
 def test_w3c_identifiers_from_a_real_collection() -> None:
