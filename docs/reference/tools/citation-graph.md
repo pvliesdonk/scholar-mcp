@@ -42,6 +42,9 @@ Draws on the shared Semantic Scholar rate budget.
 **Returns**
 
 JSON with ``data`` list of ``{"citingPaper": {...}}`` dicts.
+For a paper Semantic Scholar does not know, ``{"error": "not_found",
+"identifier": ...}``; when the identifier is a DOI OpenAlex knows,
+that mapping adds a ``hint`` naming the paper.
 
 <!-- DOMAIN-EXAMPLE-get_citations-START -->
 <!-- A worked example for this tool; kept across regeneration. -->
@@ -73,6 +76,9 @@ Draws on the shared Semantic Scholar rate budget.
 **Returns**
 
 JSON with ``data`` list of ``{"citedPaper": {...}}`` dicts.
+For a paper Semantic Scholar does not know, ``{"error": "not_found",
+"identifier": ...}``; when the identifier is a DOI OpenAlex knows,
+that mapping adds a ``hint`` naming the paper.
 
 <!-- DOMAIN-EXAMPLE-get_references-START -->
 <!-- A worked example for this tool; kept across regeneration. -->

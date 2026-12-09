@@ -378,6 +378,26 @@ designing it.
   2026-11-21]
   [pins: tests/test_s2_client.py::test_batch_of_only_unknown_ids_gives_none_each]
 
+### A DOI S2 holds no record for
+
+- S2 holds three records with the title and authors of *Deep learning*
+  (LeCun, Bengio and Hinton, Nature 521, 2015, `10.1038/nature14539`):
+  `2913c2bf3f92b5ae369400a42b2d27cc5bc05ecb`,
+  `9041afca07fe80488229c82eec152a1f3d0323f4` and
+  `099129357535c8099653880fd19ef878b6eef88e`. Each is a stub: `externalIds`
+  holds only `CorpusId`, `venue` is empty and `citationCount` is 0.
+  [observed: keyed `POST /paper/batch` through `S2Client`, 2026-12-09]
+- `/paper/search` with `query="Deep learning LeCun Bengio Hinton"` and
+  `year=2014-2016` returned 11 results, led by those three stubs; none was a
+  record of the Nature review with its DOI or citations. [observed: keyed
+  `/paper/search` through `S2Client`, 2026-12-09]
+- Issue #486 named `2913c2bf…` as the paper. It is one of the stubs, so
+  matching the DOI to it would not have given the paper's S2 data.
+  Whether S2 holds the review under some other record is [unverified].
+- The paper tools fall back to OpenAlex for a DOI S2 does not resolve
+  (`docs/design/doi-fallback.md`).
+  [pins: tests/test_tools_search.py::test_get_paper_falls_back_to_openalex]
+
 ### One DOI per paper
 
 - A paper's `externalIds.DOI` holds one DOI. For an arXiv paper it is the

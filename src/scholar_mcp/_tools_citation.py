@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import httpx
 from fastmcp import FastMCP
 from fastmcp.dependencies import Depends
 
 from ._citation_formatter import format_bibtex, format_csl_json, format_ris
+from ._doi_fallback import openalex_paper
+from ._openalex_client import OpenAlexRefusedError, openalex_refusal_payload
 from ._patent_numbers import is_patent_number
 from ._s2_client import FIELD_SETS, s2_error_payload
 from ._s2_jobs import register_s2_tool
@@ -25,6 +27,11 @@ if TYPE_CHECKING:
     from ._record_types import PaperRecord
 
 logger = logging.getLogger(__name__)
+
+# publicationTypes is requested on top of the preset because entry-type
+# inference is the only consumer; widening FIELD_SETS["full"] would change
+# what get_paper and every fields="full" caller return.
+_CITATION_FIELDS = FIELD_SETS["full"] + ",publicationTypes"
 
 _FORMATTERS = {
     "bibtex": format_bibtex,
@@ -54,17 +61,51 @@ async def _resolve_papers(
         return []
     # batch_resolve does not pre-screen the cache (consistent
     # with the batch_resolve tool in _tools_utility.py).
-    #
-    # publicationTypes is requested on top of the preset because entry-type
-    # inference is the only consumer; widening FIELD_SETS["full"] would
-    # change what get_paper and every fields="full" caller return.
     results: list[PaperRecord | None] = await service.s2.batch_resolve(
-        paper_ids, fields=FIELD_SETS["full"] + ",publicationTypes"
+        paper_ids, fields=_CITATION_FIELDS
     )
     found = [p for p in results if p is not None]
     if enrich and found:
         await service.enrichment.enrich(found, service, tags=frozenset({"papers"}))
     return results
+
+
+async def _fill_from_openalex(
+    papers: dict[int, PaperRecord | None],
+    paper_ids: list[str],
+    enrich: bool,
+    service: Service,
+) -> dict[int, str]:
+    """Fill each paper S2 did not find from OpenAlex, by its DOI, in place.
+
+    Args:
+        papers: Position to S2 record, ``None`` where S2 found nothing.
+        paper_ids: The caller's identifiers.
+        enrich: Whether to run the papers enrichment on the filled records.
+        service: Injected service.
+
+    Returns:
+        Position to failure reason, for a paper OpenAlex refused to look up.
+    """
+    missing = [i for i, paper in papers.items() if paper is None]
+    outcomes = await asyncio.gather(
+        *(openalex_paper(paper_ids[i], _CITATION_FIELDS, service) for i in missing),
+        return_exceptions=True,
+    )
+    reasons: dict[int, str] = {}
+    filled: list[PaperRecord] = []
+    for idx, outcome in zip(missing, outcomes, strict=True):
+        if isinstance(outcome, OpenAlexRefusedError):
+            reasons[idx] = openalex_refusal_payload(outcome)["error"]
+        elif isinstance(outcome, BaseException):
+            raise outcome
+        elif outcome is not None:
+            record = cast("PaperRecord", outcome)
+            papers[idx] = record
+            filled.append(record)
+    if enrich and filled:
+        await service.enrichment.enrich(filled, service, tags=frozenset({"papers"}))
+    return reasons
 
 
 async def _resolve_patents(
@@ -91,13 +132,16 @@ def _collect(
     paper_ids: list[str],
     papers: dict[int, PaperRecord | None],
     patents: dict[int, dict[str, Any]],
+    paper_reasons: dict[int, str],
 ) -> tuple[list[CitationRecord], list[dict[str, Any]]]:
     """Put the resolved records and the failures back in input order.
 
     Args:
         paper_ids: The caller's identifiers.
-        papers: Position to S2 record, ``None`` where S2 found nothing.
+        papers: Position to paper record, ``None`` where none was found.
         patents: Position to EPO entry.
+        paper_reasons: Position to the reason a paper failed, where it is
+            not ``not found``.
 
     Returns:
         ``(records, errors)``; each error has ``identifier`` and ``reason``.
@@ -110,7 +154,8 @@ def _collect(
             record: CitationRecord | None = entry.get("patent")
             reason = entry.get("error", "not_found")
         else:
-            record, reason = papers.get(idx), "not found"
+            record = papers.get(idx)
+            reason = paper_reasons.get(idx, "not found")
         if record is not None:
             records.append(record)
         else:
@@ -126,8 +171,9 @@ async def generate_citations(
 ) -> dict[str, Any]:
     """Generate formatted citations for papers and patents.
 
-    Papers are resolved through Semantic Scholar and can be enriched with
-    OpenAlex and CrossRef metadata. Patent numbers such as ``EP1234567A1``
+    Papers are resolved through Semantic Scholar, a DOI it does not hold
+    through OpenAlex, and can be enriched with OpenAlex and CrossRef
+    metadata. Patent numbers such as ``EP1234567A1``
     may be mixed into ``paper_ids``; they are resolved through EPO and come
     out as patent entries. Entries keep the order of ``paper_ids``. The output is BibTeX,
     CSL-JSON or RIS.
@@ -156,7 +202,9 @@ async def generate_citations(
         ``chapter`` or RIS ``CHAP``, and patents as biblatex ``@patent``,
         CSL ``patent`` or RIS ``PAT`` entries. Unresolved
         identifiers are included as comments in the comment style of the
-        chosen format, each with its reason: ``not found`` for a paper, or
+        chosen format, each with its reason: ``not found`` for a paper
+        (``rate_limited`` or ``openalex_unavailable`` when OpenAlex refused
+        the lookup of a DOI Semantic Scholar does not hold), or
         the EPO outcome for a patent (``not_found``, ``epo_not_configured``,
         ``rate_limited``, ``epo_unavailable``, ``invalid_patent_number``,
         ``resolve_failed``).
@@ -186,8 +234,9 @@ async def generate_citations(
         return s2_error_payload(exc)
 
     papers = dict(zip(paper_indices, s2_results, strict=True))
+    paper_reasons = await _fill_from_openalex(papers, paper_ids, enrich, service)
     patents = await _resolve_patents(patent_indices, paper_ids, service)
-    records, errors = _collect(paper_ids, papers, patents)
+    records, errors = _collect(paper_ids, papers, patents, paper_reasons)
 
     if not records:
         return {

@@ -27,6 +27,7 @@ from scholar_mcp._tools_utility import enrich_paper, register_utility_tools
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
 from tests.fixtures.mocks import install
+from tests.fixtures.openalex_works import nature_work, nature_work_url
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 OA_BASE = "https://api.openalex.org"
@@ -108,6 +109,29 @@ async def test_batch_resolve_all_found(mcp: FastMCP) -> None:
     data = json.loads(result.content[0].text)["results"]
     assert len(data) == 2
     assert data[0]["paper"]["paperId"] == "p1"
+
+
+@pytest.mark.parametrize(
+    "identifier", ["10.1038/Nature14539", "https://doi.org/10.1038/nature14539"]
+)
+async def test_batch_resolve_falls_back_for_a_doi_without_prefix(
+    mcp: FastMCP, identifier: str
+) -> None:
+    """#486: a DOI is recognised as get_paper recognises it, not only DOI:."""
+    with respx.mock:
+        respx.post(f"{S2_BASE}/paper/batch").mock(
+            return_value=httpx.Response(200, json=[None])
+        )
+        respx.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "batch_resolve", {"identifiers": [identifier]}
+            )
+    entry = json.loads(result.content[0].text)["results"][0]
+    assert entry["source"] == "openalex"
+    assert entry["paper"]["title"] == "Deep learning"
 
 
 async def test_batch_resolve_openalex_fallback(mcp: FastMCP) -> None:

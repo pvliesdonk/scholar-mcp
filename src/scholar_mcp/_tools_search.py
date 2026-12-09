@@ -15,9 +15,17 @@ from fastmcp import FastMCP
 from fastmcp.dependencies import Depends
 
 from ._access_links import build_access_links, parse_access_link_templates
+from ._doi_fallback import openalex_paper
 from ._library_copies import mark_record
+from ._openalex_client import OpenAlexRefusedError, openalex_refusal_payload
 from ._paper_cache import resolve_paper
-from ._s2_client import FIELD_SETS, SEARCH_LIMIT_MAX, clamp_limit, s2_error_payload
+from ._s2_client import (
+    FIELD_SETS,
+    PAPER_RECORD_FIELDS,
+    SEARCH_LIMIT_MAX,
+    clamp_limit,
+    s2_error_payload,
+)
 from ._s2_jobs import register_s2_tool
 from ._server_deps import get_service
 from .domain import Service
@@ -366,6 +374,10 @@ async def get_paper(
     carries ``library``: the entry's ``citekey`` plus a ``file_exists`` flag
     checked when the call is made.
 
+    A DOI Semantic Scholar does not hold is looked up in OpenAlex; its record
+    comes back in the same shape with ``source: "openalex"`` and a null
+    ``paperId``.
+
     Draws on the shared Semantic Scholar rate budget.
 
     Args:
@@ -376,7 +388,11 @@ async def get_paper(
 
     Returns:
         A mapping with full paper metadata, or
-        ``{"error": "not_found", "identifier": "..."}`` if not found. The
+        ``{"error": "not_found", "identifier": "..."}`` if not found. A DOI
+        Semantic Scholar does not hold returns OpenAlex's record with
+        ``source: "openalex"`` and a null ``paperId``; when OpenAlex refused
+        that lookup, ``{"error": "rate_limited" | "openalex_unavailable",
+        "retryable": ..., "identifier": "..."}``. The
         mapping also carries ``access_links``, labelled routes to the paper
         that the server itself never opens, when the paper has the
         identifiers a configured route needs. By default that is the
@@ -386,15 +402,50 @@ async def get_paper(
     try:
         paper = await resolve_paper(service.cache, service.s2.get_paper, identifier)
     except httpx.HTTPStatusError as exc:
-        if exc.response.status_code == 404:
-            return {"error": "not_found", "identifier": identifier}
-        return s2_error_payload(exc)
+        if exc.response.status_code != 404:
+            return s2_error_payload(exc)
+        return await _openalex_fallback(identifier, service)
 
     await service.enrichment.enrich([paper], service, tags=frozenset({"papers"}))
-    result = dict(paper)
+    return await _present_paper(dict(paper), service)
+
+
+async def _openalex_fallback(identifier: str, service: Service) -> dict[str, Any]:
+    """Answer ``get_paper`` for an identifier Semantic Scholar does not hold.
+
+    A DOI is looked up in OpenAlex (#486); anything else, and a DOI OpenAlex
+    does not know either, is ``not_found``.
+
+    Args:
+        identifier: What the caller passed.
+        service: Injected service.
+
+    Returns:
+        The tool's result for *identifier*.
+    """
+    try:
+        paper = await openalex_paper(identifier, PAPER_RECORD_FIELDS, service)
+    except OpenAlexRefusedError as exc:
+        return {"identifier": identifier, **openalex_refusal_payload(exc)}
+    if paper is None:
+        return {"error": "not_found", "identifier": identifier}
+    await service.enrichment.enrich([paper], service, tags=frozenset({"papers"}))
+    return await _present_paper(paper, service)
+
+
+async def _present_paper(result: dict[str, Any], service: Service) -> dict[str, Any]:
+    """Add the access links and the library mark to a paper record.
+
+    Args:
+        result: The paper record, a copy the caller may change.
+        service: Injected service.
+
+    Returns:
+        The record as ``get_paper`` returns it.
+    """
     # Built on every read, never cached, so a config change applies at once.
     templates = parse_access_link_templates(service.config.access_links)
-    links = build_access_links(paper, templates)
+    links = build_access_links(result, templates)
     if links:
         result["access_links"] = links
     return await mark_record(service.library, result, "paper")

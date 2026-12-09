@@ -17,11 +17,13 @@ from fastmcp.client import Client
 from fastmcp_pvl_core import Jobs, JobsConfig, register_job_tools
 
 from scholar_mcp._epo_client import EpoClient, EpoRateLimitedError
+from scholar_mcp._openalex_client import OpenAlexRefusedError
 from scholar_mcp._tools_citation import register_citation_tools
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
 from tests.fixtures.chapter_papers import springer_paper
 from tests.fixtures.crossref_chapters import springer_chapter, springer_parent
+from tests.fixtures.openalex_works import NATURE_DOI, nature_work, nature_work_url
 from tests.fixtures.patent_records import ep3491801b1
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
@@ -397,6 +399,10 @@ async def test_unknown_doi_does_not_lose_the_patents(
         respx.post(f"{S2_BASE}/paper/batch").mock(
             return_value=httpx.Response(400, json={"error": "No valid paper ids given"})
         )
+        # OpenAlex does not know the DOI either (#486).
+        respx.get(f"{OA_BASE}/works/https://doi.org/10.1038/nature14539").mock(
+            return_value=httpx.Response(404)
+        )
         async with Client(mcp) as client:
             result = await client.call_tool(
                 "generate_citations",
@@ -497,3 +503,67 @@ async def test_chapter_without_enrichment_is_an_article(mcp: FastMCP) -> None:
     output = json.loads(result.content[0].text)["output"]
     assert output.startswith("@article{silva2025,")
     assert "booktitle" not in output
+
+
+async def test_doi_s2_does_not_hold_is_cited_from_openalex(mcp: FastMCP) -> None:
+    """#486: the OpenAlex record is cited, and enriched through its DOI."""
+    with respx.mock(assert_all_called=False) as router:
+        router.post(f"{S2_BASE}/paper/batch").mock(
+            return_value=httpx.Response(200, json=[SAMPLE_PAPER, None])
+        )
+        router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        crossref = router.get(f"https://api.crossref.org/works/{NATURE_DOI}").mock(
+            return_value=httpx.Response(404)
+        )
+        router.get(url__startswith="https://api.crossref.org/").mock(
+            return_value=httpx.Response(404)
+        )
+        router.get(url__startswith=f"{OA_BASE}/").mock(return_value=httpx.Response(404))
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "generate_citations",
+                {"paper_ids": ["abc123", f"DOI:{NATURE_DOI}"], "enrich": True},
+            )
+    text = json.loads(result.content[0].text)["output"]
+    assert "@article{vaswani2017," in text
+    assert "@article{lecun2015," in text
+    assert "Nature" in text
+    assert "Could not resolve" not in text
+    assert crossref.called
+
+
+async def test_openalex_refusal_is_the_reason(mcp: FastMCP, service: Service) -> None:
+    service.openalex.get_by_doi = AsyncMock(  # type: ignore[method-assign]
+        side_effect=OpenAlexRefusedError(429, None)
+    )
+    with respx.mock:
+        respx.post(f"{S2_BASE}/paper/batch").mock(
+            return_value=httpx.Response(200, json=[SAMPLE_PAPER, None])
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "generate_citations",
+                {"paper_ids": ["abc123", f"DOI:{NATURE_DOI}"], "enrich": False},
+            )
+    text = json.loads(result.content[0].text)["output"]
+    assert f"% Could not resolve: DOI:{NATURE_DOI} (rate_limited)" in text
+
+
+async def test_openalex_fault_is_not_a_reason(mcp: FastMCP, service: Service) -> None:
+    """Only a refusal becomes a reason; any other failure is a server fault."""
+    service.openalex.get_by_doi = AsyncMock(  # type: ignore[method-assign]
+        side_effect=RuntimeError("boom")
+    )
+    with respx.mock:
+        respx.post(f"{S2_BASE}/paper/batch").mock(
+            return_value=httpx.Response(200, json=[SAMPLE_PAPER, None])
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "generate_citations",
+                {"paper_ids": ["abc123", f"DOI:{NATURE_DOI}"], "enrich": False},
+                raise_on_error=False,
+            )
+    assert result.is_error
