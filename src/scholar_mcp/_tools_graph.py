@@ -14,6 +14,8 @@ import httpx
 from fastmcp import FastMCP
 from fastmcp.dependencies import Depends
 
+from ._doi_fallback import openalex_paper
+from ._openalex_client import OpenAlexRefusedError
 from ._s2_client import (
     FIELD_SETS,
     PAGE_LIMIT_MAX,
@@ -161,6 +163,36 @@ def _with_partial(
     return payload
 
 
+async def _not_found(identifier: str, service: Service) -> dict[str, Any]:
+    """Say Semantic Scholar has no paper under *identifier*, and what else to try.
+
+    For a DOI OpenAlex knows (#486), the payload carries a ``hint`` naming
+    the paper and pointing at ``get_paper``, which returns OpenAlex's record.
+
+    Args:
+        identifier: What the caller passed.
+        service: Injected service.
+
+    Returns:
+        ``{"error": "not_found", "identifier": ...}``, plus ``hint`` when
+        OpenAlex knows the DOI and the paper's title.
+    """
+    payload: dict[str, Any] = {"error": "not_found", "identifier": identifier}
+    try:
+        known = await openalex_paper(identifier, "title,year", service)
+    except OpenAlexRefusedError:
+        # The hint is optional; the not_found answer stands without it.
+        logger.debug("openalex_hint_skipped identifier=%s", identifier, exc_info=True)
+        return payload
+    if known is not None and known.get("title"):
+        year = f" ({known['year']})" if known.get("year") else ""
+        payload["hint"] = (
+            f"Semantic Scholar has no paper under this DOI, but OpenAlex knows it "
+            f"as '{known['title']}'{year}. get_paper returns that record."
+        )
+    return payload
+
+
 async def _scan_citations_for_threshold(
     service: Service,
     identifier: str,
@@ -205,7 +237,7 @@ async def _scan_citations_for_threshold(
             )
         except httpx.HTTPStatusError as exc:
             error = (
-                {"error": "not_found", "identifier": identifier}
+                await _not_found(identifier, service)
                 if exc.response.status_code == 404
                 else s2_error_payload(exc)
             )
@@ -271,6 +303,9 @@ async def get_citations(
 
     Returns:
         JSON with ``data`` list of ``{"citingPaper": {...}}`` dicts.
+        For a paper Semantic Scholar does not know, ``{"error": "not_found",
+        "identifier": ...}``; when the identifier is a DOI OpenAlex knows,
+        that mapping adds a ``hint`` naming the paper.
     """
     year: str | None = None
     if year_start is not None and year_end is not None:
@@ -329,7 +364,7 @@ async def get_citations(
             )
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code == 404:
-                return {"error": "not_found", "identifier": identifier}
+                return await _not_found(identifier, service)
             return s2_error_payload(exc)
         data_list: list[dict[str, Any]] = result.get("data") or []
         citing_papers = [
@@ -368,6 +403,9 @@ async def get_references(
 
     Returns:
         JSON with ``data`` list of ``{"citedPaper": {...}}`` dicts.
+        For a paper Semantic Scholar does not know, ``{"error": "not_found",
+        "identifier": ...}``; when the identifier is a DOI OpenAlex knows,
+        that mapping adds a ``hint`` naming the paper.
     """
     limit = clamp_limit(limit, PAGE_LIMIT_MAX)
 
@@ -381,7 +419,7 @@ async def get_references(
             )
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code == 404:
-                return {"error": "not_found", "identifier": identifier}
+                return await _not_found(identifier, service)
             return s2_error_payload(exc)
         papers = [
             item.get("citedPaper", {})

@@ -14,6 +14,7 @@ from requests.exceptions import HTTPError
 
 from ._book_enrichment import resolve_book_by_isbn
 from ._chapter_parser import hint_to_dict, parse_chapter_hint
+from ._doi_fallback import doi_of, openalex_work
 from ._epo_client import EPO_REPORTED_ERRORS, epo_error_payload, with_epo_retry
 from ._epo_xml import biblio_has_data
 from ._library_copies import LibraryCopies
@@ -74,7 +75,8 @@ class _Groups:
         patent_raws: The patent numbers themselves.
         isbn_indices: Positions of ISBNs.
         isbn_raws: The ISBNs, with the ``ISBN:`` prefix stripped.
-        doi_map: Original index to raw DOI, for the OpenAlex fallback.
+        doi_map: Original index to the DOI an identifier names, for the
+            OpenAlex fallback.
     """
 
     paper_indices: list[int] = field(default_factory=list)
@@ -106,8 +108,8 @@ def _classify(identifiers: list[str]) -> _Groups:
         else:
             groups.paper_indices.append(i)
             groups.paper_ids.append(raw)
-            if raw.startswith("DOI:"):
-                groups.doi_map[i] = raw[4:]
+            if (doi := doi_of(raw)) is not None:
+                groups.doi_map[i] = doi
     return groups
 
 
@@ -137,7 +139,7 @@ async def _resolve_paper(
         return paper_result
     if doi is not None:
         try:
-            oa = await _openalex_work(doi, service)
+            oa = await openalex_work(doi, service)
         except OpenAlexRefusedError as exc:
             return {"identifier": raw, **openalex_refusal_payload(exc)}
         if oa:
@@ -156,24 +158,6 @@ async def _indexed(
 ) -> tuple[int, dict[str, Any]]:
     """Pair an entry with its position in the caller's list."""
     return idx, await entry
-
-
-async def _openalex_work(doi: str, service: Service) -> dict[str, Any] | None:
-    """Return the OpenAlex work for *doi*, from the shared cache when held.
-
-    Args:
-        doi: The DOI, without a ``https://doi.org/`` prefix.
-        service: Injected service.
-
-    Returns:
-        The work, or None when OpenAlex has none.
-    """
-    work = await service.cache.get_openalex(doi)
-    if work is None:
-        work = await service.openalex.get_by_doi(doi)
-        if work is not None:
-            await service.cache.set_openalex(doi, work)
-    return work
 
 
 def _patent_failure(raw: str, exc: Exception) -> dict[str, Any]:

@@ -7,6 +7,7 @@ import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -16,9 +17,11 @@ from fastmcp.client import Client
 from fastmcp_pvl_core import Jobs, JobsConfig, register_job_tools
 from mcp.types import TextContent
 
+from scholar_mcp._openalex_client import OpenAlexRefusedError
 from scholar_mcp._tools_graph import register_graph_tools
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
+from tests.fixtures.openalex_works import NATURE_DOI, nature_work, nature_work_url
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 
@@ -327,6 +330,79 @@ async def test_get_citations_retries_on_429(
 
 
 # --- get_references: error paths (lines 134-137, 144-146) ---
+
+
+@pytest.mark.parametrize("tool", ["get_references", "get_citations"])
+async def test_not_found_names_the_openalex_record(mcp: FastMCP, tool: str) -> None:
+    """#486: a DOI S2 does not hold but OpenAlex does gets a hint."""
+    endpoint = "references" if tool == "get_references" else "citations"
+    with respx.mock:
+        respx.get(f"{S2_BASE}/paper/{NATURE_DOI}/{endpoint}").mock(
+            return_value=httpx.Response(404)
+        )
+        respx.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(tool, {"identifier": NATURE_DOI})
+    data = json.loads(result.content[0].text)
+    assert data["error"] == "not_found"
+    assert "'Deep learning' (2015)" in data["hint"]
+    assert data["hint"].endswith("get_paper returns that record.")
+
+
+async def test_citation_scan_not_found_names_the_openalex_record(
+    mcp: FastMCP,
+) -> None:
+    """The min_citations scan reports the same hint as a plain page."""
+    with respx.mock:
+        respx.get(f"{S2_BASE}/paper/{NATURE_DOI}/citations").mock(
+            return_value=httpx.Response(404)
+        )
+        respx.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "get_citations", {"identifier": NATURE_DOI, "min_citations": 10}
+            )
+    data = json.loads(result.content[0].text)
+    assert data["error"] == "not_found"
+    assert "Deep learning" in data["hint"]
+
+
+async def test_hint_omits_a_missing_year(mcp: FastMCP) -> None:
+    work = {**nature_work(), "publication_year": None}
+    with respx.mock:
+        respx.get(f"{S2_BASE}/paper/{NATURE_DOI}/references").mock(
+            return_value=httpx.Response(404)
+        )
+        respx.get(nature_work_url()).mock(return_value=httpx.Response(200, json=work))
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "get_references", {"identifier": NATURE_DOI}
+            )
+    hint = json.loads(result.content[0].text)["hint"]
+    assert "'Deep learning'. get_paper" in hint
+
+
+async def test_not_found_without_openalex_record_has_no_hint(
+    mcp: FastMCP, service: Service
+) -> None:
+    """A refused OpenAlex lookup leaves the plain not_found."""
+    service.openalex.get_by_doi = AsyncMock(  # type: ignore[method-assign]
+        side_effect=OpenAlexRefusedError(429, None)
+    )
+    with respx.mock:
+        respx.get(f"{S2_BASE}/paper/{NATURE_DOI}/references").mock(
+            return_value=httpx.Response(404)
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "get_references", {"identifier": NATURE_DOI}
+            )
+    data = json.loads(result.content[0].text)
+    assert data == {"error": "not_found", "identifier": NATURE_DOI}
 
 
 @pytest.mark.respx(base_url=S2_BASE)

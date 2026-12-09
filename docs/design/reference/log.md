@@ -2,6 +2,18 @@
 
 Newest first. One entry per research pass.
 
+## 2026-12-09
+
+### Semantic Scholar API: stub records for *Deep learning*
+
+[Semantic Scholar API](semantic-scholar-api.md) gains "A DOI S2 holds no
+record for", for #486. Two keyed requests through `S2Client`, one at a time:
+a paper batch of the three S2 records with the title and authors of
+`10.1038/nature14539`, all stubs with no DOI, venue or citations, and a
+relevance search that returned only those stubs for the paper. The record
+#486 named as the paper is one of them. Whether S2 holds the review under
+another record stays unknown.
+
 ## 2026-12-07
 
 ### EPO OPS search query relations: `ta all` observed

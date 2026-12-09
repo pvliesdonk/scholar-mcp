@@ -8,6 +8,7 @@ import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
+from unittest.mock import AsyncMock
 from urllib.parse import parse_qsl
 
 import httpx
@@ -18,6 +19,7 @@ from fastmcp.client import Client
 from fastmcp_pvl_core import Jobs, JobsConfig, register_job_tools
 from mcp.types import TextContent
 
+from scholar_mcp._openalex_client import OpenAlexRefusedError
 from scholar_mcp._record_types import PaperRecord
 from scholar_mcp._tools_search import (
     _bulk_phrase_hint,
@@ -26,6 +28,7 @@ from scholar_mcp._tools_search import (
 )
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
+from tests.fixtures.openalex_works import NATURE_DOI, nature_work, nature_work_url
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 
@@ -338,6 +341,67 @@ async def test_get_paper_returns_full_metadata(
         result = await client.call_tool("get_paper", {"identifier": "abc123"})
     data = json.loads(result.content[0].text)
     assert data["paperId"] == "abc123"
+
+
+async def test_get_paper_falls_back_to_openalex(mcp: FastMCP) -> None:
+    """#486: a DOI S2 does not hold returns OpenAlex's record."""
+    with respx.mock(assert_all_called=False) as router:
+        router.get(f"{S2_BASE}/paper/DOI:{NATURE_DOI}").mock(
+            return_value=httpx.Response(404)
+        )
+        router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        crossref = router.get(f"https://api.crossref.org/works/{NATURE_DOI}").mock(
+            return_value=httpx.Response(404)
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "get_paper", {"identifier": f"DOI:{NATURE_DOI}"}
+            )
+    data = json.loads(result.content[0].text)
+    assert data["source"] == "openalex"
+    assert data["paperId"] is None
+    assert data["title"] == "Deep learning"
+    assert data["venue"] == "Nature"
+    assert data["externalIds"]["DOI"] == NATURE_DOI
+    assert data["access_links"]
+    # The record carries its DOI, so the CrossRef enrichment runs on it.
+    assert crossref.called
+
+
+async def test_get_paper_doi_unknown_to_openalex_is_not_found(mcp: FastMCP) -> None:
+    with respx.mock:
+        respx.get(f"{S2_BASE}/paper/DOI:{NATURE_DOI}").mock(
+            return_value=httpx.Response(404)
+        )
+        respx.get(nature_work_url()).mock(return_value=httpx.Response(404))
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "get_paper", {"identifier": f"DOI:{NATURE_DOI}"}
+            )
+    data = json.loads(result.content[0].text)
+    assert data == {"error": "not_found", "identifier": f"DOI:{NATURE_DOI}"}
+
+
+async def test_get_paper_openalex_refusal_is_reported(
+    mcp: FastMCP, service: Service
+) -> None:
+    service.openalex.get_by_doi = AsyncMock(  # type: ignore[method-assign]
+        side_effect=OpenAlexRefusedError(429, None)
+    )
+    with respx.mock:
+        respx.get(f"{S2_BASE}/paper/DOI:{NATURE_DOI}").mock(
+            return_value=httpx.Response(404)
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "get_paper", {"identifier": f"DOI:{NATURE_DOI}"}
+            )
+    data = json.loads(result.content[0].text)
+    assert data["error"] == "rate_limited"
+    assert data["retryable"] is True
+    assert data["identifier"] == f"DOI:{NATURE_DOI}"
 
 
 @pytest.mark.respx(base_url=S2_BASE)
