@@ -7,7 +7,7 @@ Newest first. One entry per research pass.
 ### OpenAlex and Crossref as alternatives to S2
 
 For #926. Two new pages,
-[OpenAlex search, lookup, citation graph and budget](openalex-search-and-graph.md)
+[OpenAlex search, lookup and citation graph](openalex-search-and-graph.md)
 and
 [Crossref search, batch lookup, references, citations and rate limits](crossref-search-and-limits.md),
 written from the vendors' help pages and swagger, and from a keyless probe of

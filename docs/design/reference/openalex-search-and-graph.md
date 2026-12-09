@@ -1,6 +1,6 @@
 ---
 type: Reference
-title: OpenAlex search, lookup, citation graph and budget
+title: OpenAlex search, lookup and citation graph
 description: What the OpenAlex REST API offers for work lookup by identifier, keyword and semantic search, citation traversal, authors, and what each call costs, checked as a possible stand-in for Semantic Scholar.
 subject_version: "OpenAlex help site (help.openalex.org), pages as served 2026-12-09; Walden data release (November 2025) onward"
 valid_for: "The OpenAlex REST API as documented and served in December 2026; the docs changed many times in 2026 (see section 7), so re-check after 2027-03-01"
@@ -94,7 +94,7 @@ sources:
     accessed: 2026-12-09
 ---
 
-# OpenAlex search, lookup, citation graph and budget
+# OpenAlex search, lookup and citation graph
 
 What the OpenAlex REST API can do for the paper operations Scholar MCP serves
 from Semantic Scholar (S2), what each call costs, and where it differs. The

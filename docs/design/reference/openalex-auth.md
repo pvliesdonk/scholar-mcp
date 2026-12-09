@@ -50,7 +50,7 @@ sources:
 
 How OpenAlex decides whether to serve a request: the key, the cost of the
 call, the budget, and the refusals. What each operation offers is in
-[OpenAlex search, lookup, citation graph and budget](openalex-search-and-graph.md).
+[OpenAlex search, lookup and citation graph](openalex-search-and-graph.md).
 
 ## Scope
 
