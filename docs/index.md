@@ -73,7 +73,7 @@ Results are cached in a local SQLite database with per-table TTLs to reduce API 
 <!-- DOMAIN-INDEX-USE-CASES-START -->
 ## What you can do
 
-- **Survey a field**: "Find the 20 most-cited papers on graph neural networks from 2020 to 2024 and draft a literature review outline." Composes `search_papers` + `get_citations` + `enrich_paper`.
+- **Survey a field**: "Find 20 papers on graph neural networks from 2020 to 2024 with at least 100 citations each and draft a literature review outline." Composes `search_papers` + `get_citations` + `enrich_paper`.
 - **Trace a citation path**: "What's the shortest citation path from 'Attention is All You Need' to 'RLHF for dialogue agents'?" Uses `find_bridge_papers` + `get_citation_graph`.
 - **Cross-reference prior art**: "For this patent family, list academic papers it cites and any books or standards that show up in the description." Composes `get_patent` + `batch_resolve` + standards/book enrichment.
 - **Generate a bibliography**: "Emit BibTeX for these 30 DOIs with OpenAlex venue data." Uses `generate_citations`.

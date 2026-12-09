@@ -15,7 +15,7 @@ kind: reference
 
 **Search Papers.** Read-only. Reaches outside the server.
 
-Search Semantic Scholar for papers matching a query.
+Search Semantic Scholar for papers matching a query, ranked by relevance.
 
 Usually completes in a few seconds. Returns at most 100 papers per call;
 a larger ``limit`` is capped at 100, so page further with ``offset``.
@@ -38,7 +38,6 @@ Draws on the shared Semantic Scholar rate budget.
 | `fields_of_study` | `array of string \| null` | `null` | Filter by fields, such as ``["Computer Science"]``. |
 | `venue` | `string \| null` | `null` | Filter by venue name. |
 | `min_citations` | `integer \| null` | `null` | Minimum citation count. |
-| `sort` | `relevance \| citations \| year` | `"relevance"` | Sort order: ``relevance``, ``citations`` or ``year``. |
 
 **Returns**
 
