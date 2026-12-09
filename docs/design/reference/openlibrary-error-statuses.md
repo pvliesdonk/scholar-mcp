@@ -67,9 +67,11 @@ not the cover service or the Books API (`/api/books`).
   so either way the caller gets a retryable error. [unverified: no
   over-limit answer has been observed]
 - The server sends `scholar-mcp/0.1`, plus `(mailto:<address>)` when a
-  contact email is configured, and waits 0.6 s between Open Library
-  requests (`domain.py`). That pace is within the identified limit and
-  above the unidentified one. [source: developers-api]
+  contact email is configured. It waits 0.6 s between Open Library requests
+  when the email identifies them and 1.1 s when nothing does
+  (`domain.py`), so each pace stays within the limit that applies.
+  [source: developers-api] Before #841 it waited 0.6 s either way, above
+  the unidentified limit.
 
 ## Not covered
 

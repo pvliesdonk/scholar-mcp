@@ -48,7 +48,10 @@ _CROSSREF_DELAY = 0.2  # public pool advertises 5 single-work requests/s
 _GOOGLE_BOOKS_BASE = "https://www.googleapis.com/books/v1"
 _OPENALEX_BASE = "https://api.openalex.org"
 _OPENLIBRARY_BASE = "https://openlibrary.org"
-_OPENLIBRARY_DELAY = 0.6  # ~100 req/min politeness
+# Open Library allows 1 request/s unidentified and 3/s with a contact email
+# in the User-Agent (docs/design/reference/openlibrary-error-statuses.md).
+_OPENLIBRARY_DELAY = 1.1
+_OPENLIBRARY_DELAY_IDENTIFIED = 0.6
 
 
 class Service:
@@ -169,8 +172,13 @@ class Service:
             timeout=30.0,
             follow_redirects=True,
         )
+        openlibrary_delay = (
+            _OPENLIBRARY_DELAY_IDENTIFIED
+            if config.contact_email
+            else _OPENLIBRARY_DELAY
+        )
         self.openlibrary = OpenLibraryClient(
-            openlibrary_http, RateLimiter(delay=_OPENLIBRARY_DELAY)
+            openlibrary_http, RateLimiter(delay=openlibrary_delay)
         )
         stack.push_async_callback(self.openlibrary.aclose)
 

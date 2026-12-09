@@ -198,7 +198,8 @@ class ProjectConfig:
             "help": (
                 "Contact email for the OpenAlex polite pool (improves rate "
                 "limits). Also enables Unpaywall lookups as a PDF fallback "
-                "source."
+                "source, and lets Open Library requests run at about 1.7 per "
+                "second instead of 0.9."
             ),
             "tags": ("enrichment", "readme"),
         },

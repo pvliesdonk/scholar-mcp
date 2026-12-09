@@ -301,6 +301,10 @@ Rate limiting is automatic and not configurable:
   Scholar throttling as its reason. Poll `get_job_result` for the original
   call's answer. If throttling persists, retries stop before the job record's
   TTL and the result is `{"error":"rate_limited","retryable":true}`.
+- **Open Library**: 1.1 s between requests, or 0.6 s when
+  `SCHOLAR_MCP_CONTACT_EMAIL` is set. Open Library allows 1 request per
+  second to clients that do not identify themselves and 3 to those whose
+  User-Agent carries a contact email.
 
 ### Long-running tools and `get_job_result`
 
@@ -413,7 +417,7 @@ for `s2_key_forbidden` on real tool calls.
 | `SCHOLAR_MCP_READ_ONLY` | `true` | No | When true, write-tagged tools (PDF download and conversion cache writes) are hidden. Set false to enable them. |
 | `SCHOLAR_MCP_S2_API_KEY` | (none) | No | Semantic Scholar API key. Optional but strongly recommended: a key has an introductory 1 req/s allowance; anonymous users share capacity and may be throttled. Request one at https://www.semanticscholar.org/product/api#api-key-form. |
 | `SCHOLAR_MCP_CACHE_DIR` | `/data/scholar-mcp` | No | Directory for the SQLite cache database (cache.db) and downloaded PDFs (pdfs/, md/). |
-| `SCHOLAR_MCP_CONTACT_EMAIL` | (none) | No | Contact email for the OpenAlex polite pool (improves rate limits). Also enables Unpaywall lookups as a PDF fallback source. |
+| `SCHOLAR_MCP_CONTACT_EMAIL` | (none) | No | Contact email for the OpenAlex polite pool (improves rate limits). Also enables Unpaywall lookups as a PDF fallback source, and lets Open Library requests run at about 1.7 per second instead of 0.9. |
 | `SCHOLAR_MCP_OPENALEX_API_KEY` | (none) | No | OpenAlex API key, sent as a Bearer token to OpenAlex only. Optional. Without a key, OpenAlex allows a smaller daily budget and fewer requests per second. Create one at https://openalex.org/settings/api-key. |
 
 ### Standards
