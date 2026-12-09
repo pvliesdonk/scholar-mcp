@@ -259,7 +259,9 @@ async def search_standards(
         search_standards("industrial communication networks", body="IEC")
 
     Args:
-        query: Identifier, title, or free text.
+        query: Identifier, title, or free text. For the catalogue bodies,
+            each word must occur in the identifier or the title, in any
+            order.
         body: One body to search: ``NIST``, ``IETF``, ``W3C``, ``ETSI``,
             ``ISO``, ``IEC``, ``IEEE``, ``CC`` or ``CEN``. Omit to search
             all of them.

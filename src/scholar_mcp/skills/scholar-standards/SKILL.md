@@ -51,11 +51,12 @@ Three rules first:
 
 ## Search
 
-- For the catalogue bodies, a query of several words currently matches
-  only titles that contain those words next to each other, in that order.
-  Search with the identifier, one distinctive word, or a short phrase
-  copied from a title, and narrow with `body`. A zero from a longer query
-  says nothing about whether the standard exists.
+- For the catalogue bodies, every word of the query must occur in the
+  identifier or the title, in any order; a dash in a title matches either
+  dash. Each word you add narrows the search, so start with the identifier
+  or two or three distinctive title words, and narrow with `body`. A zero
+  from a long query says little about whether the standard exists: drop
+  words before concluding it is not in the catalogue.
 - For IETF and W3C, only the first `limit` matches are ranked, so raise
   `limit` when a current edition may be further down.
 - Results are records, not texts. Read the standard itself before saying

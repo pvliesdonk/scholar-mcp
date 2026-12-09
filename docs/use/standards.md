@@ -29,6 +29,11 @@ scholar-mcp sync-standards --force    # re-sync even if upstream SHA is unchange
 Exit codes: `0` on success (or no-op), `1` on hard failure, `3` on partial failure
 (some bodies succeeded, some did not).
 
+`search_standards` matches a synced record when every word of the query
+occurs in its identifier or its title, in any order. An en or em dash in a
+title matches a `-` in the query, and the other way round. NIST, IETF, W3C
+and ETSI are searched by their own services and match by their rules.
+
 `search_standards` keeps each answer for 30 days. A sync that adds, updates,
 withdraws or deletes a record, or that reports an error, drops every kept
 answer, so the next search reads the records as the sync wrote them. A sync

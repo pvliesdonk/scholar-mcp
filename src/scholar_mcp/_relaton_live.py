@@ -153,7 +153,7 @@ class RelatonLiveFetcher:
         context without a cache).
 
         Args:
-            query: Substring to match against identifier and title.
+            query: Words that must each occur in the identifier or title.
             limit: Maximum number of results.
 
         Returns:
