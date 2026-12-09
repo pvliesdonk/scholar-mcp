@@ -1,7 +1,7 @@
 """Relaton YAML → StandardRecord mapper and loader.
 
-Shared between the ISO and IEC sync loaders; the joint-standard detection
-logic lives in :func:`_canonical_identifier_and_body`.
+Shared between the ISO and IEC sync loaders; a joint publication's body
+is decided in :func:`_publishing_body` (#643).
 
 Design reference: ``docs/design/history/specs/2026-04-13-pr2-iso-iec-relaton-design.md``.
 External behaviour: ``docs/design/reference/relaton-data-v2.md`` (the ``v2``
@@ -108,6 +108,10 @@ def _canonical_identifier_and_body(
     - IEEE-only → ``body="IEEE"``
     - ISO-only / IEC-only → respective body
     - Otherwise fall back to the primary entry's ``type``.
+
+    Real records carry identifiers of their own dump's type only, so the
+    joint rules never fire on them; :func:`_publishing_body` decides the
+    body :func:`_yaml_to_record` stores (#643).
 
     Entries with ``scope: trademark`` are filtered out before picking the
     canonical identifier (they hold a ™ variant of the same id). Each entry
@@ -351,6 +355,22 @@ def _status(doc: dict[str, Any], identifier: str) -> str:
     return "published"
 
 
+def _has_role(contributor: Any, role: str) -> bool:
+    """Say whether a Relaton contributor has *role*.
+
+    Args:
+        contributor: One entry of a record's ``contributor`` list.
+        role: The role type, such as ``author`` or ``publisher``.
+
+    Returns:
+        True for a dict whose roles include *role*.
+    """
+    if not isinstance(contributor, dict):
+        return False
+    roles = contributor.get("role") or []
+    return role in [r.get("type") for r in roles if isinstance(r, dict)]
+
+
 def _is_author(contributor: Any) -> bool:
     """Say whether a Relaton contributor has the ``author`` role.
 
@@ -360,10 +380,40 @@ def _is_author(contributor: Any) -> bool:
     Returns:
         True for a dict whose roles include ``author``.
     """
-    if not isinstance(contributor, dict):
-        return False
-    roles = contributor.get("role") or []
-    return "author" in [r.get("type") for r in roles if isinstance(r, dict)]
+    return _has_role(contributor, "author")
+
+
+# The bodies a joint publication combines, in the order its body names them.
+_JOINT_BODY_ORDER = ("ISO", "IEC", "IEEE")
+
+
+def _publishing_body(doc: dict[str, Any], identifier: str, fallback: str) -> str:
+    """Return the body, joint or single, that publishes *doc*.
+
+    A joint publication's record lists only its own dump's identifier type,
+    so the type cannot tell ISO/IEC 27001 from ISO 9001 (#643). ISO and IEC
+    records name every publisher; IEEE records name only IEEE, and the joint
+    bodies show in the identifier's prefix. The body joins both, in
+    ISO, IEC, IEEE order. A prefix token that is not one of the three, such
+    as the stage in ``IEC/DIS 80000-15``, does not count.
+
+    Args:
+        doc: Parsed Relaton YAML.
+        identifier: The record's canonical identifier.
+        fallback: The body to report when neither names one of the three.
+
+    Returns:
+        ``ISO``, ``IEC/IEEE``, ``ISO/IEC/IEEE`` and the like, or *fallback*.
+    """
+    found = {
+        _content((c.get("organization") or {}).get("abbreviation")).upper()
+        for c in doc.get("contributor") or []
+        if _has_role(c, "publisher")
+    }
+    prefix = identifier.split(maxsplit=1)[0] if identifier.strip() else ""
+    found.update(token.upper() for token in prefix.split("/"))
+    joint = [org for org in _JOINT_BODY_ORDER if org in found]
+    return "/".join(joint) if joint else fallback
 
 
 def _subdivision_committee(subdivision: Any) -> str | None:
@@ -461,6 +511,7 @@ def _yaml_to_record(
             "relaton_yaml_skip reason=%s identifier=%s", "empty_identifier", ""
         )
         return None, []
+    body = _publishing_body(doc, identifier, body)
 
     title = _full_title(doc.get("title"))
     if not title:

@@ -723,6 +723,65 @@ async def test_repair_drops_nist_rows_cached_before_csrc_was_read(
         await upgraded.close()
 
 
+async def test_repair_resyncs_relaton_for_joint_bodies(tmp_path: Path) -> None:
+    """#643: joint publications were stored under a single body.
+
+    The stored ISO, IEC and IEEE commits go so the next sync rewrites every
+    record; live Relaton rows go for a refetch; other rows and runs stay.
+    """
+    import aiosqlite
+
+    db_path = tmp_path / "standards.db"
+    old = ScholarCache(db_path)
+    await old.open()
+    for body in ("ISO", "IEC", "IEEE", "CC"):
+        await old.set_sync_run(
+            body=body,
+            upstream_ref="abc123",
+            added=1,
+            updated=0,
+            unchanged=0,
+            withdrawn=0,
+            errors=[],
+            started_at=1.0,
+            finished_at=2.0,
+        )
+    await old.set_standard(
+        "ISO/IEC 27002:2022",
+        {"identifier": "ISO/IEC 27002:2022", "body": "ISO", "title": "live"},
+    )
+    await old.set_standard(
+        "ISO/IEC 27001:2022",
+        {"identifier": "ISO/IEC 27001:2022", "body": "IEC", "title": "synced"},
+        source="IEC",
+        synced=True,
+    )
+    await old.set_standard(
+        "RFC 9000", {"identifier": "RFC 9000", "body": "IETF", "title": "QUIC"}
+    )
+    await old.close()
+
+    async with aiosqlite.connect(db_path) as db:
+        await db.execute("DELETE FROM repairs WHERE name LIKE '643_%'")
+        await db.commit()
+
+    upgraded = ScholarCache(db_path)
+    await upgraded.open()
+    try:
+        for body in ("ISO", "IEC", "IEEE"):
+            run = await upgraded.get_sync_run(body)
+            assert run is not None
+            assert run["upstream_ref"] is None
+        cc_run = await upgraded.get_sync_run("CC")
+        assert cc_run is not None
+        assert cc_run["upstream_ref"] == "abc123"
+        assert await upgraded.get_standard("ISO/IEC 27002:2022") is None
+        assert await upgraded.get_standard("ISO/IEC 27001:2022") is not None
+        assert await upgraded.get_standard("RFC 9000") is not None
+    finally:
+        await upgraded.close()
+
+
 async def test_repair_drops_w3c_rows_cached_before_supersedes(
     tmp_path: Path,
 ) -> None:
@@ -1103,6 +1162,8 @@ async def test_every_registered_repair_is_valid_sql(cache: ScholarCache) -> None
         "727_patent_parties_spelled_twice",
         "649_live_w3c_rows",
         "649_standards_search_results",
+        "643_resync_relaton_bodies",
+        "643_live_relaton_rows",
     }
     for statement in _REPAIRS.values():
         await _conn(cache).execute(f"EXPLAIN {statement}")

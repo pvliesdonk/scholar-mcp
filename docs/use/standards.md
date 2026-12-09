@@ -144,9 +144,15 @@ synced copy.
 
 Standards like `ISO/IEC 27001:2022` and `ISO/IEC 15408:2022` appear in both dumps. The
 loader stores each joint identifier once, and the row reflects the dump that last
-wrote it. Its `body` is that dump's body, `"ISO"` or `"IEC"`, not `"ISO/IEC"`: the
-records list identifiers of their own dump's type only, so the loader can't tell a
-joint document from the record.
+wrote it. Its `body` names every body that publishes it, in ISO, IEC, IEEE order,
+whichever dump it came from: `"ISO/IEC"`, `"IEC/IEEE"`, `"ISO/IEC/IEEE"` or
+`"ISO/IEEE"`. A stage or document type in the identifier, as in `ISO/DIS` or
+`IEC/TR`, does not make a body joint.
+
+The first `sync-standards` run after upgrading to the release that reports joint
+bodies rewrites every ISO, IEC and IEEE record, even if upstream has not changed.
+Until that run, synced joint records keep the single body. Records fetched live
+without a sync are fetched again on their next lookup.
 
 ## Troubleshooting
 

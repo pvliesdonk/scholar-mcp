@@ -564,6 +564,22 @@ _REPAIRS: dict[str, str] = {
         "AND json_extract(data, '$.body') = 'W3C'"
     ),
     "649_standards_search_results": _CLEAR_STANDARDS_SEARCH,
+    # #643: a joint publication reports its joint body (ISO/IEC 27001:2022 is
+    # "ISO/IEC", not "ISO" or "IEC"). Clearing the stored commits makes the
+    # next sync-standards run rewrite every record even when upstream has
+    # not moved; that run also empties the cached searches. Live-fetched
+    # rows carry the single body and no sync rewrites them, so they go for
+    # one refetch each.
+    "643_resync_relaton_bodies": (
+        "UPDATE standards_sync_runs SET upstream_ref = NULL "
+        "WHERE body IN ('ISO', 'IEC', 'IEEE')"
+    ),
+    "643_live_relaton_rows": (
+        "DELETE FROM standards WHERE synced_at IS NULL "
+        "AND json_extract(data, '$.body') IN "
+        "('ISO', 'IEC', 'IEEE', 'ISO/IEC', 'IEC/IEEE', 'ISO/IEC/IEEE', "
+        "'ISO/IEEE')"
+    ),
 }
 
 
