@@ -69,6 +69,10 @@ _NIST_SP_SUFFIXES = (
 _NIST_FIPS_RE = re.compile(r"(?i)\bfips(?:\s+pub)?\s*(\d{1,3}(?:-\d+)?)\b")
 # NIST IR: "NISTIR 8259A", "NISTIR8259A", "NIST IR 8259", "NIST.IR.8259"
 _NIST_IR_RE = re.compile(r"(?i)\bnist[\s.]*ir[\s.]*(\d{4}[A-Z]?)\b")
+# NIST Cybersecurity White Paper: "NIST CSWP 29", "CSWP 11A", "NIST.CSWP.39upd1"
+_NIST_CSWP_RE = re.compile(
+    r"(?i)\b(?:nist[\s.]*)?cswp[\s.]*(\d{1,3})([a-z])?(?:upd(\d+))?\b"
+)
 
 # W3C: "WCAG 2.1", "WCAG2.1", "W3C WCAG 2.1", "WebAuthn Level 2"
 _W3C_WCAG_RE = re.compile(r"(?i)\bwcag\s*(\d+\.\d+)\b")
@@ -185,6 +189,20 @@ _DELIVERABLE_RE = re.compile(
 _SECOND_BODIES = frozenset({"SAE", "ASTM", "ASME", "IEEE", "CIE"})
 
 
+def _nist_cswp_identifier(match: re.Match[str]) -> str:
+    """Spell a :data:`_NIST_CSWP_RE` match the way CSRC does.
+
+    Args:
+        match: A match of :data:`_NIST_CSWP_RE`.
+
+    Returns:
+        The identifier, e.g. ``"NIST CSWP 11A"`` or ``"NIST CSWP 39upd1"``.
+    """
+    number, letter, update = match.groups()
+    identifier = f"NIST CSWP {int(number)}{(letter or '').upper()}"
+    return f"{identifier}upd{int(update)}" if update else identifier
+
+
 def _nist_sp_identifier(match: re.Match[str]) -> str:
     """Spell a :data:`_NIST_SP_RE` match the way the NIST catalogue does.
 
@@ -240,6 +258,8 @@ _LOCAL_RULES: tuple[
     (_NIST_FIPS_RE, lambda m: f"FIPS {m.group(1)}", "NIST"),
     # NIST IR
     (_NIST_IR_RE, lambda m: f"NISTIR {m.group(1).upper()}", "NIST"),
+    # NIST Cybersecurity White Paper (#672)
+    (_NIST_CSWP_RE, _nist_cswp_identifier, "NIST"),
     # NIST SP, including the "nist 800-53" shorthand
     (_NIST_SP_RE, lambda m: _nist_sp_identifier(m), "NIST"),
     # W3C WCAG
@@ -881,12 +901,14 @@ _NIST_CACHE_MAX_AGE_DAYS = 90
 # previous version wrote is never served for up to 90 days. "_csrc" marked
 # the catalogue that carries CSRC's withdrawal data (#639); "_parts" the one
 # that spells out SP parts, volumes, versions and editions (#598); "_full"
-# the one that adds the publications only CSRC lists (#653).
-_NIST_CACHE_FILE = "nist_catalogue_full.json"
+# the one that adds the publications only CSRC lists (#653); "_cswp" the one
+# that adds CSRC's Cybersecurity White Papers (#672).
+_NIST_CACHE_FILE = "nist_catalogue_cswp.json"
 _NIST_LEGACY_CACHE_FILES = (
     "nist_catalogue.json",
     "nist_catalogue_csrc.json",
     "nist_catalogue_parts.json",
+    "nist_catalogue_full.json",
 )
 # CSRC's publications export: the only NIST source that records which
 # publications are withdrawn and what replaced them. See
@@ -895,12 +917,14 @@ _CSRC_PUBS_EXPORT_URL = (
     "https://csrc.nist.gov/CSRC/media/feeds/metanorma/pubs-export.zip"
 )
 _CSRC_PUBS_EXPORT_MEMBER = "pubs-export.json"
-# The export writes "SP 800-53 Rev. 4" and "IR 7298"; the MODS catalogue, and
-# resolve_identifier_local, write "NIST SP 800-53 Rev. 4" and "NISTIR 7298".
-_CSRC_PREFIX_TO_CATALOGUE = {"SP": _NIST_SP, "IR": "NISTIR"}
+# The export writes "SP 800-53 Rev. 4", "IR 7298" and "CSWP 29"; the MODS
+# catalogue, and resolve_identifier_local, write "NIST SP 800-53 Rev. 4" and
+# "NISTIR 7298", and resolve_identifier_local "NIST CSWP 29".
+_CSRC_PREFIX_TO_CATALOGUE = {"SP": _NIST_SP, "IR": "NISTIR", "CSWP": "NIST CSWP"}
 # The export's series the catalogue carries, so the ones a record is built
-# for when MODS lacks the publication (#653).
-_CSRC_RECORD_SERIES = ("SP", "IR", "FIPS")
+# for when MODS lacks the publication (#653). MODS has no white papers, so
+# every CSWP record comes from the export (#672).
+_CSRC_RECORD_SERIES = ("SP", "IR", "FIPS", "CSWP")
 # MODS writes an SP's part, volume, version or single-digit edition into the
 # series number ("800-57pt1", "800-57p2", "800-160v2", "800-28ver2",
 # "800-21e2"). CSRC, NIST's citations and resolve_identifier_local spell it
@@ -1184,8 +1208,9 @@ def _csrc_catalogue_identifier(docidentifier: str) -> str:
         docidentifier: The export's ``docidentifier``, e.g. ``"SP 800-53 Rev. 4"``.
 
     Returns:
-        The catalogue spelling, e.g. ``"NIST SP 800-53 Rev. 4"``; ``"FIPS
-        186-4"`` and any series without a catalogue prefix come back as given.
+        The catalogue spelling, e.g. ``"NIST SP 800-53 Rev. 4"`` or ``"NIST
+        CSWP 29"``; ``"FIPS 186-4"`` and any series without a catalogue prefix
+        come back as given.
     """
     prefix, _, rest = docidentifier.partition(" ")
     mapped = _CSRC_PREFIX_TO_CATALOGUE.get(prefix)
@@ -1296,7 +1321,7 @@ def _csrc_only_records(
     Without one, ``get_standard`` reports them not found and a
     ``superseded_by`` naming them leads nowhere. The export holds what a
     record needs, except an abstract. Only the series the catalogue carries
-    are built: CSRC's white papers are another series (#672).
+    are built, CSRC's Cybersecurity White Papers among them (#672).
 
     Args:
         entries: The export's top-level list.

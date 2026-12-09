@@ -2194,5 +2194,289 @@
   ],
   "comment-from": null,
   "comment-to": null
+ },
+ {
+  "language": "en",
+  "script": "Latn",
+  "series": "csrc-white-paper",
+  "docnumber": "11A",
+  "docidentifier": "CSWP 11A",
+  "revision": null,
+  "edition": null,
+  "volume": null,
+  "uri": "https://csrc.nist.gov/pubs/cswp/11/a/case-studies-in-cyber-scrm-consumer-electronics-co/final",
+  "doi": "10.6028/NIST.CSWP.11A",
+  "title-main": "Case Studies in Cyber Supply Chain Risk Management",
+  "title-sub": "Anonymous Consumer Electronics Company",
+  "iteration": "final",
+  "issued-date": null,
+  "updated-date": null,
+  "published-date": "2020-02-04",
+  "obsoleted-date": null,
+  "status": "final",
+  "substage": "active",
+  "authors": [
+   {
+    "title": null,
+    "givenName": "Jon",
+    "middleName": "M.",
+    "surname": "Boyens",
+    "suffix": null,
+    "nickname": null,
+    "affiliation": {
+     "name": "National Institute of Standards and Technology",
+     "acronym": "NIST"
+    },
+    "fullName": "Jon M. Boyens"
+   },
+   {
+    "title": null,
+    "givenName": "Celia",
+    "middleName": null,
+    "surname": "Paulsen",
+    "suffix": null,
+    "nickname": null,
+    "affiliation": {
+     "name": "National Institute of Standards and Technology",
+     "acronym": "NIST"
+    },
+    "fullName": "Celia Paulsen"
+   },
+   {
+    "title": null,
+    "givenName": "Nadya",
+    "middleName": null,
+    "surname": "Bartol",
+    "suffix": null,
+    "nickname": null,
+    "affiliation": {
+     "name": "Boston Consulting Group",
+     "acronym": null
+    },
+    "fullName": "Nadya Bartol"
+   },
+   {
+    "title": null,
+    "givenName": "Kris",
+    "middleName": null,
+    "surname": "Winkler",
+    "suffix": null,
+    "nickname": null,
+    "affiliation": {
+     "name": "Boston Consulting Group",
+     "acronym": null
+    },
+    "fullName": "Kris Winkler"
+   },
+   {
+    "title": null,
+    "givenName": "James",
+    "middleName": null,
+    "surname": "Gimbi",
+    "suffix": null,
+    "nickname": null,
+    "affiliation": {
+     "name": "Boston Consulting Group",
+     "acronym": null
+    },
+    "fullName": "James Gimbi"
+   }
+  ],
+  "editors": [],
+  "supersedes": [],
+  "superseded-by": [],
+  "keywords": [
+   "cyber supply chain risk management",
+   "C-SCRM",
+   "external dependency risk management",
+   "information and communications technology supply chain risk management",
+   "ICT SCRM",
+   "third-party risk management"
+  ],
+  "comment-from": null,
+  "comment-to": null
+ },
+ {
+  "language": "en",
+  "script": "Latn",
+  "series": "csrc-white-paper",
+  "docnumber": "39upd1",
+  "docidentifier": "CSWP 39upd1",
+  "revision": null,
+  "edition": null,
+  "volume": null,
+  "uri": "https://csrc.nist.gov/pubs/cswp/39/upd1/considerations-for-achieving-crypto-agility/final",
+  "doi": "10.6028/NIST.CSWP.39-upd1",
+  "title-main": "Considerations for Achieving Crypto Agility",
+  "title-sub": "Strategies and Practices",
+  "iteration": "final",
+  "issued-date": null,
+  "updated-date": null,
+  "published-date": "2026-06-29",
+  "obsoleted-date": null,
+  "status": "final",
+  "substage": "active",
+  "authors": [
+   {
+    "title": null,
+    "givenName": "Elaine",
+    "middleName": "B.",
+    "surname": "Barker",
+    "suffix": null,
+    "nickname": null,
+    "affiliation": {
+     "name": "National Institute of Standards and Technology",
+     "acronym": "NIST"
+    },
+    "fullName": "Elaine B. Barker"
+   },
+   {
+    "title": null,
+    "givenName": "Lily",
+    "middleName": null,
+    "surname": "Chen",
+    "suffix": null,
+    "nickname": null,
+    "affiliation": {
+     "name": "National Institute of Standards and Technology",
+     "acronym": "NIST"
+    },
+    "fullName": "Lily Chen"
+   },
+   {
+    "title": "Dr.",
+    "givenName": "David",
+    "middleName": "A.",
+    "surname": "Cooper",
+    "suffix": null,
+    "nickname": null,
+    "affiliation": {
+     "name": "National Institute of Standards and Technology",
+     "acronym": "NIST"
+    },
+    "fullName": "David A. Cooper"
+   },
+   {
+    "title": "Dr.",
+    "givenName": "Dustin",
+    "middleName": null,
+    "surname": "Moody",
+    "suffix": null,
+    "nickname": null,
+    "affiliation": {
+     "name": "National Institute of Standards and Technology",
+     "acronym": "NIST"
+    },
+    "fullName": "Dustin Moody"
+   },
+   {
+    "title": null,
+    "givenName": "Andrew",
+    "middleName": "R.",
+    "surname": "Regenscheid",
+    "suffix": null,
+    "nickname": "Andy",
+    "affiliation": {
+     "name": "National Institute of Standards and Technology",
+     "acronym": "NIST"
+    },
+    "fullName": "Andrew R. Regenscheid"
+   },
+   {
+    "title": null,
+    "givenName": "Murugiah",
+    "middleName": "P.",
+    "surname": "Souppaya",
+    "suffix": null,
+    "nickname": null,
+    "affiliation": {
+     "name": "National Institute of Standards and Technology",
+     "acronym": "NIST"
+    },
+    "fullName": "Murugiah P. Souppaya"
+   },
+   {
+    "title": null,
+    "givenName": "William",
+    "middleName": "D.",
+    "surname": "Newhouse",
+    "suffix": null,
+    "nickname": "Bill",
+    "affiliation": {
+     "name": "National Institute of Standards and Technology",
+     "acronym": "NIST"
+    },
+    "fullName": "William D. Newhouse"
+   },
+   {
+    "title": null,
+    "givenName": "Russ",
+    "middleName": null,
+    "surname": "Housley",
+    "suffix": null,
+    "nickname": null,
+    "affiliation": {
+     "name": "Vigil Security",
+     "acronym": null
+    },
+    "fullName": "Russ Housley"
+   },
+   {
+    "title": null,
+    "givenName": "Sean",
+    "middleName": null,
+    "surname": "Turner",
+    "suffix": null,
+    "nickname": null,
+    "affiliation": {
+     "name": "sn3rd",
+     "acronym": null
+    },
+    "fullName": "Sean Turner"
+   },
+   {
+    "title": null,
+    "givenName": "William",
+    "middleName": "C.",
+    "surname": "Barker",
+    "suffix": null,
+    "nickname": "Curt",
+    "affiliation": {
+     "name": "Strativia",
+     "acronym": null
+    },
+    "fullName": "William C. Barker"
+   },
+   {
+    "title": null,
+    "givenName": "Karen",
+    "middleName": "A.",
+    "surname": "Kent",
+    "suffix": null,
+    "nickname": null,
+    "affiliation": {
+     "name": "Trusted Cyber Annex",
+     "acronym": null
+    },
+    "fullName": "Karen A. Kent"
+   }
+  ],
+  "editors": [],
+  "supersedes": [
+   {
+    "uri": "https://csrc.nist.gov/pubs/cswp/39/considerations-for-achieving-cryptographic-agility/final",
+    "docidentifier": "CSWP 39"
+   }
+  ],
+  "superseded-by": [],
+  "keywords": [
+   "cryptographic agility",
+   "cryptographic algorithm",
+   "cryptographic application programming interface (API)",
+   "cryptographic risk management",
+   "cryptographic transition"
+  ],
+  "comment-from": null,
+  "comment-to": null
  }
 ]

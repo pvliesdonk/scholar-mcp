@@ -147,6 +147,22 @@ def test_mods_sp_number_spells_out_parts_and_volumes(number: str, spelled: str) 
     assert _spell_mods_sp_number(number) == spelled
 
 
+@pytest.mark.parametrize(
+    ("raw", "canonical"),
+    [
+        ("NIST CSWP 29", "NIST CSWP 29"),
+        ("CSWP 29", "NIST CSWP 29"),
+        ("NIST.CSWP.29", "NIST CSWP 29"),
+        ("nist cswp 11a", "NIST CSWP 11A"),
+        ("NIST.CSWP.39upd1", "NIST CSWP 39upd1"),
+        ("see CSWP 39UPD1 for the update", "NIST CSWP 39upd1"),
+    ],
+)
+def test_resolve_nist_cswp(raw: str, canonical: str) -> None:
+    """A Cybersecurity White Paper resolves to CSRC's spelling (#672)."""
+    assert resolve_identifier_local(raw) == (canonical, "NIST")
+
+
 def test_resolve_nist_fips() -> None:
     result = resolve_identifier_local("FIPS 140-3")
     assert result == ("FIPS 140-3", "NIST")
@@ -1512,16 +1528,83 @@ async def test_nist_record_built_from_csrc_export_carries_its_metadata(
 
 
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
-async def test_nist_csrc_export_adds_no_record_beside_a_mods_one_or_for_white_papers(
+async def test_nist_csrc_export_adds_no_record_beside_a_mods_one(
     respx_mock: respx.MockRouter, tmp_path: Path
 ) -> None:
-    """FIPS 186-4 is in MODS, so CSRC adds no second record; CSWP 39 is a
-    white paper, a series the catalogue does not carry (#672)."""
+    """FIPS 186-4 is in MODS, so CSRC adds no second record."""
     await _csrc_fetcher_get(respx_mock, tmp_path, "FIPS 186-4")
     stored = json.loads((tmp_path / _NIST_CACHE_FILE).read_text(encoding="utf-8"))
     identifiers = [r["identifier"] for r in stored]
     assert identifiers.count("FIPS 186-4") == 1
-    assert not [i for i in identifiers if "CSWP" in i]
+
+
+_NO_BREAK_SPACE = chr(0xA0)
+
+
+@pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
+@pytest.mark.parametrize(
+    ("identifier", "expected"),
+    [
+        (
+            "NIST CSWP 1",
+            (
+                "Framework for Improving Critical Infrastructure Cybersecurity, "
+                "Version 1.0",
+                "published",
+                [],
+                "https://doi.org/10.6028/NIST.CSWP.1",
+            ),
+        ),
+        (
+            "NIST CSWP 39",
+            (
+                "Considerations for Achieving Cryptographic Agility: Strategies "
+                "and Practices",
+                "superseded",
+                ["NIST CSWP 39upd1"],
+                "https://doi.org/10.6028/NIST.CSWP.39",
+            ),
+        ),
+        (
+            "NIST CSWP 39upd1",
+            (
+                # CSRC's own title, with a no-break space and a shorter word.
+                f"Considerations for Achieving{_NO_BREAK_SPACE}Crypto Agility: "
+                "Strategies and Practices",
+                "published",
+                [],
+                "https://doi.org/10.6028/NIST.CSWP.39-upd1",
+            ),
+        ),
+        (
+            "NIST CSWP 11A",
+            (
+                "Case Studies in Cyber Supply Chain Risk Management: Anonymous "
+                "Consumer Electronics Company",
+                "published",
+                [],
+                "https://doi.org/10.6028/NIST.CSWP.11A",
+            ),
+        ),
+    ],
+    ids=["cswp-1", "replaced", "its-replacement", "letter-suffix"],
+)
+async def test_nist_cswp_records_come_from_the_csrc_export(
+    respx_mock: respx.MockRouter,
+    tmp_path: Path,
+    identifier: str,
+    expected: tuple[str, str, list[str], str],
+) -> None:
+    """MODS has no white papers, so each CSWP is built from CSRC's export (#672)."""
+    record = await _csrc_fetcher_get(respx_mock, tmp_path, identifier)
+    assert record is not None
+    assert record["body"] == "NIST"
+    assert (
+        record["title"],
+        record["status"],
+        record["superseded_by"],
+        record["url"],
+    ) == expected
 
 
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
@@ -1540,7 +1623,12 @@ async def test_nist_fips_with_the_long_series_title_is_in_the_catalogue(
 @pytest.mark.respx(base_url=GITHUB_RELEASES_URL)
 @pytest.mark.parametrize(
     "legacy_name",
-    ["nist_catalogue.json", "nist_catalogue_csrc.json", "nist_catalogue_parts.json"],
+    [
+        "nist_catalogue.json",
+        "nist_catalogue_csrc.json",
+        "nist_catalogue_parts.json",
+        "nist_catalogue_full.json",
+    ],
 )
 async def test_nist_catalogue_cached_with_csrc_data_and_legacy_file_removed(
     respx_mock: respx.MockRouter, tmp_path: Path, legacy_name: str
@@ -1549,7 +1637,8 @@ async def test_nist_catalogue_cached_with_csrc_data_and_legacy_file_removed(
 
     A file written before #639 says every publication is published, one
     written before #598 names SP parts and volumes the old way, and one
-    written before #653 lacks the publications only CSRC lists, so none is
+    written before #653 lacks the publications only CSRC lists, and one
+    written before #672 lacks its white papers, so none is
     read nor left behind.
     """
     legacy = tmp_path / legacy_name

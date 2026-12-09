@@ -282,10 +282,20 @@ ETSI has its own page, [ETSI standards search data endpoint](etsi-standards-sear
   the first entry's `published-date` (the edition's issue date), the DOI
   link when an entry has one and the CSRC page otherwise, and the status
   above. With release Oct2026 that adds 71 records, 44 of them withdrawn or
-  replaced, among them the 2005 SP 800-53 and FIPS 186-3. CSRC's white
-  papers (CSWP) are another series and get none (#672). [observed: same
+  replaced, among them the 2005 SP 800-53 and FIPS 186-3. [observed: same
   files, 2026-11-20]
   [pins: tests/test_standards_client.py::test_nist_record_built_from_csrc_export_carries_its_metadata]
+- MODS release Oct2026 has no series for CSRC's Cybersecurity White Papers,
+  so since #672 each final CSWP is built the same way, as `NIST CSWP <n>`.
+  The export's 85 `csrc-white-paper` entries name 49 final publications;
+  four are withdrawn or replaced: CSWP 3 by SP 800-37 Rev. 2, CSWP 13 by
+  SP 800-218, CSWP 39 by CSWP 39upd1, and CSWP 27 withdrawn with none
+  named. The identifiers keep CSRC's letter and update suffixes (`CSWP
+  11A`, `CSWP 39upd1`), and with them every name in the applied
+  `superseded_by` resolves to a catalogue record. [observed: export
+  downloaded 2026-12-09, `Last-Modified` 2026-12-08; MODS release Oct2026]
+  [pins: tests/test_standards_client.py::test_nist_cswp_records_come_from_the_csrc_export,
+  tests/test_standards_client.py::test_resolve_nist_cswp]
 - 9 of those 71 share a DOI with a MODS record that spells the publication
   another way: `800-1400B Rev. 1` for SP 800-140B Rev. 1, `800-57p1r2006`
   for SP 800-57 Part 1 Rev. 1, `800-22r1a` for SP 800-22 Rev. 1, and `FIPS
