@@ -137,6 +137,19 @@ record on it is shaped. Prompted by #641: the sync and the live lookup read
 - A joint ISO/IEC publication carries only entries of its own repository's
   type: the ISO record of ISO/IEC 27001:2022 has no `IEC`-typed entry. The same
   held on `main`. [source: iso-v2] [source: main-tarballs]
+- The `contributor` entries with role `publisher` name the joint bodies in
+  the ISO and IEC dumps: ISO/IEC 27001:2022 lists ISO and IEC as publishers
+  in both. Over every record, the ISO dump's publishers (ISO, IEC, IEEE only)
+  match the bodies in the identifier's prefix for all 80,335 records; in the
+  IEC dump they match for 65,956 of 66,024, and 66 of the rest are `PNW`
+  proposals with no publisher. An IEEE record names IEEE alone as publisher,
+  also for ISO/IEC/IEEE 42010-2011 and IEC/IEEE 61588-2021, so there the
+  joint bodies show only in the prefix (`ISO/IEC/IEEE` 421 records,
+  `IEC/IEEE` 197, `IEEE/IEC` 40, `ISO/IEEE` 44). A prefix also holds a stage
+  or document type (`ISO/DIS`, `IEC/TR`) and other publishers (`ANSI/IEEE`,
+  `ISO/ASTM`). [observed: every record of the v2 tarballs at
+  relaton-data-iso c76d241, -iec dbd9fed and -ieee 29f7354, 2026-12-09]
+  [pins: tests/test_sync_relaton.py::test_yaml_to_record_reports_the_joint_body]
 
 ### Stage
 

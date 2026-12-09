@@ -58,6 +58,52 @@ def test_yaml_to_record_joint_iso_iec_identifier() -> None:
     assert record["superseded_by"] == []
 
 
+@pytest.mark.parametrize(
+    ("fixture", "body"),
+    [
+        ("relaton_iso_sample/iso-iec-27001-2022.yaml", "ISO/IEC"),
+        ("relaton_iec_sample/iso-iec-27001-2022.yaml", "ISO/IEC"),
+        ("relaton_ieee_sample/iso-iec-ieee-42010-2011.yaml", "ISO/IEC/IEEE"),
+        ("relaton_ieee_sample/iec-ieee-61588-2021.yaml", "IEC/IEEE"),
+        ("relaton_iso_sample/iso-9001-2015.yaml", "ISO"),
+        ("relaton_iec_sample/iec-62443-3-3-2013.yaml", "IEC"),
+        ("relaton_ieee_sample/ieee-std-1003-1-2024.yaml", "IEEE"),
+    ],
+)
+def test_yaml_to_record_reports_the_joint_body(fixture: str, body: str) -> None:
+    """#643: a joint publication reports its joint body, whichever dump it came
+    from. ISO and IEC records name every publisher; IEEE's name only IEEE, so
+    its joint bodies come from the identifier's prefix."""
+    from scholar_mcp._sync_relaton import _yaml_to_record
+
+    record, _ = _yaml_to_record(_load_fixture(fixture))
+
+    assert record is not None
+    assert record["body"] == body
+
+
+def test_a_stage_in_the_prefix_is_not_a_joint_body() -> None:
+    """``IEC/DIS 80000-15`` is an IEC draft, not a joint publication."""
+    from scholar_mcp._sync_relaton import _publishing_body
+
+    doc = {
+        "contributor": [
+            {
+                "role": [{"type": "publisher"}],
+                "organization": {"abbreviation": {"content": "IEC"}},
+            }
+        ]
+    }
+    assert _publishing_body(doc, "IEC/DIS 80000-15", "IEC") == "IEC"
+
+
+def test_a_record_naming_no_known_body_keeps_its_type() -> None:
+    from scholar_mcp._sync_relaton import _publishing_body
+
+    assert _publishing_body({}, "PNW 11/AMD2 ED3", "IEC") == "IEC"
+    assert _publishing_body({}, "", "IEC") == "IEC"
+
+
 def test_yaml_to_record_iec_only() -> None:
     """A real v2 IEC record → body='IEC', committee from the subdivision name."""
     from scholar_mcp._sync_relaton import _yaml_to_record
