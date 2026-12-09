@@ -169,8 +169,10 @@ index holds the argument for the direction and order.
   `scholar-papers` skill recommended `sort="citations"`, which Semantic
   Scholar's relevance search ignores. **[stated]** `search_papers` no longer
   takes `sort`, and the skill and the README no longer promise a citation
-  order; the bulk search that delivers one is the rest of
-  [#831](https://github.com/pvliesdonk/scholar-mcp/issues/831), and epic
+  order. **[stated]** `search_papers_bulk` delivers citation and date order
+  over Semantic Scholar's bulk search, which costs one request per 1,000
+  papers, and the skill teaches when to choose it
+  ([#831](https://github.com/pvliesdonk/scholar-mcp/issues/831)); epic
   [#846](https://github.com/pvliesdonk/scholar-mcp/issues/846) closes with it.
 
 ### Searching the personal library

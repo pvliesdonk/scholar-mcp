@@ -14,7 +14,7 @@ Scholarly papers, patents, books, standards and PDF conversion
 
 <!-- DOMAIN-README-PITCH-START -->
 
-32 tools, organised by scholarly source type.
+33 tools, organised by scholarly source type.
 
 ### Source domains
 
@@ -45,6 +45,7 @@ What the server can reach, what it changes and who gets in is set out in the [se
 With this server mounted in an MCP client (Claude, etc.), you can:
 
 - **Survey a field**: "Find 20 papers on graph neural networks from 2020 to 2024 with at least 100 citations each and draft a literature review outline." Composes `search_papers` + `get_citations` + `enrich_paper`.
+- **Find the most-cited work**: "List the ten most-cited papers on software bills of materials, then the newest from this year." Uses `search_papers_bulk`.
 - **Trace a citation path**: "What's the shortest citation path from 'Attention is All You Need' to 'RLHF for dialogue agents'?" Uses `find_bridge_papers` + `get_citation_graph`.
 - **Cross-reference prior art**: "For this patent family, list academic papers it cites and any books or standards that show up in the description." Composes `get_patent` + `batch_resolve` + standards/book enrichment.
 - **Generate a bibliography**: "Emit BibTeX for these 30 DOIs with OpenAlex venue data." Uses `generate_citations`.

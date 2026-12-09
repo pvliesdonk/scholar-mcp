@@ -67,7 +67,7 @@ File listing for scholar-full-text
 
 `skill://scholar-papers/SKILL.md` (text/markdown)
 
-Use when finding, identifying or following the citations of scholarly papers through Semantic Scholar; covers paper identifiers and versions, query shape for `search_papers`, forward and backward citations, recommendations and citation output.
+Use when finding, identifying or following the citations of scholarly papers through Semantic Scholar; covers paper identifiers and versions, query shape for `search_papers` and `search_papers_bulk`, forward and backward citations, recommendations and citation output.
 
 ## `scholar-papers/_manifest`
 
