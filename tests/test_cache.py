@@ -782,6 +782,39 @@ async def test_repair_resyncs_relaton_for_joint_bodies(tmp_path: Path) -> None:
         await upgraded.close()
 
 
+async def test_repair_drops_etsi_rows_cached_before_on_approval(
+    tmp_path: Path,
+) -> None:
+    """#651: an ETSI row may hold an edition on approval as "published"."""
+    import aiosqlite
+
+    db_path = tmp_path / "standards.db"
+    old = ScholarCache(db_path)
+    await old.open()
+    await old.set_standard(
+        "ETSI EN 302 686",
+        {"identifier": "ETSI EN 302 686", "body": "ETSI", "status": "published"},
+    )
+    await old.set_standard(
+        "RFC 9000", {"identifier": "RFC 9000", "body": "IETF", "title": "QUIC"}
+    )
+    await old.set_standards_search("302 686", [{"identifier": "ETSI EN 302 686"}])
+    await old.close()
+
+    async with aiosqlite.connect(db_path) as db:
+        await db.execute("DELETE FROM repairs WHERE name LIKE '651_%'")
+        await db.commit()
+
+    upgraded = ScholarCache(db_path)
+    await upgraded.open()
+    try:
+        assert await upgraded.get_standard("ETSI EN 302 686") is None
+        assert await upgraded.get_standard("RFC 9000") is not None
+        assert await upgraded.get_standards_search("302 686") is None
+    finally:
+        await upgraded.close()
+
+
 async def test_repair_drops_w3c_rows_cached_before_supersedes(
     tmp_path: Path,
 ) -> None:
@@ -1164,6 +1197,8 @@ async def test_every_registered_repair_is_valid_sql(cache: ScholarCache) -> None
         "649_standards_search_results",
         "643_resync_relaton_bodies",
         "643_live_relaton_rows",
+        "651_live_etsi_rows",
+        "651_standards_search_results",
     }
     for statement in _REPAIRS.values():
         await _conn(cache).execute(f"EXPLAIN {statement}")

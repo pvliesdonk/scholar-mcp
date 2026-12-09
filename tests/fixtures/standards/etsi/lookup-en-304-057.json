@@ -1,0 +1,22 @@
+[
+    {
+        "RowNum": "1",
+        "total_count": "1",
+        "wki_id": "74828",
+        "TITLE": "Active Radar Target Enhancers; Technical characteristics and methods of measurement",
+        "WKI_REFERENCE": "DEN/ERM-WGMAR-642",
+        "EDSpathname": "etsi_en/304000_304099/304057/01.01.00_20/",
+        "EDSPDFfilename": "en_304057v010100a.pdf",
+        "EDSARCfilename": "",
+        "ETSI_DELIVERABLE": "ETSI EN 304 057 V1.1.0 (2026-11)",
+        "STATUS_CODE": "9",
+        "ACTION_TYPE": "AP",
+        "IsCurrent": "0",
+        "superseded": "0",
+        "ReviewDate": null,
+        "new_versions": "",
+        "Scope": "New specification under the MED to align with ISO 8729-2",
+        "TB": "ERM Maritime and radio amateur activities",
+        "Keywords": "MARITIME,NAVIGATION,RADAR"
+    }
+]

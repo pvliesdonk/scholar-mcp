@@ -580,6 +580,14 @@ _REPAIRS: dict[str, str] = {
         "('ISO', 'IEC', 'IEEE', 'ISO/IEC', 'IEC/IEEE', 'ISO/IEC/IEEE', "
         "'ISO/IEEE')"
     ),
+    # #651: an ETSI edition still on approval reported "published", and
+    # get() could pick it over the published edition. ETSI is never synced,
+    # so every ETSI row is live and goes for one refetch.
+    "651_live_etsi_rows": (
+        "DELETE FROM standards WHERE synced_at IS NULL "
+        "AND json_extract(data, '$.body') = 'ETSI'"
+    ),
+    "651_standards_search_results": _CLEAR_STANDARDS_SEARCH,
 }
 
 

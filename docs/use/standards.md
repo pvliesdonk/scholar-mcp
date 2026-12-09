@@ -351,7 +351,10 @@ A `StandardRecord` dict, the same shape returned by `get_standard`:
 - `body`, standards body (`"IETF"`, `"ISO"`, `"IEEE"`, `"CC"`, `"CEN"`, etc.)
 - `status`, `"published"`, `"withdrawn"`, `"superseded"`, `"draft"`,
   `"harmonised"`, etc. An ISO, IEC or IEEE record takes it from the stage the
-  Relaton dump records; a cancelled ISO project reports `"withdrawn"`.
+  Relaton dump records; a cancelled ISO project reports `"withdrawn"`. An ETSI
+  edition still on approval reports `"draft"`. `get_standard` returns it only
+  for a deliverable with no other edition: `ETSI EN 302 686` answers with the
+  published V1.1.1, not the V2.1.0 on approval.
 - `superseded_by`, a list of the identifiers that replace this edition, each one
   `get_standard` accepts. An RFC that later RFCs obsolete is `"superseded"` and
   lists them: RFC 2616 gives `RFC 7230` to `RFC 7235`. A withdrawn ISO or IEEE

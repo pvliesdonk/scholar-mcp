@@ -3166,6 +3166,54 @@ async def test_etsi_get_historical_deliverable_is_withdrawn(
 
 
 @pytest.mark.respx(base_url=ETSI_BASE)
+async def test_etsi_get_prefers_the_published_edition_over_one_on_approval(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """#651: EN 302 686 V2.1.0 is on approval (STATUS_CODE 9); V1.1.1 is the
+    published standard. Lookup saved verbatim on 2026-12-09."""
+    _etsi_lookup(respx_mock, "lookup-en-302-686.json")
+    fetcher = _ETSIFetcher(httpx.AsyncClient(base_url=ETSI_BASE), RateLimiter(0.0))
+
+    record = await fetcher.get("ETSI EN 302 686")
+
+    assert record is not None
+    assert (record["revision"], record["status"]) == ("1.1.1", "published")
+
+
+@pytest.mark.respx(base_url=ETSI_BASE)
+async def test_etsi_get_deliverable_only_on_approval_is_a_draft(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """#651: EN 304 057's one edition is on approval. Saved on 2026-12-09."""
+    _etsi_lookup(respx_mock, "lookup-en-304-057.json")
+    fetcher = _ETSIFetcher(httpx.AsyncClient(base_url=ETSI_BASE), RateLimiter(0.0))
+
+    record = await fetcher.get("ETSI EN 304 057")
+
+    assert record is not None
+    assert (record["revision"], record["status"]) == ("1.1.0", "draft")
+
+
+@pytest.mark.parametrize(
+    ("code", "on_approval"),
+    [
+        ("9", True),
+        ("10", True),
+        ("12", False),
+        ("13", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_etsi_on_approval_reads_the_status_code(
+    code: str | None, on_approval: bool
+) -> None:
+    from scholar_mcp._standards_client import _etsi_on_approval
+
+    assert _etsi_on_approval({"STATUS_CODE": code}) is on_approval
+
+
+@pytest.mark.respx(base_url=ETSI_BASE)
 async def test_etsi_get_picks_the_newest_edition_over_a_replaced_one(
     respx_mock: respx.MockRouter,
 ) -> None:

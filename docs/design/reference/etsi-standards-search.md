@@ -182,6 +182,17 @@ is an observation or comes from reading the site's own client script.
   A search restricted to withdrawn and historical documents returned `PU`/`13`
   (47 rows) and `WD`/`50` (3 rows). [observed: `search=EN 300`, only
   `withdrawn=1` and `historical=1`, 2026-11-13]
+- Editions on approval carry `STATUS_CODE` 9 or 10. A search with only
+  `onApproval=1` listed 22 deliverables (`total_count` 22): `9`/`EV` (12),
+  `9`/`AP` (7) and `10`/`MV` (3), while 250 rows from searches with only
+  `published=1` were all `PU`/`12`. A deliverable can list a published and an
+  on-approval edition side by side: `ETSI EN 302 686` V1.1.1 (`PU`/`12`) and
+  V2.1.0 (`EV`/`9`). [observed: data.php, `search=ETSI`, pages 1 to 5, and
+  `search=EN`, `TS`, `TR`, `5G`, `radio`, 2026-12-09]
+- The fetcher reports an edition on approval as `draft`, and `get()` ranks it
+  below every other edition of the deliverable, so `ETSI EN 302 686` answers
+  with V1.1.1 and `ETSI EN 304 057`, on approval only, with its draft (#651).
+  [pins: tests/test_standards_client.py::test_etsi_get_prefers_the_published_edition_over_one_on_approval, tests/test_standards_client.py::test_etsi_get_deliverable_only_on_approval_is_a_draft]
 - The fetcher's search flags (`withdrawn=0`, `historical=0`,
   `superseded=0`) leave those editions out. Until #640, `get()` used them and
   answered `None` for a deliverable whose newest edition was historical

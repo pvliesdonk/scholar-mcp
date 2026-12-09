@@ -2098,7 +2098,9 @@ class _ETSIFetcher:
         ``ETSI TS 103 929``). Only rows whose identifier equals the requested
         one count, and of those the newest edition is returned. The lookup
         includes withdrawn, historical and replaced editions, so a deliverable
-        whose newest edition is one of them reports that status (#640).
+        whose newest edition is one of them reports that status (#640). An
+        edition still on approval counts only when the deliverable has no
+        other: until then the published edition is the standard (#651).
 
         Args:
             identifier: Canonical identifier (e.g. "ETSI EN 303 645").
@@ -2132,7 +2134,7 @@ class _ETSIFetcher:
         ]
         if not mine:
             return None
-        newest = max(mine, key=_etsi_edition_order)
+        newest = max(mine, key=_etsi_lookup_order)
         replaced_by: list[str] = []
         if newest.get("superseded") == "1":
             replaced_by = await self._replacing_deliverables(newest, wanted)
@@ -2214,6 +2216,39 @@ def _etsi_edition_order(row: dict) -> tuple[str, tuple[int, ...]]:  # type: igno
     return (m.group(2), tuple(int(n) for n in m.group(1).split(".")))
 
 
+def _etsi_on_approval(row: dict) -> bool:  # type: ignore[type-arg]
+    """Say whether an ETSI row is an edition still on approval (#651).
+
+    relaton-etsi reads a ``STATUS_CODE`` below 12 as on approval. Every row
+    a search restricted to on-approval editions returned carries 9 or 10;
+    published ones carry 12, historical ones 13.
+
+    Args:
+        row: A single dict from the ``data.php`` response array.
+
+    Returns:
+        True for a numeric ``STATUS_CODE`` below 12.
+    """
+    code = str(row.get("STATUS_CODE") or "")
+    return code.isdigit() and int(code) < 12
+
+
+def _etsi_lookup_order(row: dict) -> tuple[bool, str, tuple[int, ...]]:  # type: ignore[type-arg]
+    """Sort key for ``get()``: an edition on approval ranks below any other.
+
+    A deliverable with a published edition and a revision still on approval
+    is the published one until the revision is approved; a deliverable whose
+    only editions are on approval reports its newest draft.
+
+    Args:
+        row: A single dict from the ``data.php`` response array.
+
+    Returns:
+        ``(not on approval, date, version)``, newest last.
+    """
+    return (not _etsi_on_approval(row), *_etsi_edition_order(row))
+
+
 def _etsi_key(identifier: str) -> str:
     """Return an ETSI identifier in the form used to compare two of them.
 
@@ -2234,7 +2269,8 @@ def _normalize_etsi(
 
     An edition ETSI flags ``superseded`` reports ``superseded``; one that is
     withdrawn (``ACTION_TYPE`` ``WD``) or historical (``STATUS_CODE`` 13)
-    reports ``withdrawn``, the reading relaton-etsi uses. See
+    reports ``withdrawn``, and one still on approval (``STATUS_CODE`` below
+    12) reports ``draft``: the reading relaton-etsi uses. See
     ``docs/design/reference/etsi-standards-search.md``.
 
     Args:
@@ -2266,6 +2302,8 @@ def _normalize_etsi(
         status = "superseded"
     elif action_type == "WD" or item.get("STATUS_CODE") == "13":
         status = "withdrawn"
+    elif _etsi_on_approval(item):
+        status = "draft"
     else:
         status = "published"
 
