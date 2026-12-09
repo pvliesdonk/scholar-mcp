@@ -1,0 +1,42 @@
+[
+    {
+        "RowNum": "1",
+        "total_count": "2",
+        "wki_id": "46542",
+        "TITLE": "Intelligent Transport Systems (ITS); Radiocommunications equipment operating in the 63,72 GHz to 65,88 GHz frequency band; Harmonised Standard for access to radio spectrum",
+        "WKI_REFERENCE": "REN/ERM-WG37-25",
+        "EDSpathname": "etsi_en/302600_302699/302686/02.01.00_20/",
+        "EDSPDFfilename": "en_302686v020100ev.pdf",
+        "EDSARCfilename": "",
+        "ETSI_DELIVERABLE": "ETSI EN 302 686 V2.1.0 (2026-10)",
+        "STATUS_CODE": "9",
+        "ACTION_TYPE": "EV",
+        "IsCurrent": "0",
+        "superseded": "0",
+        "ReviewDate": null,
+        "new_versions": "",
+        "Scope": "The scope of the WI is to revise the existing EN to be compliant with the new radio equipment directive. To include the addiitonal regulatory changes coming available during the proposed time schedule.",
+        "TB": "ERM Intelligent Transport Systems",
+        "Keywords": "60 GHz,ACCESS,Harmonised standard,ITS,RADIO,SRD"
+    },
+    {
+        "RowNum": "2",
+        "total_count": "2",
+        "wki_id": "20587",
+        "TITLE": "Intelligent Transport Systems (ITS); Radiocommunications equipment operating in the 63 GHz to 64 GHz frequency band; Harmonized EN covering the essential requirements of article 3.2 of the R&TTE Directive",
+        "WKI_REFERENCE": "DEN/ERM-TG37-008",
+        "EDSpathname": "etsi_en/302600_302699/302686/01.01.01_60/",
+        "EDSPDFfilename": "en_302686v010101p.pdf",
+        "EDSARCfilename": "",
+        "ETSI_DELIVERABLE": "ETSI EN 302 686 V1.1.1 (2011-02)",
+        "STATUS_CODE": "12",
+        "ACTION_TYPE": "PU",
+        "IsCurrent": "1",
+        "superseded": "0",
+        "ReviewDate": null,
+        "new_versions": "",
+        "Scope": "Candidate Harmonised Standard under the R&TTE Directive article 3.2 covering requirements and essential radio test suites of the technical parameters for vehicle to vehicle and vehicle to roadside/infrastructure in the 63 GHz to 64 GHz range.\r\nThe EN shall cover Physical Layer and MAC Layer parameters to avoid harmful interference. Special emphasis on requirements from European regulations involving spectrum management.\r\nThis work supports the eSafety initiative\r\nThis work is in co-operation with ISO TC 204 (Intelligent Transport Systems) ISO IS 21216.",
+        "TB": "ERM Intelligent Transport Systems",
+        "Keywords": "ITS,RADIO,REGULATION,TESTING"
+    }
+]
