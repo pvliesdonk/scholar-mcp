@@ -2261,6 +2261,27 @@ def _etsi_key(identifier: str) -> str:
     return " ".join(identifier.upper().split())
 
 
+def _etsi_status(item: dict, superseded_by: list[str] | None) -> str:  # type: ignore[type-arg]
+    """Return the status of an ETSI search data row.
+
+    Args:
+        item: A single dict from the ``data.php`` response array.
+        superseded_by: Identifiers of the deliverables that replace it.
+
+    Returns:
+        ``superseded``, ``withdrawn``, ``draft`` or ``published``, read as
+        :func:`_normalize_etsi` describes.
+    """
+    if superseded_by or item.get("superseded") == "1":
+        return "superseded"
+    action_type = (item.get("ACTION_TYPE") or "").upper()
+    if action_type == "WD" or item.get("STATUS_CODE") == "13":
+        return "withdrawn"
+    if _etsi_on_approval(item):
+        return "draft"
+    return "published"
+
+
 def _normalize_etsi(
     item: dict,  # type: ignore[type-arg]
     superseded_by: list[str] | None = None,
@@ -2297,15 +2318,7 @@ def _normalize_etsi(
     version = vm.group(1) if vm else None
     pub_date = vm.group(2) if vm else None
 
-    action_type = (item.get("ACTION_TYPE") or "").upper()
-    if superseded_by or item.get("superseded") == "1":
-        status = "superseded"
-    elif action_type == "WD" or item.get("STATUS_CODE") == "13":
-        status = "withdrawn"
-    elif _etsi_on_approval(item):
-        status = "draft"
-    else:
-        status = "published"
+    status = _etsi_status(item, superseded_by)
 
     pdf_url: str | None = None
     if pathname and pdffile:
