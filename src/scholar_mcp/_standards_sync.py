@@ -170,7 +170,47 @@ async def run_sync(
             report.errors.append(f"run not recorded: {type(exc).__name__}: {exc}")
         return report
 
-    return list(await asyncio.gather(*(_run_one(loader) for loader in loaders)))
+    reports = list(await asyncio.gather(*(_run_one(loader) for loader in loaders)))
+    if any(_may_have_changed(r) for r in reports):
+        await _clear_search_cache(cache)
+    return reports
+
+
+def _may_have_changed(report: SyncReport) -> bool:
+    """Say whether *report*'s sync may have changed the synced records.
+
+    A run with errors counts: a loader that stopped partway may have
+    written records before it stopped.
+
+    Args:
+        report: One body's sync report.
+
+    Returns:
+        True unless the run finished cleanly and changed nothing.
+    """
+    changed = report.added + report.updated + report.withdrawn + report.removed
+    return changed > 0 or bool(report.errors)
+
+
+async def _clear_search_cache(cache: CacheProtocol) -> None:
+    """Drop the cached standards searches a sync may have made stale (#658).
+
+    A failure here is logged, not raised: the sync itself succeeded, and the
+    stale searches still expire on their own TTL.
+
+    Args:
+        cache: The cache the sync wrote to.
+    """
+    try:
+        dropped = await cache.clear_standards_search()
+    except Exception as exc:
+        logger.error(
+            "standards_search_clear_failed err=%s",
+            exc,
+            exc_info=True,
+        )
+        return
+    logger.info("standards_search_cleared rows=%d", dropped)
 
 
 def format_reports(reports: list[SyncReport]) -> str:

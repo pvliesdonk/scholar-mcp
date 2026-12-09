@@ -5,6 +5,8 @@ from __future__ import annotations
 import dataclasses
 from typing import Any
 
+import pytest
+
 from scholar_mcp._cache import ScholarCache
 from scholar_mcp._standards_sync import Loader, SyncReport, format_reports, run_sync
 
@@ -217,3 +219,60 @@ async def test_run_sync_records_the_removed_count(cache: ScholarCache) -> None:
     assert row is not None
     assert row["removed"] == 8597
     assert row["withdrawn"] == 0
+
+
+_SEARCH_HIT: list[Any] = [{"identifier": "ISO 9001:2015", "body": "ISO"}]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"added": 1},
+        {"updated": 1},
+        {"withdrawn": 1},
+        {"removed": 1},
+        {"errors": ["page 3 failed"]},
+    ],
+    ids=["added", "updated", "withdrawn", "removed", "errors"],
+)
+async def test_a_sync_that_changed_records_drops_cached_searches(
+    cache: ScholarCache, change: dict[str, Any]
+) -> None:
+    """A search cached before a sync must not keep serving the records it
+    replaced (#658). A run with errors may have written records too."""
+    await cache.set_standards_search("quality management", _SEARCH_HIT)
+    report = _report("ISO", **change)
+    await run_sync([_FakeLoader("ISO", report=report)], cache)
+    assert await cache.get_standards_search("quality management") is None
+
+
+async def test_a_crashed_loader_drops_cached_searches(cache: ScholarCache) -> None:
+    """A loader that raised may have written records before it stopped."""
+    await cache.set_standards_search("quality management", _SEARCH_HIT)
+    bad = _FakeLoader("IEC", raises=RuntimeError("upstream is down"))
+    await run_sync([bad], cache)
+    assert await cache.get_standards_search("quality management") is None
+
+
+async def test_a_sync_that_changed_nothing_keeps_cached_searches(
+    cache: ScholarCache,
+) -> None:
+    await cache.set_standards_search("quality management", _SEARCH_HIT)
+    report = _report("ISO", unchanged=500)
+    await run_sync([_FakeLoader("ISO", report=report)], cache)
+    assert await cache.get_standards_search("quality management") == _SEARCH_HIT
+
+
+async def test_a_failed_search_clear_does_not_fail_the_sync(
+    cache: ScholarCache, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The sync succeeded; stale searches still expire on their TTL."""
+
+    async def broken() -> int:
+        raise RuntimeError("database is locked")
+
+    cache.clear_standards_search = broken  # type: ignore[method-assign]
+    reports = await run_sync([_FakeLoader("ISO")], cache)
+    assert reports[0].errors == []
+    assert await cache.get_sync_run("ISO") is not None
+    assert any(r.msg == "standards_search_clear_failed err=%s" for r in caplog.records)
