@@ -1781,6 +1781,19 @@ class ScholarCache:
                 (query_hash, json.dumps(data), time.time()),
             )
 
+    async def clear_standards_search(self) -> int:
+        """Drop every cached standards search result.
+
+        A sync that changes synced records calls this, so no search keeps
+        serving the copies it replaced (#658).
+
+        Returns:
+            Number of cached searches dropped.
+        """
+        async with self._writing() as db:
+            cur = await db.execute(_CLEAR_STANDARDS_SEARCH)
+            return cur.rowcount
+
     async def get_standards_index(self, body: str) -> list[dict[str, Any]] | None:
         """Return cached standards catalogue index for a body, or None if stale.
 

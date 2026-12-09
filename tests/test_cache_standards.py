@@ -629,3 +629,13 @@ async def test_migration_adds_removed_to_a_sync_runs_table_without_it(
     assert row is not None
     assert row["removed"] == 0
     assert row["withdrawn"] == 4
+
+
+async def test_clear_standards_search_drops_every_cached_search(
+    cache: ScholarCache,
+) -> None:
+    await cache.set_standards_search("a", [])
+    await cache.set_standards_search("b", [])
+    assert await cache.clear_standards_search() == 2
+    assert await cache.get_standards_search("a") is None
+    assert await cache.get_standards_search("b") is None

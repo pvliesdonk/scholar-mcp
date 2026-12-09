@@ -55,8 +55,10 @@ Where the ranking applies:
 
 Cached search results were written in the old order, and could lack the
 current edition altogether; the `487_standards_search_results` repair empties
-them on upgrade. A search cached before a later sync changes records is a
-separate gap (#658).
+them on upgrade. A cached search does not outlive a sync that changes
+records either: `run_sync` empties `standards_search` once every loader has
+finished, when any run added, updated, withdrew or removed a record or
+reported an error (#658).
 
 Edge: NIST names the first edition of FIPS 140 plainly, so `FIPS 140` returns
 the 1982 FIPS 140 first (key 1) and FIPS 140-3 second.

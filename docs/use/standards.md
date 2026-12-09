@@ -29,6 +29,11 @@ scholar-mcp sync-standards --force    # re-sync even if upstream SHA is unchange
 Exit codes: `0` on success (or no-op), `1` on hard failure, `3` on partial failure
 (some bodies succeeded, some did not).
 
+`search_standards` keeps each answer for 30 days. A sync that adds, updates,
+withdraws or deletes a record, or that reports an error, drops every kept
+answer, so the next search reads the records as the sync wrote them. A sync
+that changed nothing keeps them.
+
 !!! note "After upgrading to a release that corrects synced records"
     A fix to how records are read from the Relaton dumps only reaches the local
     copy on the next sync. Such a release forgets the upstream commit recorded
