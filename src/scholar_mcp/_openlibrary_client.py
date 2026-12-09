@@ -95,7 +95,7 @@ class OpenLibraryClient:
 
     Args:
         http_client: Pre-configured httpx.AsyncClient pointed at openlibrary.org.
-        limiter: Rate limiter (~0.6s delay for ~100 req/min politeness).
+        limiter: Rate limiter spacing the requests (the pace is set in `domain.py`).
     """
 
     def __init__(self, http_client: httpx.AsyncClient, limiter: RateLimiter) -> None:
