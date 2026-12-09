@@ -2326,7 +2326,7 @@ def test_fetch_patent_pdf_cached_markdown_finds_a_string(
     ids=["500", "connect"],
 )
 @pytest.mark.parametrize(
-    ("tool", "arguments"),
+    "call",
     [
         ("get_patent", {"patent_number": "US11234567B2"}),
         ("search_patents", {"query": "software bill of materials"}),
@@ -2339,14 +2339,18 @@ async def test_ops_without_an_answer_is_a_retryable_upstream_error(
     service: Service,
     slow_jobs: Jobs,
     caplog: pytest.LogCaptureFixture,
-    tool: str,
-    arguments: dict[str, Any],
+    call: tuple[str, dict[str, Any]],
     failure: Exception,
 ) -> None:
     mock_ops = MagicMock()
     mock_ops.published_data.side_effect = failure
     mock_ops.published_data_search.side_effect = failure
-    epo = EpoClient(consumer_key="k", consumer_secret="s", _client=mock_ops)
+    # The OPS client is a mock and never authenticates.
+    placeholder = "unused"
+    epo = EpoClient(
+        consumer_key=placeholder, consumer_secret=placeholder, _client=mock_ops
+    )
+    tool, arguments = call
     with caplog.at_level("INFO"):
         async with Client(_citing_app(service, slow_jobs, epo)) as client:
             result = await client.call_tool(tool, arguments)
