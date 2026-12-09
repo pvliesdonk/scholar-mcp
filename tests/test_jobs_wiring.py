@@ -35,13 +35,14 @@ from fastmcp_pvl_core import (
 )
 from fastmcp_pvl_core._errors import ConfigurationError
 
-from scholar_mcp._docling_client import DoclingClient
+from scholar_mcp._docling_client import Conversion, DoclingClient
 from scholar_mcp._server_deps import bind_config
 from scholar_mcp._tools_pdf import register_pdf_tools
 from scholar_mcp.config import ProjectConfig
 from scholar_mcp.domain import Service
 from scholar_mcp.tools import register_tools
 from tests.conftest import PlainClient, tasks_server
+from tests.fixtures.conversions import converted
 
 # Unhides every job-backed tool, applied to the `server` fixture by indirect
 # parametrisation.  The fixture builds the server synchronously and points
@@ -70,11 +71,11 @@ def _slow_docling_service(service: Service) -> Service:
         vlm_model="gpt-4o",
     )
 
-    async def slow_convert(*args: object, **kwargs: object) -> str:  # noqa: ARG001
+    async def slow_convert(*args: object, **kwargs: object) -> Conversion:  # noqa: ARG001
         await asyncio.sleep(0.2)
-        return "# Slow"
+        return converted("# Slow")
 
-    docling.convert = slow_convert  # type: ignore[method-assign]
+    docling.convert_outcome = slow_convert  # type: ignore[method-assign]
     service.docling = docling
     return service
 

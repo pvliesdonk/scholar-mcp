@@ -8,7 +8,12 @@ import httpx
 import pytest
 import respx
 
-from scholar_mcp._docling_client import DoclingClient, parse_vlm_params
+from scholar_mcp._docling_client import (
+    Conversion,
+    DoclingClient,
+    _enrichment_counts,
+    parse_vlm_params,
+)
 
 DOCLING_BASE = "http://docling:5001"
 
@@ -196,3 +201,127 @@ async def test_vlm_convert_merges_operator_params(
             "max_completion_tokens": 4096,
             "temperature": 1,
         }
+
+
+def _formula(text: str) -> dict[str, object]:
+    return {"label": "formula", "text": text, "orig": "x^2"}
+
+
+def _picture(description: str | None) -> dict[str, object]:
+    if description is None:
+        return {"label": "picture"}
+    return {"label": "picture", "meta": {"description": {"text": description}}}
+
+
+@pytest.mark.parametrize(
+    ("document", "expected"),
+    [
+        ({}, (0, 0)),
+        ({"texts": [{"label": "text", "text": "prose"}]}, (0, 0)),
+        ({"texts": [_formula(""), _formula("x^2")]}, (2, 1)),
+        ({"texts": [{"label": "code", "text": "  "}]}, (1, 0)),
+        ({"pictures": [_picture(None), _picture(""), _picture("A chart")]}, (2, 1)),
+        (
+            {
+                "pictures": [
+                    {"annotations": [{"kind": "description", "text": "A plot"}]},
+                    {"annotations": [{"kind": "classification"}]},
+                ]
+            },
+            (1, 1),
+        ),
+    ],
+    ids=["empty", "no-enrichable", "formulas", "blank-code", "pictures", "annotations"],
+)
+def test_enrichment_counts(
+    document: dict[str, object], expected: tuple[int, int]
+) -> None:
+    """Formulas, code and described pictures count; skipped pictures do not."""
+    assert _enrichment_counts(document) == expected
+
+
+def _vlm_client() -> DoclingClient:
+    return DoclingClient(
+        http_client=httpx.AsyncClient(base_url=DOCLING_BASE, timeout=30.0),
+        vlm_api_url="http://vlm",
+        vlm_api_key="key123",
+        vlm_model="gpt-6-luna",
+    )
+
+
+def _mock_vlm_result(respx_mock: respx.MockRouter, document: dict[str, object]) -> None:
+    task_id = "task-outcome"
+    respx_mock.post("/v1/convert/source/async").mock(
+        return_value=httpx.Response(200, json={"task_id": task_id})
+    )
+    respx_mock.get(f"/v1/status/poll/{task_id}").mock(
+        return_value=httpx.Response(200, json={"task_status": "success"})
+    )
+    respx_mock.get(f"/v1/result/{task_id}").mock(
+        return_value=httpx.Response(200, json={"document": document})
+    )
+
+
+@pytest.mark.parametrize(
+    ("json_content", "vlm_used", "reason"),
+    [
+        ({"texts": [_formula(""), _formula("")]}, False, "vlm_enrichment_failed"),
+        ({"texts": [_formula(""), _formula("x^2")]}, True, None),
+        ({"texts": [{"label": "text", "text": "prose"}]}, True, None),
+        (None, True, None),
+    ],
+    ids=["all-failed", "some-enriched", "nothing-to-enrich", "no-json"],
+)
+async def test_vlm_outcome_is_read_from_the_document(
+    respx_mock: respx.MockRouter,
+    json_content: dict[str, object] | None,
+    vlm_used: bool,
+    reason: str | None,
+) -> None:
+    """vlm_used reflects what the VLM returned, not the configuration (#604)."""
+    document: dict[str, object] = {"md_content": "# T &amp; U"}
+    if json_content is not None:
+        document["json_content"] = json_content
+    _mock_vlm_result(respx_mock, document)
+
+    outcome = await _vlm_client().convert_outcome(
+        b"%PDF-1.4 fake", "paper.pdf", use_vlm=True, poll_interval=0.0
+    )
+
+    assert outcome == Conversion("# T & U", vlm_used=vlm_used, vlm_skip_reason=reason)
+    assert outcome.md_name("p") == ("p_vlm.md" if vlm_used else "p.md")
+
+
+async def test_vlm_conversion_asks_for_the_json_document(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """The VLM request asks for the JSON the outcome is read from."""
+    _mock_vlm_result(respx_mock, {"md_content": "# T"})
+    await _vlm_client().convert(
+        b"%PDF-1.4 fake", "p.pdf", use_vlm=True, poll_interval=0
+    )
+    submit = respx_mock.calls[0].request
+    assert json.loads(submit.content)["options"]["to_formats"] == ["md", "json"]
+
+
+async def test_standard_conversion_reports_the_skip_reason(
+    client: DoclingClient, respx_mock: respx.MockRouter
+) -> None:
+    """A VLM request without VLM configured converts plainly and says why."""
+    task_id = "task-plain"
+    respx_mock.post("/v1/convert/file/async").mock(
+        return_value=httpx.Response(200, json={"task_id": task_id})
+    )
+    respx_mock.get(f"/v1/status/poll/{task_id}").mock(
+        return_value=httpx.Response(200, json={"task_status": "success"})
+    )
+    respx_mock.get(f"/v1/result/{task_id}").mock(
+        return_value=httpx.Response(200, json={"document": {"md_content": "# P"}})
+    )
+    outcome = await client.convert_outcome(
+        b"%PDF", "p.pdf", use_vlm=True, poll_interval=0.0
+    )
+    assert outcome.report() == {
+        "vlm_used": False,
+        "vlm_skip_reason": "vlm_api_url_not_configured",
+    }

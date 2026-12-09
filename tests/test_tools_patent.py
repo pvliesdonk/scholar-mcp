@@ -30,6 +30,7 @@ from scholar_mcp._tools_patent import (
 )
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
+from tests.fixtures.conversions import converted
 from tests.fixtures.mocks import install, mocked
 
 # ---------------------------------------------------------------------------
@@ -1518,12 +1519,15 @@ def _make_mock_docling(
     *,
     convert_result: str = "# Patent\n\nMarkdown content.",
     vlm_available: bool = False,
+    vlm_skip_reason: str | None = None,
 ) -> MagicMock:
     """Return a MagicMock DoclingClient for use in patent PDF tests."""
     mock = MagicMock(spec=DoclingClient)
     mock.vlm_available = vlm_available
-    mock.convert = AsyncMock(return_value=convert_result)
-    mock.vlm_skip_reason = MagicMock(return_value=None)
+    mock.convert_outcome = AsyncMock(
+        return_value=converted(convert_result, vlm_skip_reason=vlm_skip_reason)
+    )
+    mock.vlm_skip_reason = MagicMock(return_value=vlm_skip_reason)
     return mock
 
 
@@ -1574,7 +1578,7 @@ def test_fetch_patent_pdf_cache_hit_with_docling_and_cached_md(
     assert data.get("vlm_used") is False
     assert data.get("queued") is not True
     # No EPO call and no docling conversion — both were cached
-    service.docling.convert.assert_not_called()
+    service.docling.convert_outcome.assert_not_called()
 
 
 def test_fetch_patent_pdf_execute_with_docling_converts_to_markdown(
@@ -1605,7 +1609,7 @@ def test_fetch_patent_pdf_execute_with_docling_converts_to_markdown(
     assert "pdf_path" in result
     assert result.get("markdown") == "# Patent Markdown"
     assert result.get("vlm_used") is False
-    service.docling.convert.assert_called_once()
+    service.docling.convert_outcome.assert_called_once()
 
 
 def test_fetch_patent_pdf_cache_hit_docling_no_md_converts(
@@ -1645,7 +1649,7 @@ def test_fetch_patent_pdf_cache_hit_docling_no_md_converts(
     assert result.get("markdown") == "# Freshly Converted"
     # PDF was not re-downloaded (already existed); docling was called
     epo.get_pdf.assert_not_called()
-    service.docling.convert.assert_called_once()
+    service.docling.convert_outcome.assert_called_once()
 
 
 def test_fetch_patent_pdf_cache_hit_with_vlm_skip_reason(
@@ -1697,7 +1701,9 @@ def test_fetch_patent_pdf_execute_docling_convert_exception(
     epo.get_pdf = AsyncMock(return_value=b"%PDF-1.4 fresh")  # type: ignore[method-assign]
     service.epo = epo
     mock_docling = _make_mock_docling()
-    mock_docling.convert = AsyncMock(side_effect=RuntimeError("docling timeout"))
+    mock_docling.convert_outcome = AsyncMock(
+        side_effect=RuntimeError("docling timeout")
+    )
     service.docling = mock_docling
 
     @asynccontextmanager
@@ -1728,8 +1734,9 @@ def test_fetch_patent_pdf_execute_with_vlm_skip_reason(
     epo = _make_epo_client()
     epo.get_pdf = AsyncMock(return_value=b"%PDF-1.4 fresh")  # type: ignore[method-assign]
     service.epo = epo
-    mock_docling = _make_mock_docling(convert_result="# Patent content")
-    mock_docling.vlm_skip_reason = MagicMock(return_value="VLM not configured")
+    mock_docling = _make_mock_docling(
+        convert_result="# Patent content", vlm_skip_reason="VLM not configured"
+    )
     service.docling = mock_docling
 
     @asynccontextmanager
@@ -1785,7 +1792,7 @@ def test_fetch_patent_pdf_execute_with_docling_cached_md(
     result = asyncio.run(run())
     assert result.get("markdown") == "# Pre-cached MD"
     # convert should not be called since md was already cached
-    service.docling.convert.assert_not_called()
+    service.docling.convert_outcome.assert_not_called()
 
 
 def test_fetch_patent_pdf_throttled_returns_retryable_guidance(

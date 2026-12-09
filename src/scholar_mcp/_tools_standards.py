@@ -535,11 +535,10 @@ async def _library_full_text(
     """
     await asyncio.to_thread(md_dir.mkdir, parents=True, exist_ok=True)
     stem = await asyncio.to_thread(markdown_stem, copy.entry.citekey, copy.path)
-    md_path = md_dir / f"{stem}.md"
-    markdown = await _paper_markdown(docling, copy.path, md_path, False)
-    if isinstance(markdown, dict):
-        return {**record, "full_text_error": markdown.get("detail", "")}
-    return {**record, "full_text": markdown}
+    converted = await _paper_markdown(docling, copy.path, md_dir, stem, False)
+    if isinstance(converted, dict):
+        return {**record, "full_text_error": converted.get("detail", "")}
+    return {**record, "full_text": converted[0].markdown}
 
 
 # The single source of get_sync_status's model-facing text; see its docstring.

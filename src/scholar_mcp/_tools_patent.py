@@ -22,6 +22,7 @@ from fastmcp_pvl_core import register_long_running_tool
 from requests.exceptions import HTTPError
 
 from ._book_enrichment import resolve_book_by_isbn
+from ._docling_client import Conversion
 from ._epo_client import (
     EPO_REPORTED_ERRORS,
     EpoClient,
@@ -655,17 +656,18 @@ async def fetch_patent_pdf(
     if docling is None:
         return result
 
-    vlm_suffix = "_vlm" if use_vlm and docling.vlm_available else ""
+    vlm_used = use_vlm and docling.vlm_available
     md_dir = service.config.cache_dir / "md"
     md_dir.mkdir(parents=True, exist_ok=True)
-    md_path = md_dir / f"{stem}{vlm_suffix}.md"
+    md_path = md_dir / f"{stem}{'_vlm' if vlm_used else ''}.md"
 
     if md_path.exists():
         markdown = await _asyncio.to_thread(md_path.read_text, encoding="utf-8")
+        outcome = Conversion(markdown, vlm_used, docling.vlm_skip_reason(use_vlm))
     else:
         try:
             pdf_bytes_for_conv = await _asyncio.to_thread(pdf_path.read_bytes)
-            markdown = await docling.convert(
+            outcome = await docling.convert_outcome(
                 pdf_bytes_for_conv, pdf_path.name, use_vlm=use_vlm
             )
         except Exception:
@@ -673,14 +675,13 @@ async def fetch_patent_pdf(
             # disk, so report that rather than failing the whole call.
             logger.exception("docling_convert_failed path=%s", pdf_path)
             return result
-        await _asyncio.to_thread(md_path.write_text, markdown, encoding="utf-8")
+        # A failed enrichment is cached as the standard conversion (#604).
+        md_path = md_dir / outcome.md_name(stem)
+        await _asyncio.to_thread(md_path.write_text, outcome.markdown, encoding="utf-8")
 
-    result["markdown"] = markdown
+    result["markdown"] = outcome.markdown
     result["md_path"] = str(md_path)
-    result["vlm_used"] = use_vlm and docling.vlm_available
-    skip_reason = docling.vlm_skip_reason(use_vlm)
-    if skip_reason:
-        result["vlm_skip_reason"] = skip_reason
+    result.update(outcome.report())
     return page_text(
         result,
         "markdown",

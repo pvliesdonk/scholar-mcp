@@ -24,7 +24,7 @@ from fastmcp.exceptions import ToolError
 from fastmcp_pvl_core import register_long_running_tool
 
 from ._access_links import build_access_links, parse_access_link_templates
-from ._docling_client import DoclingClient
+from ._docling_client import Conversion, DoclingClient
 from ._library_copies import LibraryCopies, LibraryCopy, entry_fields, markdown_stem
 from ._paper_cache import resolve_paper
 from ._pdf_url_resolver import ResolvedPdf, iter_alternative_pdfs
@@ -735,9 +735,10 @@ async def convert_pdf_to_markdown(
     result has garbled formulas or missing figure descriptions.
 
     VLM and standard results are cached separately (``<stem>.md`` vs
-    ``<stem>_vlm.md``), so switching modes never overwrites a previous
-    conversion. When VLM is requested but not configured, the response
-    includes a ``vlm_skip_reason`` field explaining why.
+    ``<stem>_vlm.md``). When VLM is requested but does not run, because it
+    is not configured or every enrichment came back empty, the result is a
+    standard conversion with ``vlm_used`` false and a ``vlm_skip_reason``,
+    and a later ``use_vlm=true`` call tries the enrichment again.
 
     Markdown is returned in pages of at most 20,000 characters. When
     ``next_offset`` is present, call this tool again with that value as
@@ -748,8 +749,8 @@ async def convert_pdf_to_markdown(
     Args:
         file_path: Absolute path to the local PDF file.
         use_vlm: Use VLM enrichment for formulas and figures.
-            Falls back to standard conversion if VLM is not configured
-            and reports the reason in ``vlm_skip_reason``.
+            Falls back to standard conversion when VLM does not run
+            and reports why in ``vlm_skip_reason``.
         text_offset: Character offset at which the Markdown page starts.
         max_chars: Maximum Markdown characters to return, capped at 20,000.
             Pass ``null`` for the complete text.
@@ -801,19 +802,19 @@ async def convert_pdf_to_markdown(
     identity = await asyncio.to_thread(_pdf_identity, path)
     pdf_bytes = await asyncio.to_thread(path.read_bytes)
     try:
-        markdown = await docling.convert(pdf_bytes, path.name, use_vlm=use_vlm)
+        outcome = await docling.convert_outcome(pdf_bytes, path.name, use_vlm=use_vlm)
     except Exception as exc:
         logger.exception("docling_convert_failed path=%s", file_path)
         return {"error": "docling_error", "detail": str(exc)}
 
     md_dir.mkdir(parents=True, exist_ok=True)
-    await _cache_markdown(md_path, markdown, path, identity)
+    md_path = md_dir / outcome.md_name(stem)
+    await _cache_markdown(md_path, outcome.markdown, path, identity)
     return page_text(
         {
-            "markdown": markdown,
+            "markdown": outcome.markdown,
             "path": str(md_path),
-            "vlm_used": use_vlm and docling.vlm_available,
-            **_vlm_extras(docling, use_vlm),
+            **outcome.report(),
         },
         "markdown",
         text_offset=text_offset,
@@ -846,31 +847,43 @@ async def _upload_hint(
 
 
 async def _paper_markdown(
-    docling: DoclingClient, pdf_path: Path, md_path: Path, use_vlm: bool
-) -> str | dict[str, Any]:
+    docling: DoclingClient, pdf_path: Path, md_dir: Path, stem: str, use_vlm: bool
+) -> tuple[Conversion, Path] | dict[str, Any]:
     """Return a paper PDF's Markdown, from the Markdown cache or by converting.
+
+    A conversion is cached under the name its outcome gives, so one whose
+    VLM enrichment failed never becomes the cached ``_vlm.md`` (#604).
 
     Args:
         docling: The configured docling client.
         pdf_path: The PDF to convert.
-        md_path: Where its Markdown is cached.
+        md_dir: The Markdown cache directory.
+        stem: The paper's cache stem.
         use_vlm: Whether the caller asked for VLM enrichment.
 
     Returns:
-        The Markdown, or a ``conversion_failed`` error mapping.
+        The conversion and its cache path, or a ``conversion_failed`` error
+        mapping.
     """
+    vlm_used = use_vlm and docling.vlm_available
+    md_path = md_dir / f"{stem}{'_vlm' if vlm_used else ''}.md"
     if md_path.exists():
         logger.debug("md_cache_hit path=%s", md_path)
-        return await asyncio.to_thread(md_path.read_text, encoding="utf-8")
+        markdown = await asyncio.to_thread(md_path.read_text, encoding="utf-8")
+        reason = docling.vlm_skip_reason(use_vlm)
+        return Conversion(markdown, vlm_used, reason), md_path
     try:
         identity = await asyncio.to_thread(_pdf_identity, pdf_path)
         pdf_bytes = await asyncio.to_thread(pdf_path.read_bytes)
-        markdown = await docling.convert(pdf_bytes, pdf_path.name, use_vlm=use_vlm)
+        outcome = await docling.convert_outcome(
+            pdf_bytes, pdf_path.name, use_vlm=use_vlm
+        )
     except Exception as exc:
         logger.exception("docling_convert_failed path=%s", pdf_path)
         return {"error": "conversion_failed", "detail": str(exc)}
-    await _cache_markdown(md_path, markdown, pdf_path, identity)
-    return markdown
+    md_path = md_dir / outcome.md_name(stem)
+    await _cache_markdown(md_path, outcome.markdown, pdf_path, identity)
+    return outcome, md_path
 
 
 async def fetch_and_convert(
@@ -904,9 +917,10 @@ async def fetch_and_convert(
     result has garbled formulas or missing figure descriptions.
 
     VLM and standard results are cached separately (``<name>.md`` vs
-    ``<name>_vlm.md``), so switching modes never overwrites a previous
-    conversion. When VLM is requested but not configured, the response
-    includes a ``vlm_skip_reason`` field explaining why.
+    ``<name>_vlm.md``). When VLM is requested but does not run, because it
+    is not configured or every enrichment came back empty, the result is a
+    standard conversion with ``vlm_used`` false and a ``vlm_skip_reason``,
+    and a later ``use_vlm=true`` call tries the enrichment again.
 
     Markdown is returned in pages of at most 20,000 characters. When
     ``next_offset`` is present, call this tool again with that value as
@@ -919,8 +933,8 @@ async def fetch_and_convert(
     Args:
         identifier: Paper identifier (DOI, S2 ID, ARXIV:, etc.).
         use_vlm: Use VLM enrichment for formula/figure extraction.
-            Falls back to standard conversion if VLM is not configured
-            and reports the reason in ``vlm_skip_reason``.
+            Falls back to standard conversion when VLM does not run
+            and reports why in ``vlm_skip_reason``.
         text_offset: Character offset at which the Markdown page starts.
         max_chars: Maximum Markdown characters to return, capped at 20,000.
             Pass ``null`` for the complete text.
@@ -962,23 +976,21 @@ async def fetch_and_convert(
     if docling is None:
         return {**described, "error": "docling_not_configured"}
 
-    vlm_used = use_vlm and docling.vlm_available
     md_dir = service.config.cache_dir / "md"
     md_dir.mkdir(parents=True, exist_ok=True)
     stem = await asyncio.to_thread(located.markdown_stem)
-    md_path = md_dir / f"{stem}{'_vlm' if vlm_used else ''}.md"
-    markdown = await _paper_markdown(docling, located.path, md_path, use_vlm)
-    if isinstance(markdown, dict):
-        return {**described, **markdown}
+    converted = await _paper_markdown(docling, located.path, md_dir, stem, use_vlm)
+    if isinstance(converted, dict):
+        return {**described, **converted}
+    outcome, md_path = converted
 
     return page_text(
         {
             **described,
-            "markdown": markdown,
+            "markdown": outcome.markdown,
             "md_path": str(md_path),
             "pdf_source": located.source,
-            "vlm_used": vlm_used,
-            **_vlm_extras(docling, use_vlm),
+            **outcome.report(),
         },
         "markdown",
         text_offset=text_offset,
@@ -1124,34 +1136,20 @@ async def fetch_pdf_by_url(
     if docling is None:
         return {"pdf_path": str(pdf_path)}
 
-    vlm_suffix = "_vlm" if use_vlm and docling.vlm_available else ""
     md_dir = service.config.cache_dir / "md"
     md_dir.mkdir(parents=True, exist_ok=True)
-    md_path = md_dir / f"{stem}{vlm_suffix}.md"
 
-    if md_path.exists():
-        markdown = await asyncio.to_thread(md_path.read_text, encoding="utf-8")
-    else:
-        try:
-            identity = await asyncio.to_thread(_pdf_identity, pdf_path)
-            pdf_bytes = await asyncio.to_thread(pdf_path.read_bytes)
-            markdown = await docling.convert(pdf_bytes, pdf_path.name, use_vlm=use_vlm)
-        except Exception as exc:
-            logger.exception("docling_convert_failed path=%s", pdf_path)
-            return {
-                "pdf_path": str(pdf_path),
-                "error": "conversion_failed",
-                "detail": str(exc),
-            }
-        await _cache_markdown(md_path, markdown, pdf_path, identity)
+    converted = await _paper_markdown(docling, pdf_path, md_dir, stem, use_vlm)
+    if isinstance(converted, dict):
+        return {"pdf_path": str(pdf_path), **converted}
+    outcome, md_path = converted
 
     return page_text(
         {
             "pdf_path": str(pdf_path),
-            "markdown": markdown,
+            "markdown": outcome.markdown,
             "md_path": str(md_path),
-            "vlm_used": bool(vlm_suffix),
-            **_vlm_extras(docling, use_vlm),
+            **outcome.report(),
         },
         "markdown",
         text_offset=text_offset,

@@ -128,7 +128,10 @@ VLM and standard conversions are cached separately:
 - Standard: `$SCHOLAR_MCP_CACHE_DIR/md/<name>.md`
 - VLM: `$SCHOLAR_MCP_CACHE_DIR/md/<name>_vlm.md`
 
-Switching between modes never overwrites a previous conversion. When VLM is requested but not configured, the response includes a `vlm_skip_reason` field explaining why (such as `"vlm_api_url_not_configured"`).
+When VLM is requested but does not run, the response is a standard conversion with `vlm_used: false` and a `vlm_skip_reason`:
+
+- `vlm_api_url_not_configured` or `vlm_api_key_not_configured`: the server has no VLM endpoint.
+- `vlm_enrichment_failed`: docling asked the VLM for every formula, code block and figure, and every answer came back empty, usually because the VLM endpoint rejected the requests. docling still finishes the conversion, so the server reads the converted document to tell. The result is cached as the standard `<name>.md`, and a later `use_vlm=true` request tries the enrichment again. The server log records `vlm_enrichment_failed` with the docling task.
 
 ## Docker Compose with docling-serve
 
