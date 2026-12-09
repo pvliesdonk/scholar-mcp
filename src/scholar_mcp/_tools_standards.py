@@ -33,8 +33,8 @@ def _upstream_error_payload(
     ``status`` and ``detail`` describe the first failure, which is the only
     one a resolved identifier can produce. The fallback walk can collect
     several, so ``failed_bodies`` names them all and shares its vocabulary
-    with ``search_standards``. Today only ETSI raises; #453 is what makes the
-    list grow.
+    with ``search_standards``. The live sources (NIST, IETF, W3C, ETSI)
+    raise; the synced ones answer from the local cache (#453).
 
     Args:
         failures: The upstream failures gathered for this lookup.
