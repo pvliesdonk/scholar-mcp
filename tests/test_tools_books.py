@@ -16,6 +16,7 @@ from fastmcp import FastMCP
 from fastmcp.client import Client
 from fastmcp_pvl_core import Jobs, register_job_tools
 
+from scholar_mcp._book_enrichment import resolve_book_by_isbn
 from scholar_mcp._tools_books import register_book_tools
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
@@ -955,3 +956,99 @@ async def test_get_book_by_work_reports_an_author_open_library_failed(
         result = await client.call_tool("get_book", {"identifier": "OL1168083W"})
     _assert_unreachable_payload(json.loads(result.content[0].text), "OL1168083W")
     assert await service.cache.get_book_by_work("OL1168083W") is None
+
+
+# ---------------------------------------------------------------------------
+# #838: a record whose authors Open Library did not answer for is not cached
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("failure", _NO_ANSWER, ids=_NO_ANSWER_IDS)
+@pytest.mark.parametrize(
+    "identifier", ["9780201633610", "OL1429049M"], ids=["isbn", "edition"]
+)
+@pytest.mark.respx(base_url=OL_BASE)
+async def test_get_book_does_not_cache_authors_open_library_failed(
+    respx_mock: respx.MockRouter,
+    mcp: FastMCP,
+    service: Service,
+    identifier: str,
+    failure: dict[str, Any],
+) -> None:
+    edition_path = (
+        f"/books/{identifier}.json"
+        if identifier.startswith("OL")
+        else f"/isbn/{identifier}.json"
+    )
+    respx_mock.get(edition_path).mock(
+        return_value=httpx.Response(200, json=SAMPLE_EDITION_RESPONSE)
+    )
+    work = respx_mock.get("/works/OL1168083W.json")
+    work.mock(**failure)
+    respx_mock.get("/authors/OL239963A.json").mock(
+        return_value=httpx.Response(200, json=SAMPLE_AUTHOR_GAMMA)
+    )
+    respx_mock.get("/authors/OL239964A.json").mock(
+        return_value=httpx.Response(200, json=SAMPLE_AUTHOR_HELM)
+    )
+    async with Client(mcp) as client:
+        first = await client.call_tool("get_book", {"identifier": identifier})
+        assert json.loads(first.content[0].text)["authors"] == []
+        assert await service.cache.get_book_by_isbn("9780201633610") is None
+        assert await service.cache.get_book_by_work("OL1168083W") is None
+        work.mock(
+            return_value=httpx.Response(200, json=SAMPLE_WORK_RESPONSE),
+            side_effect=None,
+        )
+        second = await client.call_tool("get_book", {"identifier": identifier})
+    assert json.loads(second.content[0].text)["authors"] == [
+        "Erich Gamma",
+        "Richard Helm",
+    ]
+
+
+@pytest.mark.respx(base_url=OL_BASE)
+async def test_get_book_caches_a_work_that_lists_no_authors(
+    respx_mock: respx.MockRouter, mcp: FastMCP, service: Service
+) -> None:
+    """Open Library answering with no authors is a fact, and is cached."""
+    respx_mock.get("/isbn/9780201633610.json").mock(
+        return_value=httpx.Response(200, json=SAMPLE_EDITION_RESPONSE)
+    )
+    respx_mock.get("/works/OL1168083W.json").mock(
+        return_value=httpx.Response(200, json={**SAMPLE_WORK_RESPONSE, "authors": []})
+    )
+    async with Client(mcp) as client:
+        await client.call_tool("get_book", {"identifier": "9780201633610"})
+    cached = await service.cache.get_book_by_isbn("9780201633610")
+    assert cached is not None
+    assert cached["authors"] == []
+
+
+@pytest.mark.respx(base_url=OL_BASE)
+async def test_get_book_completes_an_isbn_row_a_fan_out_cached_without_authors(
+    respx_mock: respx.MockRouter, mcp: FastMCP, service: Service
+) -> None:
+    """A batch lookup's author-less ISBN row does not stay author-less (#838)."""
+    respx_mock.get("/isbn/9780201633610.json").mock(
+        return_value=httpx.Response(200, json=SAMPLE_EDITION_RESPONSE)
+    )
+    respx_mock.get("/works/OL1168083W.json").mock(
+        return_value=httpx.Response(200, json=SAMPLE_WORK_RESPONSE)
+    )
+    respx_mock.get("/authors/OL239963A.json").mock(
+        return_value=httpx.Response(200, json=SAMPLE_AUTHOR_GAMMA)
+    )
+    respx_mock.get("/authors/OL239964A.json").mock(
+        return_value=httpx.Response(200, json=SAMPLE_AUTHOR_HELM)
+    )
+    await resolve_book_by_isbn("9780201633610", service)  # the fan-out path
+    async with Client(mcp) as client:
+        result = await client.call_tool("get_book", {"identifier": "9780201633610"})
+    assert json.loads(result.content[0].text)["authors"] == [
+        "Erich Gamma",
+        "Richard Helm",
+    ]
+    cached = await service.cache.get_book_by_isbn("9780201633610")
+    assert cached is not None
+    assert cached["authors"] == ["Erich Gamma", "Richard Helm"]

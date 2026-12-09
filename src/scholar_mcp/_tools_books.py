@@ -532,7 +532,9 @@ async def _resolve_edition(edition_id: str, service: Service) -> dict[str, Any]:
         return {"error": "not_found", "identifier": edition_id}
 
     book: BookRecord = normalize_book(edition, source="edition")
-    await enrich_authors_from_work(book, service)
+    authors_answered = await enrich_authors_from_work(book, service)
     await service.enrichment.enrich([book], service, tags=frozenset({"books"}))
-    await cache_book_record(book, service, isbn=book.get("isbn_13"))
+    if authors_answered:
+        # Not cached when Open Library failed the author lookup (#838).
+        await cache_book_record(book, service, isbn=book.get("isbn_13"))
     return dict(book)

@@ -114,29 +114,36 @@ async def cache_book_record(
     await service.cache.set_book_by_work_if_absent(work_id, book)
 
 
-async def enrich_authors_from_work(book: BookRecord, service: Service) -> None:
+async def enrich_authors_from_work(book: BookRecord, service: Service) -> bool:
     """Enrich book in-place with authors from its work record.
 
-    Best-effort: failures are logged and silently skipped.
+    Best-effort: a failed lookup is logged and leaves the authors as they
+    were. The return value tells the caller whether the record's authors are
+    an answer it may cache, or empty only because Open Library did not
+    answer (#838).
 
     Args:
         book: Book record to enrich in-place.
         service: Domain service with openlibrary client.
+
+    Returns:
+        ``False`` when Open Library failed to answer the work or an author
+        lookup, ``True`` otherwise.
     """
     if book.get("authors"):
-        return
+        return True
     work_id = book.get("openlibrary_work_id")
     if not work_id:
-        return
+        return True
     # The answer is often already cached: a concurrent lookup for the same work
     # may have resolved it, and asking the cache first costs nothing (#403).
     await fill_authors_from_cache(book, service)
     if book.get("authors"):
-        return
+        return True
     try:
         work = await service.openlibrary.get_work(work_id)
         if work is None:
-            return
+            return True
         author_keys = _extract_author_keys(work)
         if author_keys:
             names = await _resolve_author_keys(author_keys, service)
@@ -144,6 +151,8 @@ async def enrich_authors_from_work(book: BookRecord, service: Service) -> None:
                 book["authors"] = names
     except Exception:
         logger.debug("author_enrichment_failed work_id=%s", work_id, exc_info=True)
+        return False
+    return True
 
 
 def _needs_book_enrichment(paper: dict[str, Any]) -> bool:
@@ -175,6 +184,25 @@ def _extract_isbn(paper: dict[str, Any]) -> str | None:
     return None
 
 
+async def _complete_cached_authors(
+    book: BookRecord, isbn: str, service: Service
+) -> None:
+    """Fill a cached ISBN row's missing authors, and re-cache it if they arrive.
+
+    A fan-out lookup caches an ISBN row without authors when no work row was
+    cached yet (#403); a single lookup that later hits that row asks the work
+    once rather than serve the gap for the row's TTL (#838).
+
+    Args:
+        book: The cached record, enriched in place.
+        isbn: ISBN-13 the row is keyed on.
+        service: Domain service with the cache and Open Library client.
+    """
+    await enrich_authors_from_work(book, service)
+    if book.get("authors"):
+        await cache_book_record(book, service, isbn=isbn)
+
+
 async def resolve_book_by_isbn(
     isbn: str,
     service: Service,
@@ -196,7 +224,9 @@ async def resolve_book_by_isbn(
         isbn: ISBN-10 or ISBN-13.
         service: Domain service with the cache and Open Library client.
         fetch_authors: Fetch authors from the work record when the cache has
-            none, and cache the work row too.
+            none, and cache the work row too. When Open Library fails that
+            lookup, the record is returned uncached; a cached row without
+            authors is completed the same way.
         enrich: Run book enrichment before caching, so the cached record
             carries it (``get_book``).
 
@@ -206,17 +236,24 @@ async def resolve_book_by_isbn(
     isbn = normalize_isbn(isbn)
     cached = await service.cache.get_book_by_isbn(isbn)
     if cached is not None:
+        if fetch_authors and not cached.get("authors"):
+            await _complete_cached_authors(cached, isbn, service)
         return cached
     edition = await service.openlibrary.get_by_isbn(isbn)
     if edition is None:
         return None
     book: BookRecord = normalize_book(edition, source="edition")
+    authors_answered = True
     if not fetch_authors:
         await fill_authors_from_cache(book, service)
     else:
-        await enrich_authors_from_work(book, service)
+        authors_answered = await enrich_authors_from_work(book, service)
     if enrich:
         await service.enrichment.enrich([book], service, tags=frozenset({"books"}))
+    if not authors_answered:
+        # Authors missing only because Open Library did not answer: caching
+        # them would serve the gap for the row's TTL (#838).
+        return book
     if fetch_authors:
         await cache_book_record(book, service, isbn=isbn)
     else:
