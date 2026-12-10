@@ -17,7 +17,6 @@ from fastmcp.client import Client
 from fastmcp_pvl_core import Jobs, JobsConfig, register_job_tools
 
 from scholar_mcp._epo_client import EpoClient, EpoRateLimitedError
-from scholar_mcp._openalex_client import OpenAlexRefusedError
 from scholar_mcp._tools_citation import register_citation_tools
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
@@ -178,7 +177,7 @@ async def test_empty_input_error(mcp: FastMCP) -> None:
 
 
 async def test_upstream_error(mcp: FastMCP) -> None:
-    """generate_citations returns upstream_error when S2 fails."""
+    """#942: an S2 failure is the reason for each paper only S2 can answer."""
     with respx.mock:
         respx.post(f"{S2_BASE}/paper/batch").mock(
             return_value=httpx.Response(500, text="Internal Server Error")
@@ -189,8 +188,8 @@ async def test_upstream_error(mcp: FastMCP) -> None:
                 {"paper_ids": ["abc123"], "citation_format": "bibtex"},
             )
     data = json.loads(result.content[0].text)
-    assert data["error"] == "upstream_error"
-    assert data["status"] == 500
+    assert data["error"] == "no_papers_resolved"
+    assert data["errors"] == [{"identifier": "abc123", "reason": "upstream_error"}]
 
 
 async def test_too_many_ids_error(mcp: FastMCP) -> None:
@@ -559,14 +558,12 @@ async def test_openalex_conference_paper_is_inproceedings(mcp: FastMCP) -> None:
     assert "@inproceedings{vaswani2017," in text
 
 
-async def test_openalex_refusal_is_the_reason(mcp: FastMCP, service: Service) -> None:
-    service.openalex.get_by_doi = AsyncMock(  # type: ignore[method-assign]
-        side_effect=OpenAlexRefusedError(429, None)
-    )
+async def test_openalex_refusal_is_the_reason(mcp: FastMCP) -> None:
     with respx.mock:
         respx.post(f"{S2_BASE}/paper/batch").mock(
             return_value=httpx.Response(200, json=[SAMPLE_PAPER, None])
         )
+        respx.get(nature_work_url()).mock(return_value=httpx.Response(429))
         async with Client(mcp) as client:
             result = await client.call_tool(
                 "generate_citations",
@@ -576,15 +573,13 @@ async def test_openalex_refusal_is_the_reason(mcp: FastMCP, service: Service) ->
     assert f"% Could not resolve: DOI:{NATURE_DOI} (rate_limited)" in text
 
 
-async def test_openalex_fault_is_not_a_reason(mcp: FastMCP, service: Service) -> None:
+async def test_openalex_fault_is_not_a_reason(mcp: FastMCP) -> None:
     """Only a refusal becomes a reason; any other failure is a server fault."""
-    service.openalex.get_by_doi = AsyncMock(  # type: ignore[method-assign]
-        side_effect=RuntimeError("boom")
-    )
     with respx.mock:
         respx.post(f"{S2_BASE}/paper/batch").mock(
             return_value=httpx.Response(200, json=[SAMPLE_PAPER, None])
         )
+        respx.get(nature_work_url()).mock(side_effect=RuntimeError("boom"))
         async with Client(mcp) as client:
             result = await client.call_tool(
                 "generate_citations",

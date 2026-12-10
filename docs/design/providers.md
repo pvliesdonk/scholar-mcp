@@ -135,7 +135,7 @@ differ on both.
 | `paper.lookup` | arXiv, PMID, PMCID | yes | yes; PMID free, `arxiv:` 1 credit, so that capability declares cost `list`; PMCID cost not measured | no | `get_paper`, `fetch_paper_pdf`, `fetch_and_convert`, `create_upload_link` |
 | `paper.lookup` | S2 id, CorpusId, ACM, ACL, DBLP | yes | no | no | `get_paper` |
 | `paper.lookup` | OpenAlex id | no | yes, free | no | none (new input) |
-| `paper.lookup.batch` | DOIs | yes, `/paper/batch` | yes, 100 DOIs for 1 credit | yes, list call at 1/s public | `batch_resolve`, `generate_citations` |
+| `paper.lookup.batch` | DOI, arXiv, PMID, PMCID, OpenAlex id | yes, `/paper/batch` | yes, up to 100 DOIs for 1 credit, the other kinds one at a time | yes, list call at 1/s public | `batch_resolve`, `generate_citations` |
 | `paper.search.known_item` | title or citation string | yes, `/paper/search/match` | yes, `search.title`, 10 credits | yes, `query.bibliographic`, list call | patent NPL resolution (`_npl_titles.py`) |
 | `paper.search.filtered` | author, venue, year, count, sort; no text | yes, bulk search | yes, filter call, 1 credit | yes, list call | `search_papers_bulk` |
 | `paper.search.topical` | free text, relevance | yes | yes, 10 credits | weak (token match) | `search_papers` |
@@ -408,8 +408,9 @@ before doing their own work:
   cache stem through `resolve_paper` and `service.s2.get_paper`.
 - `enrich_paper` (`_tools_utility.py`) asks S2 for `externalIds` to find
   the DOI.
-- `generate_citations` (`_tools_citation.py`) and `batch_resolve` call
-  `service.s2.batch_resolve`. #923 gave them OpenAlex for the DOIs S2 lacks.
+- `generate_citations` (`_tools_citation.py`) and `batch_resolve` called
+  `service.s2.batch_resolve`, and #923 gave them OpenAlex for the DOIs S2
+  lacks. Slice 5 (#942) moved both onto the route.
 
 **[derived]** Each of these moves onto the `paper.lookup` route in its own slice.
 None can move before OpenAlex records carry `externalIds.ArXiv`, which the
@@ -528,8 +529,25 @@ the thin vertical one that proves the routing rule against #920's Done when.
    but an OpenAlex id, and OpenAlex every kind but one only S2 resolves
    (`CorpusId:`, `ACM:`, S2's own id), whose route stays S2 alone. An error
    status OpenAlex answers on this route is a refusal, not absence.
-5. **Batch lookup.** `batch_resolve` and `generate_citations` through
-   `paper.lookup.batch`.
+5. **Batch lookup** (#942, built: `lookup_batch` in `_paper_providers.py`,
+   `openalex_batch` in `_doi_fallback.py`). `batch_resolve` and
+   `generate_citations` through `paper.lookup.batch`, each entry routed as
+   one lookup is. S2 answers its entries in one `/paper/batch` request. When
+   the batch holds an entry only S2 resolves, S2 is that entry's last
+   provider, so the request waits on S2 and the call can still defer; the
+   other entries ride in the same request, which costs the call no time and
+   lets S2's absence be final. Otherwise S2 is skipped while it cools down
+   and asked once. An S2 error status or an unreachable S2 now ends each
+   entry OpenAlex cannot answer, not the whole call.
+   **[derived]** Departure from a plain list call: OpenAlex answers from the
+   cache first, then two or more DOIs (arXiv ids as arXiv's DOI) in list calls
+   of 100 at 1 credit each, then singletons, three at a time, for a lone DOI
+   (a singleton costs no credit), a DOI the list left out (it may name a work
+   under another DOI), a work whose authors the list cut
+   (`is_authors_truncated`), and every PMID, PMCID and OpenAlex id. List calls
+   also split by URL length, because OpenAlex refuses a URL over 8,190 bytes
+   with a 400; a list call it rejects with any other 4xx sends its DOIs to
+   singletons too.
 6. **The PDF, upload and enrich tools on the `paper.lookup` route**, one slice per
    tool module.
 7. **Override and visibility.** `SCHOLAR_MCP_ROUTES` and the routes

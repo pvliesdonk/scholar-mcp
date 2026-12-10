@@ -6,15 +6,13 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Any, Literal, cast
 
-import httpx
 from fastmcp import FastMCP
 from fastmcp.dependencies import Depends
 
 from ._citation_formatter import format_bibtex, format_csl_json, format_ris
-from ._doi_fallback import openalex_paper
-from ._openalex_client import OpenAlexRefusedError, openalex_refusal_payload
+from ._paper_providers import lookup_batch
 from ._patent_numbers import is_patent_number
-from ._s2_client import FIELD_SETS, s2_error_payload
+from ._s2_client import FIELD_SETS
 from ._s2_jobs import register_s2_tool
 from ._server_deps import get_service
 from ._tools_utility import _resolve_patent
@@ -41,71 +39,40 @@ _FORMATTERS = {
 
 
 async def _resolve_papers(
-    paper_ids: list[str], enrich: bool, service: Service
-) -> list[PaperRecord | None]:
-    """Resolve paper identifiers through Semantic Scholar.
+    paper_ids: list[str], indices: list[int], enrich: bool, service: Service
+) -> tuple[dict[int, PaperRecord | None], dict[int, str]]:
+    """Resolve the paper identifiers at *indices* by the lookup routing rule.
 
     Args:
-        paper_ids: Paper identifiers; S2 is not called when this is empty.
+        paper_ids: The caller's identifiers.
+        indices: Positions in *paper_ids* that hold paper identifiers.
         enrich: Whether to run the papers enrichment (OpenAlex, CrossRef and
             its book-chapter mapping) on the found papers, in place.
         service: Injected service.
 
     Returns:
-        One record per identifier, ``None`` where S2 found nothing.
-
-    Raises:
-        httpx.HTTPStatusError: When S2 answers with an HTTP error.
+        ``(papers, reasons)``: position to record, ``None`` where none was
+        found, and position to the error of a lookup a source could not
+        answer, where it is not ``not found``.
     """
-    if not paper_ids:
-        return []
-    # batch_resolve does not pre-screen the cache (consistent
-    # with the batch_resolve tool in _tools_utility.py).
-    results: list[PaperRecord | None] = await service.s2.batch_resolve(
-        paper_ids, fields=_CITATION_FIELDS
+    if not indices:
+        return {}, {}
+    routes = await lookup_batch(
+        service, [paper_ids[i] for i in indices], _CITATION_FIELDS
     )
-    found = [p for p in results if p is not None]
+    papers: dict[int, PaperRecord | None] = {}
+    reasons: dict[int, str] = {}
+    for idx, route in zip(indices, routes, strict=True):
+        if route.answered is not None:
+            papers[idx] = cast("PaperRecord", route.answered.record)
+            continue
+        papers[idx] = None
+        if route.refusals:
+            reasons[idx] = route.error_payload(paper_ids[idx])["error"]
+    found = [p for p in papers.values() if p is not None]
     if enrich and found:
         await service.enrichment.enrich(found, service, tags=frozenset({"papers"}))
-    return results
-
-
-async def _fill_from_openalex(
-    papers: dict[int, PaperRecord | None],
-    paper_ids: list[str],
-    enrich: bool,
-    service: Service,
-) -> dict[int, str]:
-    """Fill each paper S2 did not find from OpenAlex, by its DOI, in place.
-
-    Args:
-        papers: Position to S2 record, ``None`` where S2 found nothing.
-        paper_ids: The caller's identifiers.
-        enrich: Whether to run the papers enrichment on the filled records.
-        service: Injected service.
-
-    Returns:
-        Position to failure reason, for a paper OpenAlex refused to look up.
-    """
-    missing = [i for i, paper in papers.items() if paper is None]
-    outcomes = await asyncio.gather(
-        *(openalex_paper(paper_ids[i], _CITATION_FIELDS, service) for i in missing),
-        return_exceptions=True,
-    )
-    reasons: dict[int, str] = {}
-    filled: list[PaperRecord] = []
-    for idx, outcome in zip(missing, outcomes, strict=True):
-        if isinstance(outcome, OpenAlexRefusedError):
-            reasons[idx] = openalex_refusal_payload(outcome)["error"]
-        elif isinstance(outcome, BaseException):
-            raise outcome
-        elif outcome is not None:
-            record = cast("PaperRecord", outcome)
-            papers[idx] = record
-            filled.append(record)
-    if enrich and filled:
-        await service.enrichment.enrich(filled, service, tags=frozenset({"papers"}))
-    return reasons
+    return papers, reasons
 
 
 async def _resolve_patents(
@@ -171,9 +138,10 @@ async def generate_citations(
 ) -> dict[str, Any]:
     """Generate formatted citations for papers and patents.
 
-    Papers are resolved through Semantic Scholar, a DOI it does not hold
-    through OpenAlex, and can be enriched with OpenAlex and CrossRef
-    metadata. Patent numbers such as ``EP1234567A1``
+    Papers resolve through Semantic Scholar, or through OpenAlex when
+    Semantic Scholar lacks the paper or cannot answer now; OpenAlex takes a
+    DOI, arXiv ID, PMID, PMCID or OpenAlex work ID. Papers can be enriched
+    with OpenAlex and CrossRef metadata. Patent numbers such as ``EP1234567A1``
     may be mixed into ``paper_ids``; they are resolved through EPO and come
     out as patent entries. Entries keep the order of ``paper_ids``. The output is BibTeX,
     CSL-JSON or RIS.
@@ -186,7 +154,8 @@ async def generate_citations(
     numbers do not.
 
     Args:
-        paper_ids: Paper identifiers (S2 IDs, DOIs, arXiv IDs, etc.) and
+        paper_ids: Paper identifiers (S2 IDs, DOIs, arXiv IDs, ``PMID:``
+            and ``PMCID:`` IDs, OpenAlex work IDs, etc.) and
             patent numbers (``EP1234567A1``, ``US11234567B2``), in the order
             the citations should appear. Maximum 100.
         citation_format: Output format: ``bibtex``, ``csl-json`` or ``ris``.
@@ -202,9 +171,10 @@ async def generate_citations(
         ``chapter`` or RIS ``CHAP``, and patents as biblatex ``@patent``,
         CSL ``patent`` or RIS ``PAT`` entries. Unresolved
         identifiers are included as comments in the comment style of the
-        chosen format, each with its reason: ``not found`` for a paper
-        (``rate_limited`` or ``openalex_unavailable`` when OpenAlex refused
-        the lookup of a DOI Semantic Scholar does not hold), or
+        chosen format, each with its reason: ``not found`` for a paper no
+        source holds (``rate_limited``, ``upstream_error`` or
+        ``openalex_unavailable`` when a source that may hold it could not
+        answer), or
         the EPO outcome for a patent (``not_found``, ``epo_not_configured``,
         ``rate_limited``, ``epo_unavailable``, ``invalid_patent_number``,
         ``resolve_failed``).
@@ -226,15 +196,9 @@ async def generate_citations(
     patent_set = set(patent_indices)
     paper_indices = [i for i in range(len(paper_ids)) if i not in patent_set]
 
-    try:
-        s2_results = await _resolve_papers(
-            [paper_ids[i] for i in paper_indices], enrich, service
-        )
-    except httpx.HTTPStatusError as exc:
-        return s2_error_payload(exc)
-
-    papers = dict(zip(paper_indices, s2_results, strict=True))
-    paper_reasons = await _fill_from_openalex(papers, paper_ids, enrich, service)
+    papers, paper_reasons = await _resolve_papers(
+        paper_ids, paper_indices, enrich, service
+    )
     patents = await _resolve_patents(patent_indices, paper_ids, service)
     records, errors = _collect(paper_ids, papers, patents, paper_reasons)
 

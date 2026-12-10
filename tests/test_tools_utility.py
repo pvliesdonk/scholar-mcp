@@ -198,16 +198,17 @@ async def test_enrich_paper(mcp: FastMCP) -> None:
 
 
 async def test_batch_resolve_upstream_error(mcp: FastMCP) -> None:
-    """batch_resolve returns upstream_error when S2 batch endpoint fails."""
+    """#942: an S2 failure ends each entry only S2 can answer, not the call."""
     with respx.mock:
         respx.post(f"{S2_BASE}/paper/batch").mock(
             return_value=httpx.Response(500, text="Internal Server Error")
         )
         async with Client(mcp) as client:
             result = await client.call_tool("batch_resolve", {"identifiers": ["p1"]})
-    data = json.loads(result.content[0].text)
-    assert data["error"] == "upstream_error"
-    assert data["status"] == 500
+    entry = json.loads(result.content[0].text)["results"][0]
+    assert entry["identifier"] == "p1"
+    assert entry["error"] == "upstream_error"
+    assert entry["status"] == 500
 
 
 async def test_batch_resolve_not_found_no_doi(mcp: FastMCP) -> None:

@@ -7,20 +7,28 @@ fall back to the OpenAlex work, mapped to the S2 record shape with
 S2 requests.
 
 :func:`openalex_lookup` serves ``get_paper``'s OpenAlex provider and takes an
-arXiv id, a PMID, a PMCID and an OpenAlex work id besides a DOI (#941);
-:func:`openalex_paper` stays DOI-only for the other paper tools.
+arXiv id, a PMID, a PMCID and an OpenAlex work id besides a DOI (#941).
+:func:`openalex_batch` looks many of them up for ``batch_resolve`` and
+``generate_citations`` (#942). :func:`openalex_paper` stays DOI-only for the
+graph tools.
 """
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import re
 from typing import TYPE_CHECKING, Any
 
+import httpx
+
 from ._library import normalize_arxiv_id, normalize_doi
-from ._openalex_client import work_to_paper
+from ._openalex_client import OpenAlexRefusedError, doi_list_chunks, work_to_paper
 
 if TYPE_CHECKING:
     from .domain import Service
+
+logger = logging.getLogger(__name__)
 
 # A bare DOI starts with the directory indicator "10." (ISO 26324).
 _DOI_START = "10."
@@ -137,7 +145,155 @@ async def openalex_lookup(
         if work is None:
             return None
         await service.cache.set_openalex(key, work)
+    return _record(work, fields)
+
+
+def _record(work: dict[str, Any], fields: str) -> dict[str, Any]:
+    """Map an OpenAlex work onto the S2 record shape, naming its source."""
     return {**work_to_paper(work, fields), "source": "openalex"}
+
+
+#: What one entry of :func:`openalex_batch` ends in: a record, None for no
+#: work, or the error OpenAlex answered with.
+BatchEntry = dict[str, Any] | None | OpenAlexRefusedError | httpx.HTTPError
+
+# Singleton lookups a batch runs at once: OpenAlex allows 10 requests a second
+# without a key and 30 with one, shared by every caller on the IP or the key.
+_SINGLETONS_AT_ONCE = 3
+
+# Characters OpenAlex's filter syntax reserves, so a DOI holding one is looked
+# up on its own rather than in a list.
+_FILTER_RESERVED = frozenset(",|")
+
+
+async def openalex_batch(
+    identifiers: list[str], fields: str, service: Service
+) -> list[BatchEntry]:
+    """Look many identifiers up in OpenAlex, in as few requests as it allows.
+
+    A cached work answers first. Two or more DOIs, arXiv ids among them as
+    arXiv's DOI, go in list calls of up to 100 (1 credit each), fewer when
+    long DOIs would make the URL too long for OpenAlex. A DOI the list does
+    not return, which may name a work under another DOI, and a work whose
+    author list the list cut short, are then looked up on their own, as are
+    a PMID, a PMCID and an OpenAlex id, and so are the DOIs of a list call
+    OpenAlex rejects with an error status other than a refusal. At most three
+    singletons run at once.
+
+    Args:
+        identifiers: What the caller passed, each one OpenAlex can look up.
+        fields: The S2 field set the records are mapped onto.
+        service: Injected service.
+
+    Returns:
+        One entry per identifier, in order: the record, None when OpenAlex
+        has no such work, or the error OpenAlex answered with.
+    """
+    out: list[BatchEntry] = [None] * len(identifiers)
+    listed: dict[str, list[int]] = {}
+    alone: list[int] = []
+    for i, identifier in enumerate(identifiers):
+        parsed = identifier_kind(identifier)
+        if parsed is None:
+            continue
+        key, path = _openalex_key(*parsed)
+        cached = await service.cache.get_openalex(key)
+        if cached is not None:
+            out[i] = _record(cached, fields)
+        elif path.startswith("https://doi.org/") and not _FILTER_RESERVED & set(key):
+            listed.setdefault(key, []).append(i)
+        else:
+            alone.append(i)
+    for chunk in doi_list_chunks(list(listed)):
+        if len(chunk) == 1:
+            # A lone DOI costs no credit on its own and one in a list call.
+            alone += listed[chunk[0]]
+            continue
+        alone += await _list_dois(chunk, listed, out, fields, service)
+    await _look_up_alone(identifiers, alone, out, fields, service)
+    return out
+
+
+async def _list_dois(
+    chunk: list[str],
+    listed: dict[str, list[int]],
+    out: list[BatchEntry],
+    fields: str,
+    service: Service,
+) -> list[int]:
+    """Answer one list call's DOIs in *out*; return the entries left to look up.
+
+    Args:
+        chunk: Up to 100 DOIs.
+        listed: Each DOI's positions in the batch.
+        out: The batch's entries, filled in place.
+        fields: The S2 field set the records are mapped onto.
+        service: Injected service.
+
+    Returns:
+        The positions whose DOI the list did not answer in full.
+    """
+    positions = [i for doi in chunk for i in listed[doi]]
+    try:
+        works = await service.openalex.get_works_by_dois(chunk)
+    except httpx.HTTPStatusError as exc:
+        if not exc.response.is_client_error:
+            return _fail(positions, out, exc)
+        # A rejected list call says nothing about any one DOI: look each up.
+        logger.warning(
+            "openalex_doi_list_rejected status=%s size=%s",
+            exc.response.status_code,
+            len(chunk),
+        )
+        return positions
+    except (OpenAlexRefusedError, httpx.HTTPError) as exc:
+        return _fail(positions, out, exc)
+    found: dict[str, dict[str, Any]] = {}
+    for work in works:
+        own = normalize_doi(str(work.get("doi") or ""))
+        if own in listed and not work.get("is_authors_truncated"):
+            found[own] = work
+    rest: list[int] = []
+    for doi in chunk:
+        hit = found.get(doi)
+        if hit is None:
+            rest += listed[doi]
+            continue
+        await service.cache.set_openalex(doi, hit)
+        for i in listed[doi]:
+            out[i] = _record(hit, fields)
+    return rest
+
+
+def _fail(
+    positions: list[int],
+    out: list[BatchEntry],
+    exc: OpenAlexRefusedError | httpx.HTTPError,
+) -> list[int]:
+    """End each entry at *positions* with *exc*; none is left to look up."""
+    for i in positions:
+        out[i] = exc
+    return []
+
+
+async def _look_up_alone(
+    identifiers: list[str],
+    positions: list[int],
+    out: list[BatchEntry],
+    fields: str,
+    service: Service,
+) -> None:
+    """Look each identifier at *positions* up on its own, a few at a time."""
+    gate = asyncio.Semaphore(_SINGLETONS_AT_ONCE)
+
+    async def one(i: int) -> None:
+        async with gate:
+            try:
+                out[i] = await openalex_lookup(identifiers[i], fields, service)
+            except (OpenAlexRefusedError, httpx.HTTPError) as exc:
+                out[i] = exc
+
+    await asyncio.gather(*(one(i) for i in positions))
 
 
 async def openalex_work(doi: str, service: Service) -> dict[str, Any] | None:
