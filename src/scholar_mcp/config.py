@@ -217,6 +217,22 @@ class ProjectConfig:
             "wizard": {"secret": True},
         },
     )
+    routes: str | None = field(
+        default=None,
+        metadata={
+            "help": (
+                "Which sources answer each capability you name, in order: "
+                "`capability=provider,provider` entries separated by "
+                "semicolons, such as `paper.lookup=s2,openalex`. A named route "
+                "replaces the automatic one; the rest stay automatic. "
+                "Capabilities: `paper.lookup` and `paper.lookup.batch`; "
+                "providers: `s2` and `openalex`. The server refuses to start "
+                "on a name it does not know, or on a provider that does not "
+                "serve the capability."
+            ),
+            "tags": ("enrichment",),
+        },
+    )
     epo_consumer_key: str | None = field(
         default=None,
         metadata={
@@ -420,6 +436,12 @@ class ProjectConfig:
             raise ConfigurationError(
                 f"SCHOLAR_MCP_VLM_PARAMS is invalid: {exc}"
             ) from None
+        from ._paper_providers import paper_routes
+
+        try:
+            paper_routes(self.routes)
+        except ValueError as exc:
+            raise ConfigurationError(f"SCHOLAR_MCP_ROUTES is invalid: {exc}") from None
         if not 0 < self.docling_timeout_s < float("inf"):
             raise ConfigurationError(
                 "SCHOLAR_MCP_DOCLING_TIMEOUT_S must be a positive number of "
@@ -452,6 +474,7 @@ class ProjectConfig:
             ),
             contact_email=env(_ENV_PREFIX, "CONTACT_EMAIL"),
             openalex_api_key=env(_ENV_PREFIX, "OPENALEX_API_KEY"),
+            routes=env(_ENV_PREFIX, "ROUTES"),
             epo_consumer_key=env(_ENV_PREFIX, "EPO_CONSUMER_KEY"),
             epo_consumer_secret=env(_ENV_PREFIX, "EPO_CONSUMER_SECRET"),
             google_books_api_key=env(_ENV_PREFIX, "GOOGLE_BOOKS_API_KEY"),
