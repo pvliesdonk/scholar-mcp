@@ -314,10 +314,13 @@ than a reserve of credits remain (proposed: 10% of the free daily limit, so
 1-credit batch and graph calls. Because prepaid credit counts towards the
 total, a funded key searches until its prepaid balance is nearly gone, not
 only until the free dollar is spent. **[stated]** That is the intent: an
-operator who funds the key gets more use, with no extra setting. Whether the
-prepaid and one-time headers count the same balance twice is
-**[unverified]**: on 2026-12-10 they read $9.893 and 98,930 credits, which is
-the same amount.
+operator who funds the key gets more use, with no extra setting.
+
+**[evidenced: the account holder's OpenAlex usage page, 2026-12-10]** The
+two headers are one balance in two units. The account page shows a single
+prepaid balance of $9.89 that "kicks in after your daily budget runs out for
+the day". The headers read $9.893 and 98,930 credits, the same amount. The
+provider counts it once, from `X-RateLimit-Prepaid-Remaining-Usd`.
 
 OpenAlex health is kept **per cost class**, not per provider, because its
 refusals are scoped that way. A cooldown set by a `search` call must not
