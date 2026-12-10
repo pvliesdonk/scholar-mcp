@@ -238,8 +238,14 @@ included, or an identifier only S2 resolves would answer `rate_limited` at
 once during every cooldown. The paper record cache is read before the route
 is asked, so a cached S2 record answers while S2 is skipped. A provider asked
 once runs outside the tool's S2 retry context, so a cooldown another request
-starts meanwhile cannot defer the call. A 5xx or a connection failure
-refuses without starting the shared cooldown; only a 429 starts it.
+starts meanwhile cannot defer the call, and `with_s2_try_once` refuses
+rather than waits when a cooldown holds or starts while the call waits its
+turn: under a throttle, many lookups queue on S2's spacing, and one 429
+would otherwise hold every one of them for the new cooldown. The keepalive
+probe and the PDF tools' bounded lookup, the other try-once callers, get the
+same rule. A 5xx or a connection failure refuses without starting the shared
+cooldown; only a 429 starts it. A refusal S2 never sent a status for (a
+skip, no answer) reports `status: null`.
 
 Step 4 keeps today's behaviour for every S2-only capability, because S2 is
 then the only and last provider. Step 3 is what #920's Done when needs: with

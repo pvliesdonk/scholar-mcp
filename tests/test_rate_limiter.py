@@ -115,3 +115,26 @@ async def test_waiting_caller_rechecks_extended_cooldown() -> None:
     limiter.cooldown(0.15)
     await waiting
     assert asyncio.get_running_loop().time() - started >= 0.12
+
+
+async def test_acquire_fails_fast_on_a_cooldown_it_was_told_not_to_wait_out() -> None:
+    limiter = RateLimiter(delay=0.0)
+    limiter.cooldown(30)
+    with pytest.raises(RateLimitedError):
+        await limiter.acquire(fail_on_cooldown=True)
+    assert 0 < limiter.cooldown_remaining() <= 30
+
+
+async def test_acquire_fails_fast_on_a_cooldown_started_while_it_waits() -> None:
+    """A try queued behind the spacing must not wait out a new cooldown (#940)."""
+    limiter = RateLimiter(delay=0.05)
+    await limiter.acquire()
+    waiting = asyncio.create_task(limiter.acquire(fail_on_cooldown=True))
+    await asyncio.sleep(0.01)
+    limiter.cooldown(30)
+    with pytest.raises(RateLimitedError):
+        await waiting
+
+
+async def test_cooldown_remaining_is_zero_without_a_cooldown() -> None:
+    assert RateLimiter(delay=0.0).cooldown_remaining() == 0.0

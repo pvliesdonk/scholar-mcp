@@ -138,6 +138,8 @@ async def test_cooling_s2_and_absent_openalex_is_not_not_found(
     assert data["source"] == "s2"
     assert data["identifier"] == IDENTIFIER
     assert 0 < data["retry_after_s"] <= 30
+    # S2 sent nothing, so no status is claimed for it.
+    assert data["status"] is None
 
 
 async def test_s2_server_error_and_absent_openalex_reports_s2s_error(

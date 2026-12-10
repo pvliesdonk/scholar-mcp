@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import logging
 from functools import partial
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import httpx
 
@@ -50,6 +50,22 @@ S2_NATIVE = "s2"
 #: The automatic route of each paper capability. S2 stays first in #940;
 #: OpenAlex first is a separate change (#949).
 PAPER_ROUTES = {PAPER_LOOKUP: ("s2", "openalex")}
+
+
+def _unasked(status_class: int) -> dict[str, Any]:
+    """Return S2's payload for *status_class* when S2 sent no status.
+
+    S2 was skipped during a cooldown, or never answered, so ``status`` is
+    null rather than a code S2 did not send.
+
+    Args:
+        status_class: The status whose meaning applies: 429 for a throttle,
+            503 for an S2 that did not answer.
+
+    Returns:
+        The payload, with ``status: None``.
+    """
+    return {**s2_status_payload(status_class), "status": None}
 
 
 def input_kind(identifier: str) -> str:
@@ -88,7 +104,7 @@ class S2PaperProvider:
         limiter = self._service.s2.limiter
         if not limiter.cooling_down():
             return None
-        return Refused(self.name, s2_status_payload(429), limiter.cooldown_remaining())
+        return Refused(self.name, _unasked(429), limiter.cooldown_remaining())
 
     async def call(
         self,
@@ -118,17 +134,17 @@ class S2PaperProvider:
             return await self._resolve(
                 cache, partial(s2.get_paper, retry=False), request.identifier
             )
-        except RateLimitedError:
-            return Refused(
-                self.name, s2_status_payload(429), s2.limiter.cooldown_remaining()
-            )
+        except RateLimitedError as exc:
+            # A 429 S2 sent, or a cooldown the limiter refused to wait out.
+            payload = s2_status_payload(429) if exc.__cause__ else _unasked(429)
+            return Refused(self.name, payload, s2.limiter.cooldown_remaining())
         except httpx.TransportError as exc:
             logger.warning(
                 "s2_transport_error operation=paper_lookup identifier=%s detail=%s",
                 request.identifier,
                 type(exc).__name__,
             )
-            return Refused(self.name, s2_status_payload(503))
+            return Refused(self.name, _unasked(503))
         finally:
             S2_RETRY_CONTEXT.reset(token)
 
