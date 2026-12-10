@@ -247,9 +247,9 @@ def _publication_venue(work: dict[str, Any]) -> dict[str, str] | None:
 def _publication_types(work: dict[str, Any]) -> list[str] | None:
     """Map the work's ``type`` onto S2's ``publicationTypes`` vocabulary.
 
-    A conference source adds ``Conference``: OpenAlex types most proceedings
-    papers ``article``, because ``conference-paper`` is still being rolled
-    out.
+    A conference source adds ``Conference``: OpenAlex can still type a
+    proceedings paper ``article``, because ``conference-paper`` is still
+    being rolled out.
     """
     types: list[str] = []
     if mapped := _PUBLICATION_TYPES.get(str(work.get("type"))):
