@@ -51,7 +51,7 @@ CrossRef adds publisher metadata, page ranges and container titles to a paper re
 
 ## An OpenAlex API key
 
-OpenAlex answers without a key, at 10 requests a second and a small daily budget. A free key raises both: 30 requests a second and a budget ten times larger. The lookups scholar-mcp makes, one work by DOI, are free of charge under either.
+OpenAlex answers without a key, at 10 requests a second and a small daily budget. A free key raises both: 30 requests a second and a budget ten times larger. The lookups scholar-mcp makes, one work by its DOI, PMID, PMCID or OpenAlex ID, are free of charge under either. An arXiv ID is looked up by the DOI arXiv registers for it, so it is free too.
 
 To use a key:
 

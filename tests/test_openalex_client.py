@@ -6,6 +6,14 @@ import httpx
 import pytest
 import respx
 
+from scholar_mcp._doi_fallback import (
+    ARXIV,
+    DOI,
+    OPENALEX,
+    PMCID,
+    PMID,
+    identifier_kind,
+)
 from scholar_mcp._openalex_client import (
     OpenAlexClient,
     OpenAlexRefusedError,
@@ -98,6 +106,52 @@ async def test_get_by_doi_500_still_reads_as_none(
         return_value=httpx.Response(500)
     )
     assert await client.get_by_doi("10.0/x") is None
+
+
+@pytest.mark.respx(base_url=OA_BASE)
+async def test_get_work_raises_an_error_status_rather_than_reading_absence(
+    respx_mock: respx.MockRouter, client: OpenAlexClient
+) -> None:
+    respx_mock.get("/works/pmid:1").mock(return_value=httpx.Response(503))
+    with pytest.raises(httpx.HTTPStatusError):
+        await client.get_work("pmid:1")
+
+
+@pytest.mark.respx(base_url=OA_BASE)
+async def test_get_work_takes_any_singleton_id(
+    respx_mock: respx.MockRouter, client: OpenAlexClient
+) -> None:
+    respx_mock.get("/works/W2626778328").mock(
+        return_value=httpx.Response(200, json=attention_work())
+    )
+    respx_mock.get("/works/pmcid:1").mock(return_value=httpx.Response(404))
+    work = await client.get_work("W2626778328")
+    assert work is not None
+    assert work["id"] == "https://openalex.org/W2626778328"
+    assert await client.get_work("pmcid:1") is None
+
+
+@pytest.mark.parametrize(
+    ("identifier", "expected"),
+    [
+        ("DOI:10.1038/NATURE14539", (DOI, "10.1038/nature14539")),
+        ("10.48550/arXiv.1706.03762", (DOI, "10.48550/arxiv.1706.03762")),
+        ("ARXIV:1706.03762v5", (ARXIV, "1706.03762")),
+        ("arXiv:hep-th/9711200", (ARXIV, "hep-th/9711200")),
+        ("PMID:33782057", (PMID, "33782057")),
+        ("PMCID:PMC8005924", (PMCID, "8005924")),
+        ("pmcid:8005924", (PMCID, "8005924")),
+        ("W3118615836", (OPENALEX, "W3118615836")),
+        ("OpenAlex:w3118615836", (OPENALEX, "W3118615836")),
+        ("https://openalex.org/W3118615836", (OPENALEX, "W3118615836")),
+        ("CorpusId:215416146", None),
+        ("649def34f8be52c8b66281af98ae884c09aef38b", None),
+        ("PMID:abc", None),
+        ("ARXIV:", None),
+    ],
+)
+def test_identifier_kind(identifier: str, expected: tuple[str, str] | None) -> None:
+    assert identifier_kind(identifier) == expected
 
 
 # The fields the paper tools read beyond the ``full`` preset (#939).

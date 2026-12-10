@@ -4,7 +4,7 @@ Status: **approved in #932, being built** (design task
 [#930](https://github.com/pvliesdonk/scholar-mcp/issues/930), for epic
 [#920](https://github.com/pvliesdonk/scholar-mcp/issues/920) and its
 refinement [#921](https://github.com/pvliesdonk/scholar-mcp/issues/921)).
-Slices 1 and 2 are built (#939, #940); the [slices](#slices-for-refinement)
+Slices 1, 2 and 4 are built (#939, #940, #941); the [slices](#slices-for-refinement)
 say which. The rest describes the design, not the code.
 
 The registry is not specific to papers. A provider is an upstream service,
@@ -382,6 +382,13 @@ are keyed by DOI. An OpenAlex-served record has `paperId: null`, carries
 - OpenAlex works looked up by arXiv, PMID or PMCID are cached in a new
   alias table that maps each identifier to the work's DOI or OpenAlex id. The
   `openalex` table is not re-keyed. Both changes are additive to the schema.
+  **[evidenced: `_doi_fallback.py`, #941]** As built, there is no alias
+  table. An arXiv id is looked up by the DOI arXiv registers for it
+  (`10.48550/arxiv.<id>`), which finds the same work as OpenAlex's `arxiv:`
+  form at no credit, so it shares the DOI's `openalex` row. A PMID, PMCID or
+  OpenAlex id is cached in the same table under the key OpenAlex's
+  singleton takes (`pmid:<n>`, `pmcid:<n>`, `W<n>`), which no DOI can equal.
+  The schema does not change, and a work reached by two ids is cached twice.
 - An S2 record answered after an OpenAlex one (or the reverse) for the same
   paper is not merged into one cache row; each table keeps its source's view.
   An OpenAlex record that the S2 augmenter completed is not written to
@@ -515,8 +522,12 @@ the thin vertical one that proves the routing rule against #920's Done when.
 3. **The S2 augmenter** for `paperId`, `tldr` and `fieldsOfStudy` on
    OpenAlex-served records. Ships with or right after slice 2, so the default
    never runs without it.
-4. **More lookup inputs.** OpenAlex lookup by arXiv, PMID, PMCID and OpenAlex
-   id, with the alias table.
+4. **More lookup inputs** (#941, built). OpenAlex lookup by arXiv, PMID,
+   PMCID and OpenAlex id, cached without an alias table (see
+   [Identity and the cache](#identity-and-the-cache)). S2 takes every kind
+   but an OpenAlex id, and OpenAlex every kind but one only S2 resolves
+   (`CorpusId:`, `ACM:`, S2's own id), whose route stays S2 alone. An error
+   status OpenAlex answers on this route is a refusal, not absence.
 5. **Batch lookup.** `batch_resolve` and `generate_citations` through
    `paper.lookup.batch`.
 6. **The PDF, upload and enrich tools on the `paper.lookup` route**, one slice per

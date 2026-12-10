@@ -8,7 +8,6 @@ import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
-from unittest.mock import AsyncMock
 from urllib.parse import parse_qsl
 
 import httpx
@@ -19,7 +18,6 @@ from fastmcp.client import Client
 from fastmcp_pvl_core import Jobs, JobsConfig, register_job_tools
 from mcp.types import TextContent
 
-from scholar_mcp._openalex_client import OpenAlexRefusedError
 from scholar_mcp._record_types import PaperRecord
 from scholar_mcp._tools_search import (
     _bulk_phrase_hint,
@@ -392,14 +390,15 @@ async def test_get_paper_doi_unknown_to_openalex_is_not_found(mcp: FastMCP) -> N
 
 
 async def test_get_paper_openalex_refusal_is_reported(
-    mcp: FastMCP, service: Service
+    mcp: FastMCP,
 ) -> None:
-    service.openalex.get_by_doi = AsyncMock(  # type: ignore[method-assign]
-        side_effect=OpenAlexRefusedError(429, None)
-    )
     with respx.mock:
         respx.get(f"{S2_BASE}/paper/DOI:{NATURE_DOI}").mock(
             return_value=httpx.Response(404)
+        )
+        # At the HTTP layer, so the test holds whichever client method asks.
+        respx.get(f"https://api.openalex.org/works/https://doi.org/{NATURE_DOI}").mock(
+            return_value=httpx.Response(429)
         )
         async with Client(mcp) as client:
             result = await client.call_tool(

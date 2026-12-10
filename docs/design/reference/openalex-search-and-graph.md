@@ -153,6 +153,19 @@ existing pages cover the work object's fields
   [source: costs] [observed: `obs/s_pmid.h`, `works/pmid:29456894`, 200,
   `x-ratelimit-credits-used: 0`, `x-ratelimit-cost-usd: 0`]
 - `select=` limits the returned fields. [source: quickref]
+- arXiv's DOI finds the same work as the `arxiv:` form at no credit:
+  `works/doi:10.48550/arXiv.<id>` and `works/arxiv:<id>` returned the same
+  work for `1706.03762` (W2626778328, a conference paper), `hep-th/9711200`
+  (W2166248051, the published article, whose own DOI is
+  `10.1023/a:1026654312961`) and `1512.03385` (W2949650786, a preprint).
+  Each `arxiv:` call cost 1 credit, each DOI call 0; the lower-cased
+  `https://doi.org/10.48550/arxiv.hep-th/9711200` form also answered
+  W2166248051. [observed: 2026-12-10, keyless, `x-ratelimit-credits-used`]
+- `pmcid:` takes the id with or without its `PMC` prefix: `pmcid:PMC8005924`
+  and `pmcid:8005924` both returned W3118615836, and the work lists it as
+  `https://www.ncbi.nlm.nih.gov/pmc/articles/8005924`, without the prefix.
+  `pmid:33782057` and `W3118615836` returned the same work. All four cost 0
+  credits. [observed: 2026-12-10, keyless]
 
 ### 1b. Batch lookup
 

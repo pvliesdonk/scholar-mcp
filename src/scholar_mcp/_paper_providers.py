@@ -2,9 +2,11 @@
 
 ``paper.lookup`` is routed S2 first, then OpenAlex (#940). While S2 cools
 down after a throttle the route skips it without a request, and otherwise
-asks it once, without retrying, so a DOI OpenAlex holds is answered at once
-whatever state S2 is in. An identifier only S2 resolves has a route of S2
-alone, so it waits on S2 and defers to a job exactly as before.
+asks it once, without retrying, so a paper OpenAlex holds is answered at once
+whatever state S2 is in. That holds for a DOI, an arXiv id, a PMID and a
+PMCID (#941). An OpenAlex work id goes to OpenAlex alone. An identifier only
+S2 resolves has a route of S2 alone, so it waits on S2 and defers to a job
+exactly as before.
 
 Each provider reads its client from the service when called, not when
 built, so a test that replaces ``service.s2`` or ``service.openalex``
@@ -19,7 +21,15 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
-from ._doi_fallback import doi_of, openalex_paper
+from ._doi_fallback import (
+    ARXIV,
+    DOI,
+    OPENALEX,
+    PMCID,
+    PMID,
+    identifier_kind,
+    openalex_lookup,
+)
 from ._openalex_client import OpenAlexRefusedError, openalex_refusal_payload
 from ._paper_cache import PaperFetcher, resolve_paper
 from ._providers import (
@@ -42,9 +52,9 @@ logger = logging.getLogger(__name__)
 
 PAPER_LOOKUP = "paper.lookup"
 
-#: Input kinds: a DOI, or any other identifier S2 resolves (its own id,
-#: ``ARXIV:``, ``PMID:``, ``ACM:``, ``CorpusId:`` ...).
-DOI = "doi"
+#: Input kind of an identifier only S2 resolves (its own id, ``ACM:``,
+#: ``CorpusId:`` ...); the kinds OpenAlex also takes come from
+#: :func:`~scholar_mcp._doi_fallback.identifier_kind`.
 S2_NATIVE = "s2"
 
 #: The automatic route of each paper capability. S2 stays first in #940;
@@ -75,9 +85,11 @@ def input_kind(identifier: str) -> str:
         identifier: What the caller passed.
 
     Returns:
-        :data:`DOI` for a DOI in any accepted form, else :data:`S2_NATIVE`.
+        The kind :func:`~scholar_mcp._doi_fallback.identifier_kind` names,
+        else :data:`S2_NATIVE`.
     """
-    return DOI if doi_of(identifier) is not None else S2_NATIVE
+    parsed = identifier_kind(identifier)
+    return parsed[0] if parsed else S2_NATIVE
 
 
 class S2PaperProvider:
@@ -89,7 +101,12 @@ class S2PaperProvider:
 
     name = "s2"
     capabilities: tuple[Capability, ...] = (
-        Capability("paper", "lookup", frozenset({DOI, S2_NATIVE}), cost="free"),
+        Capability(
+            "paper",
+            "lookup",
+            frozenset({DOI, ARXIV, PMID, PMCID, S2_NATIVE}),
+            cost="free",
+        ),
     )
 
     def __init__(self, service: Service) -> None:
@@ -169,8 +186,37 @@ _OPENALEX_UNREACHABLE: dict[str, Any] = {
 }
 
 
+def _openalex_status_payload(status: int) -> dict[str, Any]:
+    """Return the refusal for an OpenAlex error status other than 403 or 429.
+
+    Args:
+        status: The status OpenAlex answered with.
+
+    Returns:
+        ``upstream_error``, retryable for a 5xx only.
+    """
+    if status >= 500:
+        retryable = True
+        detail = (
+            "OpenAlex failed to answer; the request was fine, so retry this call later."
+        )
+    else:
+        retryable = False
+        detail = (
+            "OpenAlex rejected the request, so retrying it unchanged will not "
+            "help. Check the identifier."
+        )
+    return {
+        "error": "upstream_error",
+        "source": "openalex",
+        "status": status,
+        "retryable": retryable,
+        "detail": detail,
+    }
+
+
 class OpenAlexPaperProvider:
-    """OpenAlex, as a provider of paper records looked up by DOI.
+    """OpenAlex, as a provider of paper records.
 
     Args:
         service: The service whose OpenAlex client and cache it uses.
@@ -178,7 +224,12 @@ class OpenAlexPaperProvider:
 
     name = "openalex"
     capabilities: tuple[Capability, ...] = (
-        Capability("paper", "lookup", frozenset({DOI}), cost="free"),
+        Capability(
+            "paper",
+            "lookup",
+            frozenset({DOI, ARXIV, PMID, PMCID, OPENALEX}),
+            cost="free",
+        ),
     )
 
     def __init__(self, service: Service) -> None:
@@ -199,7 +250,7 @@ class OpenAlexPaperProvider:
         *,
         last: bool,  # noqa: ARG002  # one request either way, never a retry
     ) -> Outcome:
-        """Look the DOI up in OpenAlex, through the shared cache.
+        """Look the identifier up in OpenAlex, through the shared cache.
 
         Args:
             capability: The capability asked.
@@ -210,11 +261,19 @@ class OpenAlexPaperProvider:
             The outcome of the lookup.
         """
         try:
-            record = await openalex_paper(
+            record = await openalex_lookup(
                 request.identifier, request.fields, self._service
             )
         except OpenAlexRefusedError as exc:
             return Refused(self.name, openalex_refusal_payload(exc))
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            logger.warning(
+                "openalex_error operation=paper_lookup identifier=%s status=%s",
+                request.identifier,
+                status,
+            )
+            return Refused(self.name, _openalex_status_payload(status))
         except httpx.TransportError as exc:
             logger.warning(
                 "openalex_transport_error operation=paper_lookup identifier=%s "

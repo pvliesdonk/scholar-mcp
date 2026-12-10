@@ -52,7 +52,7 @@ def _error_code(response: httpx.Response) -> str | None:
     return code if isinstance(code, str) else None
 
 
-def _refusal(response: httpx.Response, doi: str) -> OpenAlexRefusedError:
+def _refusal(response: httpx.Response, work: str) -> OpenAlexRefusedError:
     """Log a refused request and build the exception that reports it.
 
     A throttle heals itself, so it logs WARNING; a rejected key needs the
@@ -61,14 +61,14 @@ def _refusal(response: httpx.Response, doi: str) -> OpenAlexRefusedError:
     error = OpenAlexRefusedError(response.status_code, _error_code(response))
     if error.retryable:
         logger.warning(
-            "openalex_rate_limited doi=%s retry_after=%s",
-            doi,
+            "openalex_rate_limited work=%s retry_after=%s",
+            work,
             response.headers.get("Retry-After"),
         )
     else:
         logger.error(
-            "openalex_key_rejected doi=%s status=%s code=%s",
-            doi,
+            "openalex_key_rejected work=%s status=%s code=%s",
+            work,
             error.status,
             error.code,
         )
@@ -99,18 +99,36 @@ class OpenAlexClient:
             OpenAlexRefusedError: OpenAlex rejected the key (403) or throttled
                 the request (429), so the DOI's presence is unknown.
         """
-        url = f"/works/https://doi.org/{doi}"
         try:
-            r = await self._client.get(url)
-            if r.status_code == 404:
-                return None
-            if r.status_code in _REFUSED_STATUSES:
-                raise _refusal(r, doi)
-            r.raise_for_status()
-            return r.json()  # type: ignore[no-any-return]  # httpx returns Any
-        except httpx.HTTPStatusError:
-            logger.warning("openalex_error doi=%s status=%s", doi, r.status_code)
+            return await self.get_work(f"https://doi.org/{doi}")
+        except httpx.HTTPStatusError as exc:
+            logger.warning(
+                "openalex_error doi=%s status=%s", doi, exc.response.status_code
+            )
             return None
+
+    async def get_work(self, key: str) -> dict[str, Any] | None:
+        """Fetch one OpenAlex work by any id its singleton endpoint takes.
+
+        Args:
+            key: ``https://doi.org/<doi>``, ``pmid:<n>``, ``pmcid:<n>`` or an
+                OpenAlex work id (``W...``).
+
+        Returns:
+            The work, or None when OpenAlex has no work under *key* (404).
+
+        Raises:
+            OpenAlexRefusedError: OpenAlex rejected the key (403) or throttled
+                the request (429), so the work's presence is unknown.
+            httpx.HTTPStatusError: OpenAlex answered with another error status.
+        """
+        r = await self._client.get(f"/works/{key}")
+        if r.status_code == 404:
+            return None
+        if r.status_code in _REFUSED_STATUSES:
+            raise _refusal(r, key)
+        r.raise_for_status()
+        return r.json()  # type: ignore[no-any-return]  # httpx returns Any
 
 
 # URI prefixes OpenAlex puts on the external IDs it lists under ``ids``.
