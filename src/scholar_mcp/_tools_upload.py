@@ -143,6 +143,36 @@ async def _stored(cache_dir: Path, stems: list[str]) -> bool:
     return False
 
 
+async def _make_room(
+    cache_dir: Path, identifier: str, stems: list[str], *, replace: bool
+) -> None:
+    """Clear the paper's stored copy for an upload, or refuse one that exists.
+
+    Args:
+        cache_dir: The server's cache directory.
+        identifier: The caller's identifier, quoted in the refusal.
+        stems: Every name the paper's copy may be stored under.
+        replace: Drop the stored PDF and Markdown under every stem.
+
+    Raises:
+        ToolError: A copy is stored and *replace* is false.
+    """
+    if replace:
+        # Every name the paper's copy may be stored under, so no older
+        # copy is found in place of the upload.
+        for name in stems:
+            await asyncio.to_thread(_drop_cached, cache_dir, name)
+        logger.info("pdf_upload_replace paper_id=%s", stems[0])
+    elif await _stored(cache_dir, stems):
+        raise ToolError(
+            f"A PDF for '{identifier}' is already stored. Call "
+            "fetch_and_convert with this identifier to read it, or call "
+            "create_upload_link with replace=true if it is the wrong "
+            "document.",
+            log_level=logging.INFO,
+        )
+
+
 def register_upload_tool(mcp: FastMCP, links: TransferLinks) -> None:
     """Register ``create_upload_link`` on *mcp*, minting through *links*.
 
@@ -222,21 +252,8 @@ def register_upload_tool(mcp: FastMCP, links: TransferLinks) -> None:
         resolved = await _paper_stems(service, identifier)
         if isinstance(resolved, dict):
             return resolved
+        await _make_room(cache_dir, identifier, resolved, replace=replace)
         stem = resolved[0]
-        if replace:
-            # Every name the paper's copy may be stored under, so no older
-            # copy is found in place of the upload.
-            for name in resolved:
-                await asyncio.to_thread(_drop_cached, cache_dir, name)
-            logger.info("pdf_upload_replace paper_id=%s", stem)
-        elif await _stored(cache_dir, resolved):
-            raise ToolError(
-                f"A PDF for '{identifier}' is already stored. Call "
-                "fetch_and_convert with this identifier to read it, or call "
-                "create_upload_link with replace=true if it is the wrong "
-                "document.",
-                log_level=logging.INFO,
-            )
         link = await links.mint_upload(stem, ttl_s)
         logger.info("pdf_upload_link_minted stem=%s", stem)
         return {**link, "paper_id": stem}
