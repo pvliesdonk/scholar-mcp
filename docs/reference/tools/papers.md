@@ -125,8 +125,9 @@ hand) holds the paper, matched by its DOI or arXiv ID, the record also
 carries ``library``: the entry's ``citekey`` plus a ``file_exists`` flag
 checked when the call is made.
 
-A DOI is answered from OpenAlex when Semantic Scholar does not hold it,
-is throttled or fails, without waiting for Semantic Scholar. Every record
+A DOI, arXiv ID, PMID or PMCID is answered from OpenAlex when Semantic
+Scholar does not hold it, is throttled or fails, without waiting for
+Semantic Scholar; an OpenAlex work ID is answered from OpenAlex. Every record
 names the source that served it in ``source``, ``"s2"`` or
 ``"openalex"``; an OpenAlex record has the same shape with a null
 ``paperId`` and ``tldr``.
@@ -137,7 +138,7 @@ Draws on the shared Semantic Scholar rate budget.
 
 | Name | Type | Default | Description |
 |---|---|---|---|
-| `identifier` | `string` | required | Paper identifier: DOI, S2 paper ID, arXiv ID (prefix with ``ARXIV:``), ACM ID (``ACM:``), or PubMed ID (``PMID:``). |
+| `identifier` | `string` | required | Paper identifier: DOI, S2 paper ID, arXiv ID (prefix with ``ARXIV:``), ACM ID (``ACM:``), PubMed ID (``PMID:``), PubMed Central ID (``PMCID:``), or OpenAlex work ID (``W...``, as a record's ``externalIds.OpenAlex`` gives it). |
 
 **Returns**
 

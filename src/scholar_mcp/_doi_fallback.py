@@ -5,13 +5,18 @@ S2 holds some papers without their DOI, and others not at all, so its
 fall back to the OpenAlex work, mapped to the S2 record shape with
 :func:`~scholar_mcp._openalex_client.work_to_paper`. The fallback spends no
 S2 requests.
+
+:func:`openalex_lookup` serves ``get_paper``'s OpenAlex provider and takes an
+arXiv id, a PMID, a PMCID and an OpenAlex work id besides a DOI (#941);
+:func:`openalex_paper` stays DOI-only for the other paper tools.
 """
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any
 
-from ._library import normalize_doi
+from ._library import normalize_arxiv_id, normalize_doi
 from ._openalex_client import work_to_paper
 
 if TYPE_CHECKING:
@@ -19,6 +24,24 @@ if TYPE_CHECKING:
 
 # A bare DOI starts with the directory indicator "10." (ISO 26324).
 _DOI_START = "10."
+
+#: Identifier kinds OpenAlex can look up, as :func:`identifier_kind` names
+#: them; every other identifier is Semantic Scholar's alone.
+DOI = "doi"
+ARXIV = "arxiv"
+PMID = "pmid"
+PMCID = "pmcid"
+OPENALEX = "openalex"
+
+# ``ARXIV:``, ``PMID:`` and ``PMCID:`` as get_paper takes them, any case.
+_PREFIXED = re.compile(r"(?i)^(arxiv|pmid|pmcid):\s*(\S+)$")
+# An OpenAlex work id, bare (as ``externalIds.OpenAlex`` carries it), after
+# ``OpenAlex:`` or as its openalex.org URL.
+_OPENALEX_ID = re.compile(r"(?i)^(?:openalex:|https?://openalex\.org/)?(w\d+)$")
+# The DOI prefix arXiv registers for every paper. OpenAlex answers a lookup by
+# that DOI with the same work as its ``arxiv:`` form, which costs a credit
+# where the DOI singleton is free (docs/design/reference/openalex-works.md).
+_ARXIV_DOI_PREFIX = "10.48550/arxiv."
 
 
 def doi_of(identifier: str) -> str | None:
@@ -34,6 +57,87 @@ def doi_of(identifier: str) -> str | None:
     """
     doi = normalize_doi(identifier)
     return doi if doi and doi.startswith(_DOI_START) else None
+
+
+def identifier_kind(identifier: str) -> tuple[str, str] | None:
+    """Return the kind of a paper identifier OpenAlex can look up, and its value.
+
+    Args:
+        identifier: What the caller passed.
+
+    Returns:
+        ``(kind, value)``: the DOI lower-cased without prefix, the arXiv id
+        without prefix or version, the PMID or PMCID digits, or the OpenAlex
+        work id upper-cased. None for an identifier OpenAlex cannot look up.
+    """
+    doi = doi_of(identifier)
+    if doi is not None:
+        return DOI, doi
+    text = identifier.strip()
+    openalex = _OPENALEX_ID.match(text)
+    if openalex:
+        return OPENALEX, openalex.group(1).upper()
+    prefixed = _PREFIXED.match(text)
+    if prefixed is None:
+        return None
+    kind, value = prefixed.group(1).lower(), prefixed.group(2)
+    if kind == ARXIV:
+        arxiv = normalize_arxiv_id(value)
+        return (ARXIV, arxiv) if arxiv else None
+    digits = value.upper().removeprefix("PMC") if kind == PMCID else value
+    return (kind, digits) if digits.isdigit() else None
+
+
+def _openalex_key(kind: str, value: str) -> tuple[str, str]:
+    """Return the cache key and the singleton path of one OpenAlex lookup.
+
+    A DOI keeps its existing cache key, the DOI itself. An arXiv id is looked
+    up by arXiv's DOI, so it shares that row. Other ids are keyed as OpenAlex
+    writes them in a lookup (``pmid:<n>``, ``pmcid:<n>``, ``W...``), which no
+    DOI can collide with.
+    """
+    if kind == ARXIV:
+        kind, value = DOI, f"{_ARXIV_DOI_PREFIX}{value}"
+    if kind == DOI:
+        return value, f"https://doi.org/{value}"
+    key = value if kind == OPENALEX else f"{kind}:{value}"
+    return key, key
+
+
+async def openalex_lookup(
+    identifier: str, fields: str, service: Service
+) -> dict[str, Any] | None:
+    """Return the OpenAlex record for any identifier OpenAlex can look up.
+
+    Unlike :func:`openalex_paper`, it takes an arXiv id, a PMID, a PMCID and
+    an OpenAlex work id as well as a DOI, and an error status OpenAlex
+    answers is raised rather than read as absence.
+
+    Args:
+        identifier: What the caller passed.
+        fields: The S2 field set the record is mapped onto.
+        service: Injected service.
+
+    Returns:
+        The S2-shaped record with ``source: "openalex"`` and a null
+        ``paperId``; None when OpenAlex cannot look *identifier* up or has
+        no work under it.
+
+    Raises:
+        OpenAlexRefusedError: When OpenAlex throttles or rejects the request.
+        httpx.HTTPStatusError: When OpenAlex answers with another error status.
+    """
+    parsed = identifier_kind(identifier)
+    if parsed is None:
+        return None
+    key, path = _openalex_key(*parsed)
+    work = await service.cache.get_openalex(key)
+    if work is None:
+        work = await service.openalex.get_work(path)
+        if work is None:
+            return None
+        await service.cache.set_openalex(key, work)
+    return {**work_to_paper(work, fields), "source": "openalex"}
 
 
 async def openalex_work(doi: str, service: Service) -> dict[str, Any] | None:

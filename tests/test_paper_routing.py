@@ -32,7 +32,14 @@ from scholar_mcp._providers import (
 from scholar_mcp._tools_search import register_search_tools
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
-from tests.fixtures.openalex_works import NATURE_DOI, nature_work, nature_work_url
+from tests.fixtures.openalex_works import (
+    NATURE_DOI,
+    OA_BASE,
+    attention_work,
+    attention_work_url,
+    nature_work,
+    nature_work_url,
+)
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 S2_DOI_URL = f"{S2_BASE}/paper/DOI:{NATURE_DOI}"
@@ -226,6 +233,105 @@ async def test_identifier_only_s2_resolves_still_waits_and_defers(
             await asyncio.sleep(0.01)
     assert record["result"]["title"] == "Later"
     assert record["result"]["source"] == "s2"
+
+
+# --- Identifiers besides a DOI (#941) ---
+
+
+@pytest.mark.parametrize(
+    ("identifier", "openalex_url"),
+    [
+        pytest.param("ARXIV:1706.03762v5", attention_work_url(), id="arxiv"),
+        pytest.param("PMID:26017442", f"{OA_BASE}/works/pmid:26017442", id="pmid"),
+        pytest.param("PMCID:PMC4123456", f"{OA_BASE}/works/pmcid:4123456", id="pmcid"),
+    ],
+)
+async def test_cooling_s2_is_skipped_for_ids_openalex_also_takes(
+    app: FastMCP, service: Service, identifier: str, openalex_url: str
+) -> None:
+    """An arXiv id rides arXiv's DOI, whose OpenAlex lookup costs no credit."""
+    service.s2.limiter.cooldown(60)
+    with respx.mock(assert_all_called=False) as router:
+        s2 = router.get(url__startswith=S2_BASE).mock(
+            return_value=httpx.Response(200, json={})
+        )
+        router.get(openalex_url).mock(
+            return_value=httpx.Response(200, json=attention_work())
+        )
+        _mock_enrichment(router)
+        data = await _get_paper(app, identifier)
+    assert "job_id" not in data
+    assert data["source"] == "openalex"
+    assert not s2.called
+
+
+async def test_openalex_id_from_a_record_looks_the_work_up_without_s2(
+    app: FastMCP,
+) -> None:
+    """``externalIds.OpenAlex`` round-trips, and S2 is never asked for it."""
+    with respx.mock(assert_all_called=False) as router:
+        # S2 lacks the paper, so the first answer is OpenAlex's record.
+        s2 = router.get(url__startswith=S2_BASE).mock(return_value=httpx.Response(404))
+        router.get(attention_work_url()).mock(
+            return_value=httpx.Response(200, json=attention_work())
+        )
+        by_id = router.get(f"{OA_BASE}/works/W2626778328").mock(
+            return_value=httpx.Response(200, json=attention_work())
+        )
+        _mock_enrichment(router)
+        first = await _get_paper(app, "ARXIV:1706.03762")
+        openalex_id = first["externalIds"]["OpenAlex"]
+        s2.reset()
+        data = await _get_paper(app, openalex_id)
+    assert openalex_id == "W2626778328"
+    assert data["source"] == "openalex"
+    assert data["title"] == first["title"]
+    assert by_id.call_count == 1
+    assert not s2.called
+
+
+async def test_unknown_openalex_id_is_not_found_without_s2(app: FastMCP) -> None:
+    with respx.mock(assert_all_called=False) as router:
+        s2 = router.get(url__startswith=S2_BASE).mock(
+            return_value=httpx.Response(200, json={})
+        )
+        router.get(f"{OA_BASE}/works/W1").mock(return_value=httpx.Response(404))
+        data = await _get_paper(app, "https://openalex.org/W1")
+    assert data["error"] == "not_found"
+    assert not s2.called
+
+
+async def test_openalex_lookup_is_cached_under_its_id(
+    app: FastMCP, service: Service
+) -> None:
+    service.s2.limiter.cooldown(60)
+    with respx.mock(assert_all_called=False) as router:
+        lookup = router.get(f"{OA_BASE}/works/pmid:26017442").mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        _mock_enrichment(router)
+        first = await _get_paper(app, "PMID:26017442")
+        second = await _get_paper(app, "pmid:26017442")
+    assert first["title"] == second["title"] == "Deep learning"
+    assert lookup.call_count == 1
+
+
+@pytest.mark.parametrize(
+    ("status", "retryable"),
+    [pytest.param(503, True, id="5xx"), pytest.param(400, False, id="4xx")],
+)
+async def test_openalex_error_status_after_s2_404_is_not_not_found(
+    app: FastMCP, status: int, retryable: bool
+) -> None:
+    """OpenAlex failing is not OpenAlex saying it has no such work."""
+    with respx.mock(assert_all_called=False) as router:
+        router.get(S2_DOI_URL).mock(return_value=httpx.Response(404))
+        router.get(nature_work_url()).mock(return_value=httpx.Response(status))
+        data = await _get_paper(app)
+    assert data["error"] == "upstream_error"
+    assert data["source"] == "openalex"
+    assert data["status"] == status
+    assert data["retryable"] is retryable
 
 
 # --- The registry on its own, for a record kind that is not a paper ---
