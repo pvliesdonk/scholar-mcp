@@ -169,14 +169,16 @@ A sketch of the shape, for the feature issues to refine:
 ```python { .fragment }
 @dataclass(frozen=True)
 class Capability:
-    kind: str               # "paper", "book", "standard", "patent"
-    operation: str          # "lookup", "search.topical", ...
+    kind: str  # "paper", "book", "standard", "patent"
+    operation: str  # "lookup", "search.topical", ...
     inputs: frozenset[str]  # {"doi", "arxiv", "pmid"}
     cost: Literal["free", "list", "search"]
 
+
 class Provider(Protocol):
-    name: str               # "s2" | "openalex" | "crossref"
+    name: str  # "s2" | "openalex" | "crossref"
     capabilities: tuple[Capability, ...]
+
     def available(self, capability: Capability) -> Availability: ...
     async def call(self, capability: Capability, request: Any) -> Outcome: ...
 ```
@@ -445,9 +447,9 @@ stable release and contains #923, so an OpenAlex-served `get_paper` record
   OpenAlex's record where it returned S2's. While S2 is healthy, the S2
   augmenter restores `paperId`, `tldr` and `fieldsOfStudy`. While S2 is
   throttled, they are null for papers that had them **[evidenced:
-  `work_to_paper`]**. Today the mapping also leaves out `externalIds.ArXiv`,
-  `journal`, `publicationVenue` and `publicationTypes` **[evidenced: #926
-  working notes]**. Slice 1 maps those before OpenAlex goes first
+  `work_to_paper`]**. Slice 1 (#939) maps `externalIds.ArXiv`, `journal`,
+  `publicationVenue` and `publicationTypes`, which the mapping left out
+  before **[evidenced: #926 working notes]**
   (see [Consumers of a looked-up record](#consumers-of-a-looked-up-record)).
   The shape is unchanged and already shipped; the
   previous behaviour stays reachable with `SCHOLAR_MCP_ROUTES=paper.lookup=s2,openalex`.
@@ -483,9 +485,11 @@ working, and the routes table grows one capability at a time.
 **[derived]** Each slice is one behaviour, sized to the PR rule. Slice 2 is
 the thin vertical one that proves the routing rule against #920's Done when.
 
-1. **Record parity.** `work_to_paper` maps `externalIds.ArXiv` from the
-   work's `ids.arxiv` **[observed: W2626778328, 2026-12-10]**, plus `journal`,
-   `publicationVenue` and `publicationTypes`.
+1. **Record parity** (#939, built). `work_to_paper` maps `externalIds.ArXiv`
+   from the work's `ids.arxiv` **[observed: W2626778328, 2026-12-10]**, or
+   from arXiv's own DOI, plus `journal`, `publicationVenue` and
+   `publicationTypes` (mapping in the
+   [OpenAlex works reference](reference/openalex-works.md)).
    No routing changes.
 2. **Registry core and DOI lookup.** The registry, the provider protocol and
    the outcome types, written for any record kind. Provider declarations for
