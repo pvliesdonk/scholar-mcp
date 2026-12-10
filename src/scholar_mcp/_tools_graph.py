@@ -1080,7 +1080,8 @@ async def find_bridge_papers(
                 continue
 
             neighbours, hop_failures = await _neighbours(service, current_id, direction)
-            if current_id == source_id and _all_not_found(hop_failures):
+            lacked = current_id == source_id and not neighbours
+            if lacked and _all_not_found(hop_failures):
                 return await _not_found(source_id, service)
             failures += hop_failures
             for neighbour_id in neighbours:

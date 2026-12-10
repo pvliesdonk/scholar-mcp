@@ -2722,3 +2722,30 @@ async def test_seed_answering_one_direction_is_walked_not_dropped(
     assert [n["id"] for n in data["nodes"]] == ["p1", "r1"]
     assert "not_found" not in data
     assert data["stats"]["partial"] is True
+
+
+async def test_bridge_source_answering_one_direction_is_searched(
+    mcp: FastMCP,
+) -> None:
+    """A 404 one way and neighbours the other way is not absence."""
+    with respx.mock(assert_all_called=False) as router:
+        router.get(f"{S2_BASE}/paper/s1/references").mock(
+            return_value=httpx.Response(404)
+        )
+        router.get(f"{S2_BASE}/paper/s1/citations").mock(
+            return_value=httpx.Response(
+                200, json={"data": [{"citingPaper": {"paperId": "t1"}}]}
+            )
+        )
+        router.post(f"{S2_BASE}/paper/batch").mock(
+            return_value=httpx.Response(
+                200, json=[{"paperId": "s1"}, {"paperId": "t1"}]
+            )
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "find_bridge_papers", {"source_id": "s1", "target_id": "t1"}
+            )
+    data = json.loads(result.content[0].text)
+    assert data["found"] is True
+    assert data["partial"] is True
