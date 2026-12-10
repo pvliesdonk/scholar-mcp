@@ -104,7 +104,8 @@ they stay on S2 in this design (see [Out of scope](#out-of-scope)).
   always, with `keyed` true when `SCHOLAR_MCP_OPENALEX_API_KEY` is set;
 - a **health** view the router reads without a request: `cooling_down()`
   (S2's shared limiter already has it, `RateLimiter.cooling_down`), and for
-  OpenAlex the remaining daily credits (below).
+  OpenAlex a cooldown per cost class plus the remaining daily credits (see
+  [OpenAlex budget](#openalex-budget)).
 
 A sketch of the shape, for the feature issues to refine:
 
