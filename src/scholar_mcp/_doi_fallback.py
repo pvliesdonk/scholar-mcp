@@ -48,7 +48,8 @@ _PREFIXED = re.compile(r"(?i)^(arxiv|pmid|pmcid):\s*(\S+)$")
 _OPENALEX_ID = re.compile(r"(?i)^(?:openalex:|https?://openalex\.org/)?(w\d+)$")
 # The DOI prefix arXiv registers for every paper. OpenAlex answers a lookup by
 # that DOI with the same work as its ``arxiv:`` form, which costs a credit
-# where the DOI singleton is free (docs/design/reference/openalex-works.md).
+# where the DOI singleton is free
+# (docs/design/reference/openalex-search-and-graph.md).
 _ARXIV_DOI_PREFIX = "10.48550/arxiv."
 
 

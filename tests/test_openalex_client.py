@@ -260,7 +260,7 @@ def test_work_to_paper_has_no_arxiv_id_for_another_doi() -> None:
     [
         ("article", "journal", ["JournalArticle"]),
         ("review", "journal", ["Review"]),
-        # Most proceedings papers are still typed "article" (#939).
+        # A proceedings paper can still be typed "article" (#939).
         ("article", "conference", ["JournalArticle", "Conference"]),
         ("book-chapter", "book series", ["BookSection"]),
         # No S2 counterpart: the field stays empty rather than guessed.

@@ -53,7 +53,9 @@ read through the cache `batch_resolve` already shares.
 - `get_citation_graph` and `find_bridge_papers` kept their plain
   `not_found` here. #922 found they had none: a seed S2 lacks came back as
   a partial walk whose warning called the paper "unknown, not absent". A
-  seed's own 404 now ends as `not_found` with the hint, through
+  seed with no neighbours whose every expansion answered 404 (both lists,
+  under `direction="both"`; an empty list the other way answers for the
+  paper) now ends as `not_found` with the hint, through
   `openalex_lookup`, so the hint covers arXiv ids, PMIDs, PMCIDs and
   OpenAlex ids as well as DOIs. A 404 deeper in a walk stays a partial
   failure.

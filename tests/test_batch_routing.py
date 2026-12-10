@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -179,7 +180,7 @@ async def test_a_refused_list_call_refuses_its_dois(
 
 
 async def test_s2_server_error_sends_dois_to_openalex(app: FastMCP) -> None:
-    """A 5xx on the one try ends no entry OpenAlex can answer."""
+    """A 5xx from S2 ends no entry OpenAlex can answer."""
     with respx.mock(assert_all_called=False) as router:
         s2 = router.post(S2_BATCH).mock(return_value=httpx.Response(503))
         _list_route(router, [nature_work(), attention_work()])
@@ -301,6 +302,20 @@ async def test_a_list_call_openalex_fails_on_is_retryable(
         data = await _batch(app, BOTH)
     assert not alone.called
     assert all(e["retryable"] for e in data["results"])
+
+
+async def test_a_failed_list_call_is_logged_once(
+    app: FastMCP, service: Service, caplog: pytest.LogCaptureFixture
+) -> None:
+    service.s2.limiter.cooldown(60)
+    with respx.mock(assert_all_called=False) as router:
+        router.get(host="api.openalex.org", path="/works").mock(
+            return_value=httpx.Response(503)
+        )
+        with caplog.at_level(logging.WARNING, logger="scholar_mcp._paper_providers"):
+            await _batch(app, BOTH)
+    logged = [r for r in caplog.records if r.msg.startswith("openalex_error ")]
+    assert len(logged) == 1
 
 
 async def test_s2_throttle_on_the_one_try_goes_to_openalex(

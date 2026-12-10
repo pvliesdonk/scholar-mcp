@@ -2749,3 +2749,48 @@ async def test_bridge_source_answering_one_direction_is_searched(
     data = json.loads(result.content[0].text)
     assert data["found"] is True
     assert data["partial"] is True
+
+
+async def test_seed_with_one_404_and_one_empty_list_is_not_unknown(
+    mcp: FastMCP,
+) -> None:
+    """An empty list one way answers for the paper, so a 404 the other is a gap."""
+    with respx.mock(assert_all_called=False) as router:
+        router.post(f"{S2_BASE}/paper/batch").mock(
+            return_value=httpx.Response(200, json=[{"paperId": "p1"}])
+        )
+        router.get(f"{S2_BASE}/paper/p1/citations").mock(
+            return_value=httpx.Response(404)
+        )
+        router.get(f"{S2_BASE}/paper/p1/references").mock(
+            return_value=httpx.Response(200, json={"data": []})
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "get_citation_graph", {"seed_ids": ["p1"], "direction": "both"}
+            )
+    data = json.loads(result.content[0].text)
+    assert "error" not in data
+    assert "not_found" not in data
+    assert [n["id"] for n in data["nodes"]] == ["p1"]
+    assert data["stats"]["partial"] is True
+
+
+async def test_bridge_source_with_one_404_and_one_empty_list_is_not_unknown(
+    mcp: FastMCP,
+) -> None:
+    """An empty list one way answers for the source; the search ends partial."""
+    with respx.mock(assert_all_called=False) as router:
+        router.get(f"{S2_BASE}/paper/s1/references").mock(
+            return_value=httpx.Response(404)
+        )
+        router.get(f"{S2_BASE}/paper/s1/citations").mock(
+            return_value=httpx.Response(200, json={"data": []})
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "find_bridge_papers", {"source_id": "s1", "target_id": "t1"}
+            )
+    data = json.loads(result.content[0].text)
+    assert data["found"] is False
+    assert data["partial"] is True
