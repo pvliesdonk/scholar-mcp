@@ -183,9 +183,11 @@ async def _batches(
     """Look *dois* up in S2's batch endpoint, 500 per request, into *found*."""
     for start in range(0, len(dois), _S2_BATCH_MAX):
         chunk = dois[start : start + _S2_BATCH_MAX]
-        found += await service.s2.batch_resolve(
-            [f"DOI:{doi}" for doi in chunk],
-            fields=fields,
-            retry=False,
-            deadline=deadline,
+        found.extend(
+            await service.s2.batch_resolve(
+                [f"DOI:{doi}" for doi in chunk],
+                fields=fields,
+                retry=False,
+                deadline=deadline,
+            )
         )
