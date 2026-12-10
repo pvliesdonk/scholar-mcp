@@ -32,11 +32,12 @@ Each has a recommended default; the rest of the page assumes the default.
    *Recommended: accept.* This is the one sense of "fallback" the design
    keeps; #920 ruled out the other one, a fallback tried after S2's retries
    ran out.
-2. **OpenAlex answers lookups first by default**, whenever it is reachable,
-   keyed or not, because a lookup by identifier costs OpenAlex nothing. S2 is
-   second, and first only for the identifier kinds only S2 resolves.
-   *Recommended: accept*; the operator override (decision 5) restores S2
-   first.
+2. **OpenAlex answers lookups first by default**, because a lookup by
+   identifier costs OpenAlex nothing. The one exception is a deployment with
+   an S2 key and no OpenAlex key, where S2 goes first. S2 is also first for
+   the identifier kinds only S2 resolves. The cost: an OpenAlex-served
+   record has no S2 `paperId`, `tldr` or `fieldsOfStudy`. *Recommended:
+   accept*; the operator override (decision 5) restores S2 first.
 3. **A record has one serving source; others only fill gaps.** The source
    that answered wins every field it supplies, citation count included.
    Augmenting sources fill fields left empty, as the enrichers do now.
@@ -291,8 +292,9 @@ stable release and contains #923, so an OpenAlex-served `get_paper` record
   `get_server_info`) and a new
   input kind (an OpenAlex id) are additive.
 - With the default routes, `get_paper` for a DOI both sources hold returns
-  OpenAlex's record where it returned S2's, so `paperId` becomes null for
-  papers that had one. The shape is unchanged and already shipped; the
+  OpenAlex's record where it returned S2's, so `paperId`, `tldr` and
+  `fieldsOfStudy` become null for papers that had them **[evidenced:
+  `work_to_paper`]**. The shape is unchanged and already shipped; the
   previous behaviour stays reachable with `SCHOLAR_MCP_PAPER_ROUTES=lookup=s2,openalex`.
   That makes it not breaking by the rule, but it is the change an agent will
   notice, and the release notes must say so.
