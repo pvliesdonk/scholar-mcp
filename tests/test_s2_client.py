@@ -18,6 +18,7 @@ from scholar_mcp._s2_client import (
     format_s2_error,
     log_s2_error,
     run_keepalive,
+    s2_error_payload,
     s2_paper_id,
 )
 
@@ -233,6 +234,17 @@ def test_log_s2_error_403_logs_key_forbidden(caplog: pytest.LogCaptureFixture) -
     assert '{"message":"Forbidden"}' in caplog.text
 
 
+def test_log_s2_error_404_is_info_not_a_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A paper S2 lacks is the caller's to act on, not an operator's."""
+    with caplog.at_level(logging.INFO, logger="scholar_mcp._s2_client"):
+        log_s2_error(_make_error(404))
+    (record,) = caplog.records
+    assert record.levelno == logging.INFO
+    assert record.msg.startswith("s2_not_found ")
+
+
 def test_log_s2_error_non_403_logs_upstream_error(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -259,6 +271,38 @@ def test_format_s2_error_non_403_status_preserved() -> None:
     assert result["error"] == "upstream_error"
     assert result["status"] == 500
     assert "Internal Server Error" not in result["detail"]
+
+
+@pytest.mark.parametrize(
+    ("status", "error", "retryable"),
+    [
+        (404, "not_found", False),
+        (429, "rate_limited", True),
+        (500, "upstream_error", True),
+        (503, "upstream_error", True),
+        (403, "upstream_error", False),
+        (401, "upstream_error", False),
+        (400, "upstream_error", False),
+    ],
+)
+def test_s2_error_payload_says_whether_to_retry(
+    status: int, error: str, retryable: bool
+) -> None:
+    """#954: every S2 failure says whether retrying can help."""
+    payload = s2_error_payload(_make_error(status, text="upstream body"))
+    assert payload["error"] == error
+    assert payload["retryable"] is retryable
+    assert payload["status"] == status
+    assert payload["source"] == "s2"
+    assert "upstream body" not in payload["detail"]
+
+
+def test_s2_error_payload_detail_says_what_to_do() -> None:
+    not_held = s2_error_payload(_make_error(404))["detail"]
+    assert "will not help" in not_held
+    assert "get_paper" in not_held
+    assert "retry" in s2_error_payload(_make_error(502))["detail"]
+    assert "operator" in s2_error_payload(_make_error(403))["detail"]
 
 
 @pytest.mark.respx(base_url=S2_BASE)

@@ -529,6 +529,15 @@ and a throttle that outlasts the retry deadline ends `rate_limited` with
 `_s2_jobs.py`]**. A paper S2 lacks ends `not_found`. #922 adds the OpenAlex
 record's name to that answer for the two graph tools #923 did not cover.
 
+**[evidenced: `s2_error_payload`, #954]** Any other S2 HTTP error ended as
+`upstream_error` with only a status, which said neither whether to retry nor
+whether S2 lacks the paper. The payload now carries `source: "s2"` and
+`retryable`: a 404 is `not_found` (`retryable: false`), a 429 `rate_limited`
+and a 5xx `upstream_error` (both `retryable: true`), and any other status an
+`upstream_error` retrying does not cure. A timeout already reaches the
+model as pvl-core's "timed out, please retry", and a connection failure as
+the boundary's fault message, which also says to retry later.
+
 ## Open, not blocking approval
 
 - The reserve figure (10%) and the 1-hour threshold for treating a reasonless

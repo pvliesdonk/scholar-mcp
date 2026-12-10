@@ -200,3 +200,32 @@ async def test_recommend_papers_clamps_limit_to_s2_maximum(
                 "recommend_papers", {"positive_ids": ["p1"], "limit": requested}
             )
     assert route.calls.last.request.url.params["limit"] == str(sent)
+
+
+async def test_unknown_seed_is_not_found_and_not_retryable(mcp: FastMCP) -> None:
+    """#954: S2 answers 404 "Input papers not found" for a seed it lacks.
+
+    Documented in the recommendations swagger (``POST /papers/``, 404),
+    read 2026-12-10.
+    """
+    with respx.mock:
+        respx.post(f"{S2_REC}/papers").mock(
+            return_value=httpx.Response(404, json={"error": "Input papers not found"})
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "recommend_papers", {"positive_ids": ["missing"]}
+            )
+    data = json.loads(result.content[0].text)
+    assert data["error"] == "not_found"
+    assert data["retryable"] is False
+
+
+async def test_server_error_is_retryable(mcp: FastMCP) -> None:
+    with respx.mock:
+        respx.post(f"{S2_REC}/papers").mock(return_value=httpx.Response(502))
+        async with Client(mcp) as client:
+            result = await client.call_tool("recommend_papers", {"positive_ids": ["p"]})
+    data = json.loads(result.content[0].text)
+    assert data["error"] == "upstream_error"
+    assert data["retryable"] is True
