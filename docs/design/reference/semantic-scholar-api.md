@@ -461,7 +461,8 @@ advertised tool descriptions state each cap, so a caller that asked for more
 knows why it received fewer.
 
 `S2Client` spaces requests 1.1 seconds apart, including keyed requests. A 429
-sets a cooldown on that server's shared S2 gate. This follows the published
+sets a cooldown on that server's shared S2 gate; a single try's cooldown
+doubles with each throttle in a row, up to 60 seconds (#960). This follows the published
 introductory keyed rate without assuming the vendor always admits one request
 per second. S2-backed tools defer on a throttle and retry within the job's
 retention window. The keepalive's 60-day assumption is not established by the
