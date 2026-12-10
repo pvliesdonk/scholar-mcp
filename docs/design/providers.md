@@ -570,8 +570,9 @@ that every tool outside the core layer ends with an outcome the agent can act
 on. S2-only tools already do: a throttle defers the running body to a job,
 and a throttle that outlasts the retry deadline ends `rate_limited` with
 `retryable: true` **[evidenced: `_body` and `_run_s2_body` in
-`_s2_jobs.py`]**. A paper S2 lacks ends `not_found`. #922 adds the OpenAlex
-record's name to that answer for the two graph tools #923 did not cover.
+`_s2_jobs.py`]**. A paper S2 lacks ends `not_found`. The two graph tools
+#923 did not cover reported a seed S2 lacks as a partial walk instead; #922
+makes them answer `not_found` with the OpenAlex record's name.
 
 **[evidenced: `s2_error_payload`, #954]** Any other S2 HTTP error ended as
 `upstream_error` with only a status, which said neither whether to retry nor

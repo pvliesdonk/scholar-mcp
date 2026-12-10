@@ -7,7 +7,6 @@ import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
-from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -17,11 +16,17 @@ from fastmcp.client import Client
 from fastmcp_pvl_core import Jobs, JobsConfig, register_job_tools
 from mcp.types import TextContent
 
-from scholar_mcp._openalex_client import OpenAlexRefusedError
 from scholar_mcp._tools_graph import register_graph_tools
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
-from tests.fixtures.openalex_works import NATURE_DOI, nature_work, nature_work_url
+from tests.fixtures.openalex_works import (
+    NATURE_DOI,
+    OA_BASE,
+    attention_work,
+    attention_work_url,
+    nature_work,
+    nature_work_url,
+)
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 
@@ -386,17 +391,13 @@ async def test_hint_omits_a_missing_year(mcp: FastMCP) -> None:
     assert "'Deep learning'. get_paper" in hint
 
 
-async def test_not_found_without_openalex_record_has_no_hint(
-    mcp: FastMCP, service: Service
-) -> None:
+async def test_not_found_without_openalex_record_has_no_hint(mcp: FastMCP) -> None:
     """A refused OpenAlex lookup leaves the plain not_found."""
-    service.openalex.get_by_doi = AsyncMock(  # type: ignore[method-assign]
-        side_effect=OpenAlexRefusedError(429, None)
-    )
     with respx.mock:
         respx.get(f"{S2_BASE}/paper/{NATURE_DOI}/references").mock(
             return_value=httpx.Response(404)
         )
+        respx.get(nature_work_url()).mock(return_value=httpx.Response(429))
         async with Client(mcp) as client:
             result = await client.call_tool(
                 "get_references", {"identifier": NATURE_DOI}
@@ -2561,3 +2562,190 @@ async def test_find_bridge_papers_failed_path_lookup_is_partial(
     assert data["partial"] is True
     assert data["failed_requests"] == 1
     assert "path metadata" in data["warning"]
+
+
+# --- A seed Semantic Scholar does not hold (#922) ---
+
+
+def _s2_lacks_every_paper(router: respx.MockRouter) -> None:
+    router.post(f"{S2_BASE}/paper/batch").mock(
+        return_value=httpx.Response(200, json=[None])
+    )
+    router.get(url__startswith=f"{S2_BASE}/paper/").mock(
+        return_value=httpx.Response(404)
+    )
+
+
+async def test_citation_graph_seed_s2_lacks_is_not_found_with_the_hint(
+    mcp: FastMCP,
+) -> None:
+    """A 404 on the seed is S2's answer that it lacks it, not a partial walk."""
+    with respx.mock(assert_all_called=False) as router:
+        _s2_lacks_every_paper(router)
+        router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "get_citation_graph", {"seed_ids": [NATURE_DOI]}
+            )
+    data = json.loads(result.content[0].text)
+    assert data["error"] == "not_found"
+    assert data["identifier"] == NATURE_DOI
+    assert "'Deep learning' (2015)" in data["hint"]
+
+
+async def test_citation_graph_walks_the_seeds_s2_holds_and_names_the_rest(
+    mcp: FastMCP,
+) -> None:
+    with respx.mock(assert_all_called=False) as router:
+        router.post(f"{S2_BASE}/paper/batch").mock(
+            return_value=httpx.Response(200, json=[{"paperId": "p1"}, None])
+        )
+        router.get(f"{S2_BASE}/paper/p1/citations").mock(
+            return_value=httpx.Response(
+                200,
+                json={"data": [{"citingPaper": {"paperId": "c1", "title": "C"}}]},
+            )
+        )
+        router.get(f"{S2_BASE}/paper/{NATURE_DOI}/citations").mock(
+            return_value=httpx.Response(404)
+        )
+        router.get(nature_work_url()).mock(return_value=httpx.Response(404))
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "get_citation_graph", {"seed_ids": ["p1", NATURE_DOI]}
+            )
+    data = json.loads(result.content[0].text)
+    assert [n["id"] for n in data["nodes"]] == ["p1", "c1"]
+    assert data["not_found"] == [{"error": "not_found", "identifier": NATURE_DOI}]
+    assert data["stats"]["partial"] is False
+    assert "warning" not in data
+
+
+async def test_citation_graph_every_seed_s2_lacks_is_not_found(mcp: FastMCP) -> None:
+    with respx.mock(assert_all_called=False) as router:
+        router.post(f"{S2_BASE}/paper/batch").mock(
+            return_value=httpx.Response(200, json=[None, None])
+        )
+        router.get(url__startswith=f"{S2_BASE}/paper/").mock(
+            return_value=httpx.Response(404)
+        )
+        router.get(url__startswith=f"{OA_BASE}/works/").mock(
+            return_value=httpx.Response(404)
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "get_citation_graph", {"seed_ids": ["x1", "x2"]}
+            )
+    data = json.loads(result.content[0].text)
+    assert data == {
+        "error": "not_found",
+        "identifiers": ["x1", "x2"],
+        "not_found": [
+            {"error": "not_found", "identifier": "x1"},
+            {"error": "not_found", "identifier": "x2"},
+        ],
+    }
+
+
+async def test_bridge_source_s2_lacks_is_not_found_with_the_hint(
+    mcp: FastMCP,
+) -> None:
+    with respx.mock(assert_all_called=False) as router:
+        _s2_lacks_every_paper(router)
+        router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "find_bridge_papers", {"source_id": NATURE_DOI, "target_id": "p2"}
+            )
+    data = json.loads(result.content[0].text)
+    assert data["error"] == "not_found"
+    assert data["identifier"] == NATURE_DOI
+    assert "Deep learning" in data["hint"]
+
+
+async def test_hint_covers_an_arxiv_id_openalex_knows(mcp: FastMCP) -> None:
+    with respx.mock(assert_all_called=False) as router:
+        router.get(f"{S2_BASE}/paper/ARXIV:1706.03762/references").mock(
+            return_value=httpx.Response(404)
+        )
+        router.get(attention_work_url()).mock(
+            return_value=httpx.Response(200, json=attention_work())
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "get_references", {"identifier": "ARXIV:1706.03762"}
+            )
+    data = json.loads(result.content[0].text)
+    assert "'Attention Is All You Need' (2017)" in data["hint"]
+
+
+async def test_citation_graph_seed_lacked_both_ways_is_listed_once(
+    mcp: FastMCP,
+) -> None:
+    with respx.mock(assert_all_called=False) as router:
+        _s2_lacks_every_paper(router)
+        router.get(nature_work_url()).mock(return_value=httpx.Response(404))
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "get_citation_graph",
+                {"seed_ids": [NATURE_DOI], "direction": "both"},
+            )
+    data = json.loads(result.content[0].text)
+    assert data == {"error": "not_found", "identifier": NATURE_DOI}
+
+
+async def test_seed_answering_one_direction_is_walked_not_dropped(
+    mcp: FastMCP,
+) -> None:
+    """A 404 one way and edges the other way is a partial walk, not absence."""
+    with respx.mock(assert_all_called=False) as router:
+        router.post(f"{S2_BASE}/paper/batch").mock(
+            return_value=httpx.Response(200, json=[{"paperId": "p1"}])
+        )
+        router.get(f"{S2_BASE}/paper/p1/citations").mock(
+            return_value=httpx.Response(404)
+        )
+        router.get(f"{S2_BASE}/paper/p1/references").mock(
+            return_value=httpx.Response(
+                200, json={"data": [{"citedPaper": {"paperId": "r1", "title": "R"}}]}
+            )
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "get_citation_graph", {"seed_ids": ["p1"], "direction": "both"}
+            )
+    data = json.loads(result.content[0].text)
+    assert [n["id"] for n in data["nodes"]] == ["p1", "r1"]
+    assert "not_found" not in data
+    assert data["stats"]["partial"] is True
+
+
+async def test_bridge_source_answering_one_direction_is_searched(
+    mcp: FastMCP,
+) -> None:
+    """A 404 one way and neighbours the other way is not absence."""
+    with respx.mock(assert_all_called=False) as router:
+        router.get(f"{S2_BASE}/paper/s1/references").mock(
+            return_value=httpx.Response(404)
+        )
+        router.get(f"{S2_BASE}/paper/s1/citations").mock(
+            return_value=httpx.Response(
+                200, json={"data": [{"citingPaper": {"paperId": "t1"}}]}
+            )
+        )
+        router.post(f"{S2_BASE}/paper/batch").mock(
+            return_value=httpx.Response(
+                200, json=[{"paperId": "s1"}, {"paperId": "t1"}]
+            )
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "find_bridge_papers", {"source_id": "s1", "target_id": "t1"}
+            )
+    data = json.loads(result.content[0].text)
+    assert data["found"] is True
+    assert data["partial"] is True
