@@ -134,8 +134,14 @@ existing pages cover the work object's fields
   returned 200 and W2626778328, but `x-ratelimit-credits-used: 1`, although
   the docs call every singleton free and the `doi:` and `pmid:` singletons in
   the same run showed 0; the probe report's "0 credits" for it is wrong]
-  Whether the `arxiv:` form is billed as a list call is [unverified]; a second
-  call would show whether it was a one-off.
+  The `arxiv:` form is billed as a list call: with a key, `works/arxiv:1706.03762`
+  and `works/arxiv:2305.18290` each cost 1 credit, while `works/doi:10.1038/nature14539`
+  in the same run cost 0. [observed: 2026-12-10, keyed, `x-ratelimit-credits-used`
+  of each response; `/rate-limit` lists `singleton` at 0 credits, so OpenAlex
+  bills the `arxiv:` form as something other than a singleton]
+- The work carries the arXiv id itself, as `ids.arxiv`
+  (`https://arxiv.org/abs/1706.03762` for W2626778328), beside an arXiv
+  location. [observed: 2026-12-10, `works/arxiv:1706.03762?select=id,doi,ids,locations`]
 - A work can carry several DOIs; the `doi` filter and `/works/doi:...` match
   the work's own DOI or any location's DOI, so a preprint DOI finds the
   published work. [source: dois]

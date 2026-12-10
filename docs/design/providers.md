@@ -132,7 +132,7 @@ differ on both.
 | Capability | Inputs | `s2` | `openalex` | `crossref` | Tools today |
 |---|---|---|---|---|---|
 | `paper.lookup` | DOI | yes | yes, free | yes, Crossref DOIs only (DataCite DOIs 404) | `get_paper`, `enrich_paper`, `fetch_paper_pdf`, `fetch_and_convert`, `create_upload_link` |
-| `paper.lookup` | arXiv, PMID, PMCID | yes | yes, free (`arxiv:` cost unverified) | no | `get_paper`, `fetch_paper_pdf`, `fetch_and_convert`, `create_upload_link` |
+| `paper.lookup` | arXiv, PMID, PMCID | yes | yes; PMID free, `arxiv:` 1 credit, so that capability declares cost `list`; PMCID cost not measured | no | `get_paper`, `fetch_paper_pdf`, `fetch_and_convert`, `create_upload_link` |
 | `paper.lookup` | S2 id, CorpusId, ACM, ACL, DBLP | yes | no | no | `get_paper` |
 | `paper.lookup` | OpenAlex id | no | yes, free | no | none (new input) |
 | `paper.lookup.batch` | DOIs | yes, `/paper/batch` | yes, 100 DOIs for 1 credit | yes, list call at 1/s public | `batch_resolve`, `generate_citations` |
@@ -249,7 +249,7 @@ Health only skips providers (step 2), it does not reorder them.
 
 | Capability | Route | Why |
 |---|---|---|
-| `paper.lookup` (DOI, arXiv, PMID, PMCID) | `openalex`, `s2`, `crossref` | an OpenAlex single-entity get is free with or without a key and found 12 of 12 test papers; S2 10, Crossref 10 [evidenced: #926] |
+| `paper.lookup` (DOI, arXiv, PMID, PMCID) | `openalex`, `s2`, `crossref` | an OpenAlex DOI or PMID get is free with or without a key (an `arxiv:` get costs 1 credit) and found 12 of 12 test papers; S2 10, Crossref 10 [evidenced: #926] |
 | `paper.lookup` (S2-only kinds) | `s2` | no other provider accepts them |
 | `paper.lookup.batch` | `openalex`, `s2` | 1 credit per 100 DOIs; S2 `/paper/batch` takes the rest; Crossref's list pool is 1/s public |
 | `paper.search.known_item` | `s2` if keyed, `crossref`, `openalex` if keyed | Crossref costs no credits; OpenAlex spends 10 |
@@ -268,13 +268,16 @@ could afford **[evidenced: openalex-auth]**. A keyed S2 still throttles
 **[evidenced: #920, production 429s on 2026-12-09]**, so OpenAlex stays second
 and step 2 skips S2 while it cools down.
 
-**[stated]** The account holder has an OpenAlex key for production.
 **[evidenced: `docker inspect ai-scholar-mcp`, variable names only,
-2026-12-10]** The running container does not set
-`SCHOLAR_MCP_OPENALEX_API_KEY` yet; it sets only the S2 key and the contact
-email. So today production would get the S2-first swap above. Once the key is
-passed, it gets the routes in the table, including OpenAlex for topical
-search.
+2026-12-10]** Production sets `SCHOLAR_MCP_OPENALEX_API_KEY` since its restart
+at 12:52 UTC that day, so it gets the routes in the table, including OpenAlex
+for topical search. **[observed: `GET /rate-limit` with that key,
+2026-12-10]** The key has the free $1 a day (10,000 credits), 30 requests per
+second, and a prepaid balance of about $9.89 (98,930 credits) that expires on
+2027-02-28 and is drawn after the free dollar. The reserve in
+[OpenAlex budget](#openalex-budget) guards the free daily dollar; how much of
+the prepaid balance searches may spend is the operator's choice and is not
+designed here.
 
 ### The override
 
@@ -457,7 +460,8 @@ working, and the routes table grows one capability at a time.
   the kind markdown-vault-mcp has, is an idea the account holder is weighing
   as another way to get a short summary when S2's TLDR is missing. It would
   be a tool of its own, not a provider capability, and is not part of this
-  design.
+  design. Filed as
+  [#933](https://github.com/pvliesdonk/scholar-mcp/issues/933).
 - **[derived]** Querying several providers at once and merging their lists.
 
 ## Slices for refinement
@@ -465,9 +469,9 @@ working, and the routes table grows one capability at a time.
 **[derived]** Each slice is one behaviour, sized to the PR rule. Slice 2 is
 the thin vertical one that proves the routing rule against #920's Done when.
 
-1. **Record parity.** `work_to_paper` maps `externalIds.ArXiv` (from the
-   work's arXiv DOI or location; how reliably OpenAlex exposes it is
-   **[unverified]**), `journal`, `publicationVenue` and `publicationTypes`.
+1. **Record parity.** `work_to_paper` maps `externalIds.ArXiv` from the
+   work's `ids.arxiv` **[observed: W2626778328, 2026-12-10]**, plus `journal`,
+   `publicationVenue` and `publicationTypes`.
    No routing changes.
 2. **Registry core and DOI lookup.** The registry, the provider protocol and
    the outcome types, written for any record kind. Provider declarations for
@@ -509,12 +513,9 @@ record's name to that answer for the two graph tools #923 did not cover.
 
 ## Open, not blocking approval
 
-- The cost of an `arxiv:` singleton: one probe showed 1 credit where the docs
-  say free **[unverified: openalex-search-and-graph §1]**. If it is billed,
-  arXiv lookup drops to cost `list`; the route does not change.
 - The reserve figure (10%) and the 1-hour threshold for treating a reasonless
   429 as a spent budget are guesses to tune in slice 8.
-- The `[unverified]` OpenAlex behaviours (the `arxiv:` cost, whether a
-  single-entity get answers after the daily budget is spent) can be settled
-  with the production key once it is passed to the server. Each takes one
-  request that stops on a 429.
+- Whether a single-entity get still answers once the daily budget is spent
+  stays **[unverified]**. Settling it would mean spending the day's budget,
+  so it waits for the first time production runs out. With the prepaid
+  balance drawn after the free dollar, that may not happen before 2027-02-28.
