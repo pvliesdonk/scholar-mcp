@@ -107,6 +107,10 @@ incomplete: a missing node or edge is unknown, not absent. This is
 distinct from ``stats.truncated``, which means ``max_nodes`` stopped an
 otherwise successful walk.
 
+A seed Semantic Scholar does not hold is left out of the graph and
+listed under ``not_found``; when no seed is held, the answer is
+``not_found`` alone.
+
 **Parameters**
 
 | Name | Type | Default | Description |
@@ -126,7 +130,11 @@ JSON ``{"nodes": [...], "edges": [...], "stats": {...}}``, where
 ``stats`` carries ``total_nodes``, ``total_edges``,
 ``depth_reached``, ``truncated``, ``partial`` and
 ``failed_requests``. A ``warning`` key joins the top level when
-``partial`` is true.
+``partial`` is true, and ``not_found`` lists the seeds Semantic
+Scholar does not hold, each ``{"error": "not_found", "identifier"}``
+with a ``hint`` when OpenAlex knows the paper. When it holds none,
+the answer is that one entry, or for several seeds
+``{"error": "not_found", "identifiers": [...], "not_found": [...]}``.
 
 <!-- DOMAIN-EXAMPLE-get_citation_graph-START -->
 A response looks like:
@@ -175,7 +183,8 @@ A failed upstream request does not abort the search. When one happens,
 ``partial`` is true, ``failed_requests`` counts them, and a ``warning``
 key explains what was not fetched. A partial ``{"found": false}`` is not
 evidence that no path exists, and a partial ``{"found": true}`` path is
-not guaranteed to be the shortest one.
+not guaranteed to be the shortest one. A source Semantic Scholar does
+not hold answers ``not_found``.
 
 **Parameters**
 
@@ -190,7 +199,9 @@ not guaranteed to be the shortest one.
 
 JSON ``{"found": true, "path": [...]}`` or ``{"found": false}``,
 either way carrying ``partial`` and ``failed_requests``. A
-``warning`` key joins them when ``partial`` is true.
+``warning`` key joins them when ``partial`` is true. A source
+Semantic Scholar does not hold answers ``{"error": "not_found",
+"identifier": ...}``, with a ``hint`` when OpenAlex knows the paper.
 
 <!-- DOMAIN-EXAMPLE-find_bridge_papers-START -->
 A response looks like:

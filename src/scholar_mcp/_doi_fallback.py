@@ -9,8 +9,8 @@ S2 requests.
 :func:`openalex_lookup` serves ``get_paper``'s OpenAlex provider and takes an
 arXiv id, a PMID, a PMCID and an OpenAlex work id besides a DOI (#941).
 :func:`openalex_batch` looks many of them up for ``batch_resolve`` and
-``generate_citations`` (#942). :func:`openalex_paper` stays DOI-only for the
-graph tools.
+``generate_citations`` (#942), and the graph tools name the paper
+:func:`openalex_lookup` finds when Semantic Scholar lacks one (#922).
 """
 
 from __future__ import annotations
@@ -117,9 +117,9 @@ async def openalex_lookup(
 ) -> dict[str, Any] | None:
     """Return the OpenAlex record for any identifier OpenAlex can look up.
 
-    Unlike :func:`openalex_paper`, it takes an arXiv id, a PMID, a PMCID and
-    an OpenAlex work id as well as a DOI, and an error status OpenAlex
-    answers is raised rather than read as absence.
+    It takes an arXiv id, a PMID, a PMCID and an OpenAlex work id as well as
+    a DOI, and an error status OpenAlex answers is raised rather than read
+    as absence.
 
     Args:
         identifier: What the caller passed.
@@ -294,51 +294,3 @@ async def _look_up_alone(
                 out[i] = exc
 
     await asyncio.gather(*(one(i) for i in positions))
-
-
-async def openalex_work(doi: str, service: Service) -> dict[str, Any] | None:
-    """Return the OpenAlex work for *doi*, from the shared cache when held.
-
-    Args:
-        doi: The DOI, without a ``https://doi.org/`` prefix.
-        service: Injected service.
-
-    Returns:
-        The work, or None when OpenAlex has none.
-
-    Raises:
-        OpenAlexRefusedError: When OpenAlex throttles or rejects the request.
-    """
-    work = await service.cache.get_openalex(doi)
-    if work is None:
-        work = await service.openalex.get_by_doi(doi)
-        if work is not None:
-            await service.cache.set_openalex(doi, work)
-    return work
-
-
-async def openalex_paper(
-    identifier: str, fields: str, service: Service
-) -> dict[str, Any] | None:
-    """Return the OpenAlex record for the DOI an identifier names.
-
-    Args:
-        identifier: What the caller passed.
-        fields: The S2 field set the record is mapped onto.
-        service: Injected service.
-
-    Returns:
-        The S2-shaped record with ``source: "openalex"`` and a null
-        ``paperId``; None when *identifier* names no DOI or OpenAlex does not
-        know it.
-
-    Raises:
-        OpenAlexRefusedError: When OpenAlex throttles or rejects the request.
-    """
-    doi = doi_of(identifier)
-    if doi is None:
-        return None
-    work = await openalex_work(doi, service)
-    if work is None:
-        return None
-    return {**work_to_paper(work, fields), "source": "openalex"}

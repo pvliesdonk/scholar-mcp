@@ -50,13 +50,18 @@ read through the cache `batch_resolve` already shares.
   bridge") was drafted and parked: for the case that prompted it, every S2
   match is a stub, so the bridge would have returned a worse record than
   OpenAlex's. Revisit it when a DOI turns up whose S2 record is a full one.
-- `get_citation_graph` and `find_bridge_papers` keep their plain
-  `not_found`.
+- `get_citation_graph` and `find_bridge_papers` kept their plain
+  `not_found` here. #922 found they had none: a seed S2 lacks came back as
+  a partial walk whose warning called the paper "unknown, not absent". A
+  seed's own 404 now ends as `not_found` with the hint, through
+  `openalex_lookup`, so the hint covers arXiv ids, PMIDs, PMCIDs and
+  OpenAlex ids as well as DOIs. A 404 deeper in a walk stays a partial
+  failure.
 
 ## Code
 
-- `scholar_mcp._doi_fallback`: `doi_of`, `openalex_work` (moved from
-  `_tools_utility`) and `openalex_paper`.
+- `scholar_mcp._doi_fallback`: `doi_of`, and `openalex_lookup`, which
+  replaced `openalex_work` and `openalex_paper` (#941, #922).
 - Tests: `tests/test_doi_fallback.py`, and the `#486` tests in
   `tests/test_tools_search.py`, `tests/test_tools_citation.py` and
   `tests/test_tools_graph.py`.

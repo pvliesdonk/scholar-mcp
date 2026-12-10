@@ -14,7 +14,7 @@ import httpx
 from fastmcp import FastMCP
 from fastmcp.dependencies import Depends
 
-from ._doi_fallback import openalex_paper
+from ._doi_fallback import openalex_lookup
 from ._openalex_client import OpenAlexRefusedError
 from ._s2_client import (
     FIELD_SETS,
@@ -166,8 +166,9 @@ def _with_partial(
 async def _not_found(identifier: str, service: Service) -> dict[str, Any]:
     """Say Semantic Scholar has no paper under *identifier*, and what else to try.
 
-    For a DOI OpenAlex knows (#486), the payload carries a ``hint`` naming
-    the paper and pointing at ``get_paper``, which returns OpenAlex's record.
+    For a DOI, arXiv id, PMID, PMCID or OpenAlex id OpenAlex knows (#486,
+    #922), the payload carries a ``hint`` naming the paper and pointing at
+    ``get_paper``, which returns OpenAlex's record.
 
     Args:
         identifier: What the caller passed.
@@ -175,19 +176,20 @@ async def _not_found(identifier: str, service: Service) -> dict[str, Any]:
 
     Returns:
         ``{"error": "not_found", "identifier": ...}``, plus ``hint`` when
-        OpenAlex knows the DOI and the paper's title.
+        OpenAlex knows the paper and its title.
     """
     payload: dict[str, Any] = {"error": "not_found", "identifier": identifier}
     try:
-        known = await openalex_paper(identifier, "title,year", service)
-    except OpenAlexRefusedError:
+        known = await openalex_lookup(identifier, "title,year", service)
+    except (OpenAlexRefusedError, httpx.HTTPError):
         # The hint is optional; the not_found answer stands without it.
         logger.debug("openalex_hint_skipped identifier=%s", identifier, exc_info=True)
         return payload
     if known is not None and known.get("title"):
         year = f" ({known['year']})" if known.get("year") else ""
         payload["hint"] = (
-            f"Semantic Scholar has no paper under this DOI, but OpenAlex knows it "
+            f"Semantic Scholar has no paper under this identifier, but OpenAlex "
+            f"knows it "
             f"as '{known['title']}'{year}. get_paper returns that record."
         )
     return payload
@@ -655,6 +657,7 @@ class _Walk:
         depth_reached: Deepest hop actually expanded.
         truncated: True when ``max_nodes`` stopped the walk early.
         failures: Upstream requests the walk absorbed instead of aborting.
+        unknown_seeds: Seeds Semantic Scholar answered 404 for, in order.
     """
 
     nodes: dict[str, dict[str, object]]
@@ -662,6 +665,29 @@ class _Walk:
     depth_reached: int
     truncated: bool
     failures: list[_UpstreamFailure]
+    unknown_seeds: list[str]
+
+
+def _absorb(
+    failure: _UpstreamFailure,
+    paper_id: str,
+    depth: int,
+    walk_failures: tuple[list[_UpstreamFailure], list[str]],
+) -> None:
+    """Record a failed expansion: a seed's own 404 says S2 lacks the seed.
+
+    Args:
+        failure: The expansion's upstream failure.
+        paper_id: The node being expanded.
+        depth: Its depth; seeds are at 0.
+        walk_failures: The walk's failures and its unknown seeds, in place.
+    """
+    failures, unknown = walk_failures
+    if depth == 0 and failure.status == 404:
+        if paper_id not in unknown:
+            unknown.append(paper_id)
+    else:
+        failures.append(failure)
 
 
 async def _walk_graph(
@@ -692,6 +718,7 @@ async def _walk_graph(
     visited: set[str] = set(seeds)
     depth_reached = 0
     failures: list[_UpstreamFailure] = []
+    unknown: list[str] = []
 
     while queue:
         paper_id, current_depth = queue.popleft()
@@ -706,25 +733,52 @@ async def _walk_graph(
             )
             found += citing
             if failure:
-                failures.append(failure)
+                _absorb(failure, paper_id, current_depth, (failures, unknown))
         if direction in ("references", "both"):
             cited, failure = await _expand_references(service, paper_id, filters)
             found += cited
             if failure:
-                failures.append(failure)
+                _absorb(failure, paper_id, current_depth, (failures, unknown))
 
         for pid, node, edge in found:
             edges.append(edge)
             if len(nodes) >= max_nodes:
-                return _Walk(
-                    nodes, edges, depth_reached, truncated=True, failures=failures
-                )
+                return _Walk(nodes, edges, depth_reached, True, failures, unknown)
             nodes.setdefault(pid, node)
             if pid not in visited:
                 visited.add(pid)
                 queue.append((pid, current_depth + 1))
 
-    return _Walk(nodes, edges, depth_reached, truncated=False, failures=failures)
+    return _Walk(nodes, edges, depth_reached, False, failures, unknown)
+
+
+async def _unknown_seeds_answer(
+    walk: _Walk, seed_count: int, service: Service
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+    """Say which seeds Semantic Scholar lacks, dropping them from the graph.
+
+    Args:
+        walk: The finished walk; its unknown seeds leave ``walk.nodes``.
+        seed_count: How many seeds the walk started from.
+        service: Injected service.
+
+    Returns:
+        The whole answer when every seed is unknown, else None; and one
+        :func:`_not_found` payload per unknown seed.
+    """
+    unknown = [await _not_found(seed, service) for seed in walk.unknown_seeds]
+    for seed in walk.unknown_seeds:
+        walk.nodes.pop(seed, None)
+    if not unknown or len(unknown) < seed_count:
+        return None, unknown
+    if len(unknown) == 1:
+        return unknown[0], unknown
+    answer = {
+        "error": "not_found",
+        "identifiers": list(walk.unknown_seeds),
+        "not_found": unknown,
+    }
+    return answer, unknown
 
 
 async def get_citation_graph(
@@ -757,6 +811,10 @@ async def get_citation_graph(
     distinct from ``stats.truncated``, which means ``max_nodes`` stopped an
     otherwise successful walk.
 
+    A seed Semantic Scholar does not hold is left out of the graph and
+    listed under ``not_found``; when no seed is held, the answer is
+    ``not_found`` alone.
+
     Args:
         seed_ids: 1-10 paper identifiers to start from.
         direction: Expand via citations, references, or both.
@@ -780,7 +838,11 @@ async def get_citation_graph(
         ``stats`` carries ``total_nodes``, ``total_edges``,
         ``depth_reached``, ``truncated``, ``partial`` and
         ``failed_requests``. A ``warning`` key joins the top level when
-        ``partial`` is true.
+        ``partial`` is true, and ``not_found`` lists the seeds Semantic
+        Scholar does not hold, each ``{"error": "not_found", "identifier"}``
+        with a ``hint`` when OpenAlex knows the paper. When it holds none,
+        the answer is that one entry, or for several seeds
+        ``{"error": "not_found", "identifiers": [...], "not_found": [...]}``.
     """
     clamped_depth = max(1, min(depth, 3))
 
@@ -819,6 +881,9 @@ async def get_citation_graph(
                 fetch_limit=500 if has_client_filters else 50,
             ),
         )
+        answer, unknown = await _unknown_seeds_answer(walk, len(seeds), service)
+        if answer is not None:
+            return answer
 
         node_list = list(walk.nodes.values())[:max_nodes]
         node_ids = {n["id"] for n in node_list}
@@ -842,6 +907,8 @@ async def get_citation_graph(
                 **_partial_signal(failures),
             },
         }
+        if unknown:
+            result["not_found"] = unknown
         if failures:
             result["warning"] = _partial_warning(failures)
         return result
@@ -956,6 +1023,11 @@ async def _path_records(
     return [records[pid] or {"paperId": pid} for pid in path], failure
 
 
+def _all_not_found(failures: list[_UpstreamFailure]) -> bool:
+    """Whether every request for a paper's neighbours answered 404."""
+    return bool(failures) and all(f.status == 404 for f in failures)
+
+
 async def find_bridge_papers(
     source_id: str,
     target_id: str,
@@ -979,7 +1051,8 @@ async def find_bridge_papers(
     ``partial`` is true, ``failed_requests`` counts them, and a ``warning``
     key explains what was not fetched. A partial ``{"found": false}`` is not
     evidence that no path exists, and a partial ``{"found": true}`` path is
-    not guaranteed to be the shortest one.
+    not guaranteed to be the shortest one. A source Semantic Scholar does
+    not hold answers ``not_found``.
 
     Args:
         source_id: Starting paper S2 ID.
@@ -990,7 +1063,9 @@ async def find_bridge_papers(
     Returns:
         JSON ``{"found": true, "path": [...]}`` or ``{"found": false}``,
         either way carrying ``partial`` and ``failed_requests``. A
-        ``warning`` key joins them when ``partial`` is true.
+        ``warning`` key joins them when ``partial`` is true. A source
+        Semantic Scholar does not hold answers ``{"error": "not_found",
+        "identifier": ...}``, with a ``hint`` when OpenAlex knows the paper.
     """
 
     async def _execute() -> dict[str, Any]:
@@ -1004,6 +1079,8 @@ async def find_bridge_papers(
                 continue
 
             neighbours, hop_failures = await _neighbours(service, current_id, direction)
+            if current_id == source_id and _all_not_found(hop_failures):
+                return await _not_found(source_id, service)
             failures += hop_failures
             for neighbour_id in neighbours:
                 if neighbour_id == target_id:

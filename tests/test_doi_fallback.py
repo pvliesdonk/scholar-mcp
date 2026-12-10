@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from scholar_mcp._doi_fallback import doi_of, openalex_paper
-from scholar_mcp.domain import Service
+from scholar_mcp._doi_fallback import doi_of
 
 
 @pytest.mark.parametrize(
@@ -22,8 +21,3 @@ from scholar_mcp.domain import Service
 )
 def test_doi_of(identifier: str, expected: str | None) -> None:
     assert doi_of(identifier) == expected
-
-
-async def test_openalex_paper_skips_a_non_doi(service: Service) -> None:
-    """An identifier that names no DOI makes no OpenAlex request."""
-    assert await openalex_paper("ARXIV:1810.04805", "title", service) is None

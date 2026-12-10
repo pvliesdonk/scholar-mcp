@@ -137,6 +137,8 @@ before reading anything into its shape. A partial graph tells you what was
 found, not what exists, so an absent edge means the answer is unknown rather
 than negative.
 
+A seed Semantic Scholar doesn't hold is not a gap in the walk. It is left out of the graph and listed under a top-level `not_found` key, each entry `{"error": "not_found", "identifier": ...}`. When OpenAlex knows the paper, the entry adds a `hint` with its title and year, and `get_paper` returns OpenAlex's record of it. If Semantic Scholar holds none of the seeds, the whole answer is `not_found`.
+
 `truncated` and `partial` answer different questions. `truncated` means the walk succeeded and `max_nodes` stopped it; `partial` means part of the walk never happened.
 
 ## Bridge papers
@@ -169,7 +171,7 @@ The response includes the full path with metadata for each paper:
 }
 ```
 
-Every response also carries `"partial"` and `"failed_requests"`. When an upstream request fails, `partial` is `true` and a `warning` key names the statuses involved. A partial `{"found": false}` is not evidence that no path exists, and a partial `{"found": true}` path is not guaranteed to be the shortest one.
+Every response also carries `"partial"` and `"failed_requests"`. When an upstream request fails, `partial` is `true` and a `warning` key names the statuses involved. A partial `{"found": false}` is not evidence that no path exists, and a partial `{"found": true}` path is not guaranteed to be the shortest one. A source Semantic Scholar doesn't hold answers `not_found`, with the same `hint` as `get_citation_graph`.
 
 ### Tips
 
