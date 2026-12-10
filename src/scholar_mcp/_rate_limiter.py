@@ -61,6 +61,8 @@ class RateLimiter:
     _last: float = field(default=0.0, init=False)
     _cooldown_until: float = field(default=0.0, init=False)
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False)
+    _throttles: int = field(default=0, init=False)
+    _throttle_hold_until: float = field(default=0.0, init=False)
 
     async def acquire(self, *, fail_on_cooldown: bool = False) -> None:
         """Wait for both spacing and the latest shared cooldown.
@@ -112,12 +114,39 @@ class RateLimiter:
         until = asyncio.get_running_loop().time() + seconds
         self._cooldown_until = max(self._cooldown_until, until)
 
+    def throttled(self, started: float, base: float, cap: float) -> None:
+        """Hold later requests after a 429, longer for each throttle in a row.
+
+        Each throttle doubles the hold, from *base* up to *cap*, until
+        :meth:`answered` resets the count. A 429 for a request that started
+        before the last hold ran out is the same throttle, answered by
+        several requests in flight, and does not lengthen the hold.
+
+        Args:
+            started: Loop time at which the refused request was sent.
+            base: The first hold, in seconds.
+            cap: The longest hold, in seconds.
+        """
+        if started < self._throttle_hold_until:
+            return
+        hold = min(base * 2 ** min(self._throttles, 16), cap)
+        self._throttles += 1
+        self.cooldown(hold)
+        self._throttle_hold_until = self._cooldown_until
+
+    def answered(self) -> None:
+        """Note an answer other than a 429, so the next throttle starts short."""
+        self._throttles = 0
+
 
 _S2_MAX_RETRIES = 3
 """Attempts after the first failure when retrying a 429."""
 
 _S2_BASE_DELAY_S = 1.0
 """First backoff wait in seconds; doubled on each subsequent retry."""
+
+_S2_MAX_DELAY_S = 60.0
+"""Longest backoff wait in seconds, for a retry and a single try alike."""
 
 
 async def with_s2_retry(
@@ -156,13 +185,17 @@ async def with_s2_retry(
     while True:
         await _acquire_within_deadline(limiter, context)
         try:
-            return await coro_func()
+            result = await coro_func()
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code != 429:
+                limiter.answered()
                 raise
             if _back_off(limiter, context, attempt, retries, delay_base):
                 raise
             attempt += 1
+        else:
+            limiter.answered()
+            return result
 
 
 async def _acquire_within_deadline(
@@ -211,7 +244,7 @@ def _back_off(
     Returns:
         True when a direct call has used up its retries and should re-raise.
     """
-    wait = min(delay_base * (2 ** min(attempt, 16)), 60.0)
+    wait = min(delay_base * (2 ** min(attempt, 16)), _S2_MAX_DELAY_S)
     limiter.cooldown(wait)
     if context is not None:
         context.notify(wait)
@@ -239,7 +272,9 @@ async def with_s2_try_once(
     for its turn, raises :class:`RateLimitedError` without a request. Its
     callers want an answer now or none: the keepalive probe, the PDF tools'
     bounded lookup, and a provider asked before the last in a route (#940).
-    A 429 still delays later requests through the limiter.
+    A 429 still delays later requests through the limiter, for longer with
+    each throttle in a row (#960), so a run of single tries spends less of
+    the shared budget while S2 keeps refusing.
 
     Args:
         coro_func: Zero-argument async callable to invoke.
@@ -254,10 +289,14 @@ async def with_s2_try_once(
         httpx.HTTPStatusError: For non-429 HTTP errors.
     """
     await limiter.acquire(fail_on_cooldown=True)
+    started = asyncio.get_running_loop().time()
     try:
-        return await coro_func()
+        result = await coro_func()
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code == 429:
-            limiter.cooldown(_S2_BASE_DELAY_S)
+            limiter.throttled(started, _S2_BASE_DELAY_S, _S2_MAX_DELAY_S)
             raise RateLimitedError() from exc
+        limiter.answered()
         raise
+    limiter.answered()
+    return result

@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 
 import httpx
 import pytest
@@ -140,3 +141,117 @@ async def test_acquire_fails_fast_on_a_cooldown_started_while_it_waits() -> None
 
 async def test_cooldown_remaining_is_zero_without_a_cooldown() -> None:
     assert RateLimiter(delay=0.0).cooldown_remaining() == 0.0
+
+
+# --- A throttle in a row holds longer (#960) ---
+
+
+def _status(code: int) -> httpx.HTTPStatusError:
+    return httpx.HTTPStatusError(
+        "refused",
+        request=httpx.Request("GET", "http://x"),
+        response=httpx.Response(code),
+    )
+
+
+async def _refused() -> None:
+    raise _status(429)
+
+
+async def _hold_ends(limiter: RateLimiter) -> None:
+    # A margin, so the try is sent rather than refused by the hold itself.
+    await asyncio.sleep(limiter.cooldown_remaining() + 0.005)
+
+
+async def _try_until_refused(limiter: RateLimiter) -> float:
+    """Wait out the hold, send one refused try, and return the new hold."""
+    await _hold_ends(limiter)
+    with pytest.raises(RateLimitedError):
+        await with_s2_try_once(_refused, limiter)
+    return limiter.cooldown_remaining()
+
+
+@pytest.fixture
+def short_ladder(monkeypatch: pytest.MonkeyPatch) -> None:
+    from scholar_mcp import _rate_limiter
+
+    monkeypatch.setattr(_rate_limiter, "_S2_BASE_DELAY_S", 0.02)
+    monkeypatch.setattr(_rate_limiter, "_S2_MAX_DELAY_S", 0.06)
+
+
+@pytest.mark.usefixtures("short_ladder")
+async def test_each_throttle_in_a_row_doubles_the_hold_up_to_the_cap() -> None:
+    limiter = RateLimiter(delay=0.0)
+    holds = [await _try_until_refused(limiter) for _ in range(4)]
+    assert 0.01 < holds[0] <= 0.02
+    assert 0.03 < holds[1] <= 0.04
+    assert 0.05 < holds[2] <= 0.06
+    assert 0.05 < holds[3] <= 0.06
+
+
+@pytest.mark.usefixtures("short_ladder")
+async def test_requests_in_flight_together_are_one_throttle() -> None:
+    limiter = RateLimiter(delay=0.0)
+    sent = asyncio.Event()
+    in_flight = 0
+
+    async def refused_together() -> None:
+        nonlocal in_flight
+        in_flight += 1
+        if in_flight == 3:
+            sent.set()
+        await sent.wait()
+        raise _status(429)
+
+    results = await asyncio.gather(
+        *(with_s2_try_once(refused_together, limiter) for _ in range(3)),
+        return_exceptions=True,
+    )
+    assert all(isinstance(r, RateLimitedError) for r in results)
+    assert 0.01 < limiter.cooldown_remaining() <= 0.02
+    assert 0.03 < await _try_until_refused(limiter) <= 0.04
+
+
+@pytest.mark.usefixtures("short_ladder")
+@pytest.mark.parametrize("answer", [200, 404, 503], ids=["record", "absent", "5xx"])
+async def test_an_answer_from_s2_restarts_the_ladder(answer: int) -> None:
+    limiter = RateLimiter(delay=0.0)
+    await _try_until_refused(limiter)
+    await _try_until_refused(limiter)
+
+    async def answering() -> str:
+        if answer != 200:
+            raise _status(answer)
+        return "ok"
+
+    await _hold_ends(limiter)
+    with contextlib.suppress(httpx.HTTPStatusError):
+        await with_s2_try_once(answering, limiter)
+    assert 0.01 < await _try_until_refused(limiter) <= 0.02
+
+
+@pytest.mark.usefixtures("short_ladder")
+async def test_an_answer_on_the_waiting_path_restarts_the_ladder() -> None:
+    limiter = RateLimiter(delay=0.0)
+    await _try_until_refused(limiter)
+    await _try_until_refused(limiter)
+
+    async def ok() -> str:
+        return "ok"
+
+    assert await with_s2_retry(ok, limiter) == "ok"
+    assert 0.01 < await _try_until_refused(limiter) <= 0.02
+
+
+@pytest.mark.usefixtures("short_ladder")
+async def test_a_transport_error_leaves_the_ladder_where_it_was() -> None:
+    limiter = RateLimiter(delay=0.0)
+    await _try_until_refused(limiter)
+
+    async def unreachable() -> None:
+        raise httpx.ConnectError("down")
+
+    await _hold_ends(limiter)
+    with pytest.raises(httpx.ConnectError):
+        await with_s2_try_once(unreachable, limiter)
+    assert 0.03 < await _try_until_refused(limiter) <= 0.04

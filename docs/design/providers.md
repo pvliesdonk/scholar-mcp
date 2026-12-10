@@ -243,7 +243,14 @@ turn: under a throttle, many lookups queue on S2's spacing, and one 429
 would otherwise hold every one of them for the new cooldown. The keepalive
 probe and the PDF tools' bounded lookup, the other try-once callers, get the
 same rule. A 5xx or a connection failure refuses without starting the shared
-cooldown; only a 429 starts it. A refusal S2 never sent a status for (a
+cooldown; only a 429 starts it. **[evidenced: `RateLimiter.throttled`,
+#960]** The single try's cooldown starts at 1 s and doubles with each
+throttle in a row, up to the retry ladder's 60 s, so S2 stays skipped for
+longer the longer it keeps refusing. Requests in flight together when S2
+starts refusing count as one throttle. Any answer from S2 other than a 429
+(a record, a 404, a 5xx), on either path, restarts the count; a connection
+failure does not. No `Retry-After` is read, because S2 is not known to send
+one (semantic-scholar-api.md). A refusal S2 never sent a status for (a
 skip, no answer) reports `status: null`.
 
 Step 4 keeps today's behaviour for every S2-only capability, because S2 is
