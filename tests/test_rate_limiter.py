@@ -6,6 +6,7 @@ import pytest
 import respx
 
 from scholar_mcp._rate_limiter import (
+    FailureHold,
     RateLimitedError,
     RateLimiter,
     with_s2_retry,
@@ -255,3 +256,98 @@ async def test_a_transport_error_leaves_the_ladder_where_it_was() -> None:
     with pytest.raises(httpx.ConnectError):
         await with_s2_try_once(unreachable, limiter)
     assert 0.03 < await _try_until_refused(limiter) <= 0.04
+
+
+# --- A failing upstream is held, longer for each failure in a row (#959) ---
+
+
+@pytest.fixture
+def short_hold(monkeypatch: pytest.MonkeyPatch) -> None:
+    from scholar_mcp import _rate_limiter
+
+    monkeypatch.setattr(_rate_limiter, "_S2_FAILURE_HOLD_S", 0.02)
+    monkeypatch.setattr(_rate_limiter, "_S2_MAX_FAILURE_HOLD_S", 0.06)
+
+
+async def _fail_after_hold(hold: FailureHold) -> float:
+    await asyncio.sleep(hold.remaining() + 0.005)
+    hold.failed(asyncio.get_running_loop().time())
+    return hold.remaining()
+
+
+@pytest.mark.usefixtures("short_hold")
+async def test_each_failure_in_a_row_doubles_the_hold_up_to_the_cap() -> None:
+    hold = FailureHold()
+    assert not hold.holding()
+    holds = [await _fail_after_hold(hold) for _ in range(4)]
+    assert 0.01 < holds[0] <= 0.02
+    assert 0.03 < holds[1] <= 0.04
+    assert 0.05 < holds[2] <= 0.06
+    assert 0.05 < holds[3] <= 0.06
+
+
+@pytest.mark.usefixtures("short_hold")
+async def test_failures_of_requests_sent_together_are_one_failure() -> None:
+    hold = FailureHold()
+    sent = asyncio.get_running_loop().time()
+    for _ in range(3):
+        hold.failed(sent)
+    assert 0.01 < hold.remaining() <= 0.02
+
+
+@pytest.mark.usefixtures("short_hold")
+async def test_an_answer_ends_the_hold_and_the_count() -> None:
+    hold = FailureHold()
+    await _fail_after_hold(hold)
+    await _fail_after_hold(hold)
+    hold.answered()
+    assert not hold.holding()
+    assert 0.01 < await _fail_after_hold(hold) <= 0.02
+
+
+_OUTCOMES = {
+    "no-answer": (httpx.ConnectError("down"), True),
+    "5xx": (_status(503), True),
+    "404": (_status(404), False),
+    "429": (_status(429), False),
+    "record": (None, False),
+}
+
+
+async def _ask(
+    limiter: RateLimiter,
+    hold: FailureHold,
+    outcome: Exception | None,
+    *,
+    retrying: bool,
+) -> None:
+    async def call() -> str:
+        if outcome is not None:
+            raise outcome
+        return "ok"
+
+    with contextlib.suppress(httpx.HTTPError, RateLimitedError):
+        if retrying:
+            await with_s2_retry(call, limiter, max_retries=0, base_delay=0.0, hold=hold)
+        else:
+            await with_s2_try_once(call, limiter, hold=hold)
+
+
+@pytest.mark.parametrize("name", list(_OUTCOMES))
+@pytest.mark.parametrize("retrying", [False, True], ids=["try-once", "waiting"])
+async def test_only_a_5xx_or_no_answer_starts_the_hold(
+    name: str, retrying: bool
+) -> None:
+    outcome, held = _OUTCOMES[name]
+    hold = FailureHold()
+    await _ask(RateLimiter(delay=0.0), hold, outcome, retrying=retrying)
+    assert hold.holding() is held
+
+
+@pytest.mark.parametrize("name", ["404", "429", "record"])
+@pytest.mark.parametrize("retrying", [False, True], ids=["try-once", "waiting"])
+async def test_any_answer_ends_the_hold(name: str, retrying: bool) -> None:
+    hold = FailureHold()
+    hold.failed(asyncio.get_running_loop().time())
+    await _ask(RateLimiter(delay=0.0), hold, _OUTCOMES[name][0], retrying=retrying)
+    assert not hold.holding()

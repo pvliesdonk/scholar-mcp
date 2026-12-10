@@ -420,8 +420,8 @@ async def get_paper(
 async def _cached_paper(identifier: str, service: Service) -> dict[str, Any] | None:
     """Return the cached S2 record for *identifier*, or None.
 
-    Read before the route is asked, so a cached paper answers while S2
-    cools down, when the route skips S2 without asking it.
+    Read before the route is asked, so a cached paper answers while the
+    route skips S2 without asking it: in a cooldown, or a failure hold.
 
     Args:
         identifier: What the caller passed.
