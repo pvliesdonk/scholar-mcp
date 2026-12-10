@@ -1,4 +1,4 @@
-# Paper providers: a registry of sources and capabilities
+# Providers: a registry of upstream sources and their capabilities
 
 Status: **proposal, awaiting the account holder's approval** (design task
 [#930](https://github.com/pvliesdonk/scholar-mcp/issues/930), for epic
@@ -7,13 +7,21 @@ refinement [#921](https://github.com/pvliesdonk/scholar-mcp/issues/921)).
 Nothing here is built. Refinement cuts feature issues from the slices at the
 end once the decisions below are settled.
 
+The registry is not specific to papers. A provider is an upstream service,
+and it declares capabilities for any kind of record it serves: papers, books,
+standards or patents. Epic #920 needs paper capabilities only, so they are
+the only ones this design routes. The model leaves room for books, standards
+and patents to move onto the same registry in a later refactor, without
+reshaping it.
+
 Each statement carries its provenance, as in the
 [roadmap](roadmap.md): **[stated]** is the account holder's words,
 **[evidenced]** has a durable locator, **[derived]** is synthesis in this
 design. The three reference pages this rests on are `status: draft`; their
 `[unverified]` items stay unverified here.
 
-Inputs: the account holder's direction on #920 (2026-12-10), research
+Inputs: the account holder's direction on #920 (2026-12-10) and their review
+of the first draft on PR #932 (2026-12-10), research
 [#926](https://github.com/pvliesdonk/scholar-mcp/issues/926) and its verdict,
 and the references
 [OpenAlex search, lookup and citation graph](reference/openalex-search-and-graph.md),
@@ -25,48 +33,97 @@ and the references
 
 Each has a recommended default; the rest of the page assumes the default.
 
-1. **Failover is not waiting.** A route moves to its next provider without a
+1. **A provider has capabilities; it is not a "paper provider".** One
+   provider object stands for one upstream service and declares capabilities
+   namespaced by record kind (`paper.lookup`, later `book.lookup`). The
+   alternative, one provider class per record kind, is rejected: Crossref
+   already serves both paper DOIs and book chapters, and OpenAlex serves works
+   and authors. One upstream has one rate budget and one health, so it needs
+   one object. **[stated]** The account holder asked for the generalisation to
+   be built into the architecture now, even though only papers need it yet.
+   *Recommended: accept.*
+2. **Failover is not waiting.** A route moves to its next provider without a
    request when a provider is known to be throttled, and after a single
    refused request otherwise; no retry ladder runs before the next provider is
    asked. Only the last provider in a route keeps today's retry and deferral.
    *Recommended: accept.* This is the one sense of "fallback" the design
    keeps; #920 ruled out the other one, a fallback tried after S2's retries
    ran out.
-2. **OpenAlex answers lookups first by default**, because a lookup by
-   identifier costs OpenAlex nothing. The one exception is a deployment with
-   an S2 key and no OpenAlex key, where S2 goes first. S2 is also first for
-   the identifier kinds only S2 resolves. The cost: an OpenAlex-served
-   record has no S2 `paperId`, `tldr` or `fieldsOfStudy`. Slice 1 adds the
-   arXiv id and journal fields before OpenAlex goes first. *Recommended:
-   accept*; the operator override (decision 5) restores S2 first.
-3. **A record has one serving source; others only fill gaps.** The source
+3. **OpenAlex answers paper lookups first, and S2 fills in the TLDR.** A
+   lookup by identifier costs OpenAlex nothing. S2 goes first only for the
+   identifiers only it resolves, and in a deployment with an S2 key and no
+   OpenAlex key. An OpenAlex-served record lacks S2's `paperId`, `tldr` and
+   `fieldsOfStudy`. **[stated]** The account holder counts the TLDR as the
+   biggest loss. So S2 *augments* such a record with those three fields, but
+   only while S2 is not cooling down: one request, no retry, never a wait
+   (see [Augmentation](#augmentation)). When S2 is throttled, the record comes
+   back without them, at once. Slice 1 adds the arXiv id and journal fields
+   before OpenAlex goes first. *Recommended: accept*; the operator override
+   (decision 6) restores S2 first.
+4. **A record has one serving source; others only fill gaps.** The source
    that answered wins every field it supplies, citation count included.
    Augmenting sources fill fields left empty, as the enrichers do now.
    *Recommended: accept* (the account holder had no preference on citation
    counts).
-4. **Search is three capabilities.** Known-item, filtered listing and topical
-   search get separate routes. Topical search uses OpenAlex only with a key.
-   *Recommended: accept.*
-5. **One override variable**, `SCHOLAR_MCP_PAPER_ROUTES`, replaces the
-   automatic route of any capability the operator names, and the resolved
-   routes appear in `get_server_info`. *Recommended: accept.*
-6. **No `!`.** The change is additive against v3.8.0, and S2-first stays
-   reachable through decision 5. *Recommended: accept*; see
+5. **Paper search is three capabilities.** Known-item, filtered listing and
+   topical search get separate routes. Topical search uses OpenAlex only with
+   a key. *Recommended: accept.*
+6. **One override variable**, `SCHOLAR_MCP_ROUTES`, replaces the automatic
+   route of any capability the operator names, for every record kind, and the
+   resolved routes appear in `get_server_info`. *Recommended: accept.*
+7. **No `!`.** The change is additive against v3.8.0, and S2-first stays
+   reachable through decision 6. *Recommended: accept*; see
    [Surface impact](#surface-impact).
 
 ## Vocabulary
 
-- **Provider**: one upstream paper source behind the registry: `s2`,
-  `openalex`, `crossref`. A provider wraps the client the service already
-  builds; it adds no second HTTP client.
-- **Capability**: one kind of question a provider can answer, for one kind of
-  input. `lookup` for a DOI and `lookup` for an S2 paper id are different
-  capabilities, because Crossref answers the first and not the second.
+- **Provider**: one upstream service behind the registry, such as `s2`,
+  `openalex`, `crossref` and, later, `openlibrary` or `epo`. A provider wraps
+  the client the service already builds; it adds no second HTTP client. It
+  holds that upstream's health, which every capability it offers shares.
+- **Record kind**: what a capability returns: `paper`, `book`, `standard`,
+  `patent`. Each kind keeps its own record type (`PaperRecord`, `BookRecord`,
+  `StandardRecord`).
+- **Capability**: one kind of question a provider can answer about one record
+  kind, for one kind of input, named `<kind>.<operation>`. `paper.lookup` for
+  a DOI and `paper.lookup` for an S2 paper id are different capabilities,
+  because Crossref answers the first and not the second.
 - **Route**: the ordered list of providers that serve one capability.
 - **Role**: a provider in a route *serves*; a provider outside it may
   *augment* a served record (the enrichment pipeline).
 
-## Capabilities
+## Record kinds beyond papers
+
+**[evidenced: `domain.py`, `_tools_books.py`, `_standards_client.py`,
+2026-12-10]** The other record kinds already choose between sources, each
+with its own mechanism:
+
+| Kind | Upstreams today | How a source is chosen today |
+|---|---|---|
+| paper | S2, OpenAlex, Crossref | S2 serves; OpenAlex answers a DOI S2 lacks (#923); enrichers augment |
+| book | Open Library, Google Books, Crossref (chapters) | Open Library serves `get_book`; the enrichment pipeline adds Google Books and Crossref chapter data |
+| standard | IETF, NIST, W3C, ETSI, the synced Relaton, CC and CEN catalogues | `StandardsClient` picks a fetcher by the identifier's body (`_fetchers`) |
+| patent | EPO OPS | one source |
+
+**[derived]** These map onto the registry without changing its shape:
+
+- A book source is a provider with `book.*` capabilities. Crossref then has
+  `paper.lookup` and `book.chapter`, and one health for both.
+- A standards body is an input kind. `standard.lookup` for an `RFC`
+  identifier is accepted by the IETF provider only, just as
+  `paper.lookup` for an S2 id is accepted by `s2` only. The standards
+  fetchers already split their answers into the same outcomes the router uses:
+  `None` or `[]` for absent, and `StandardsUpstreamError` for refused
+  **[evidenced: the `_StandardsFetcher` docstring]**.
+- A kind with one source, such as patents, has a route of length one, and so
+  keeps its current behaviour (routing rule, step 4).
+
+**[derived]** What is built now: the registry, the provider protocol and the
+outcome types are written for any record kind, and nothing in them names
+papers. Only `paper.*` capabilities are declared and routed. Moving books,
+standards and patents onto the registry is a later refactor, outside #920.
+
+## Paper capabilities
 
 **[derived]** from #926's per-operation table and the references. A
 capability is an operation crossed with an identifier kind, because providers
@@ -74,22 +131,22 @@ differ on both.
 
 | Capability | Inputs | `s2` | `openalex` | `crossref` | Tools today |
 |---|---|---|---|---|---|
-| `lookup` | DOI | yes | yes, free | yes, Crossref DOIs only (DataCite DOIs 404) | `get_paper`, `enrich_paper`, `fetch_paper_pdf`, `fetch_and_convert`, `create_upload_link` |
-| `lookup` | arXiv, PMID, PMCID | yes | yes, free (`arxiv:` cost unverified) | no | `get_paper`, `fetch_paper_pdf`, `fetch_and_convert`, `create_upload_link` |
-| `lookup` | S2 id, CorpusId, ACM, ACL, DBLP | yes | no | no | `get_paper` |
-| `lookup` | OpenAlex id | no | yes, free | no | none (new input) |
-| `lookup.batch` | DOIs | yes, `/paper/batch` | yes, 100 DOIs for 1 credit | yes, list call at 1/s public | `batch_resolve`, `generate_citations` |
-| `search.known_item` | title or citation string | yes, `/paper/search/match` | yes, `search.title`, 10 credits | yes, `query.bibliographic`, list call | patent NPL resolution (`_npl_titles.py`) |
-| `search.filtered` | author, venue, year, count, sort; no text | yes, bulk search | yes, filter call, 1 credit | yes, list call | `search_papers_bulk` |
-| `search.topical` | free text, relevance | yes | yes, 10 credits | weak (token match) | `search_papers` |
-| `graph.references` | paper | yes | yes, `referenced_works`, 1 credit to resolve | deposited only, minority with DOI | `get_references` |
-| `graph.citing` | paper | yes | yes, `filter=cites:`, 1 credit per 100 | no (members only) | `get_citations` |
-| `author` | author id, ORCID, name | yes | yes; name search 10 credits | no | `get_author` |
-| `recommend` | seed papers | yes | no (`related_works` is a partial analogue) | no | `recommend_papers` |
-| `tldr` | paper | yes | no | no | field of `get_paper` |
+| `paper.lookup` | DOI | yes | yes, free | yes, Crossref DOIs only (DataCite DOIs 404) | `get_paper`, `enrich_paper`, `fetch_paper_pdf`, `fetch_and_convert`, `create_upload_link` |
+| `paper.lookup` | arXiv, PMID, PMCID | yes | yes, free (`arxiv:` cost unverified) | no | `get_paper`, `fetch_paper_pdf`, `fetch_and_convert`, `create_upload_link` |
+| `paper.lookup` | S2 id, CorpusId, ACM, ACL, DBLP | yes | no | no | `get_paper` |
+| `paper.lookup` | OpenAlex id | no | yes, free | no | none (new input) |
+| `paper.lookup.batch` | DOIs | yes, `/paper/batch` | yes, 100 DOIs for 1 credit | yes, list call at 1/s public | `batch_resolve`, `generate_citations` |
+| `paper.search.known_item` | title or citation string | yes, `/paper/search/match` | yes, `search.title`, 10 credits | yes, `query.bibliographic`, list call | patent NPL resolution (`_npl_titles.py`) |
+| `paper.search.filtered` | author, venue, year, count, sort; no text | yes, bulk search | yes, filter call, 1 credit | yes, list call | `search_papers_bulk` |
+| `paper.search.topical` | free text, relevance | yes | yes, 10 credits | weak (token match) | `search_papers` |
+| `paper.references` | paper | yes | yes, `referenced_works`, 1 credit to resolve | deposited only, minority with DOI | `get_references` |
+| `paper.citing` | paper | yes | yes, `filter=cites:`, 1 credit per 100 | no (members only) | `get_citations` |
+| `paper.author` | author id, ORCID, name | yes | yes; name search 10 credits | no | `get_author` |
+| `paper.recommend` | seed papers | yes | no (`related_works` is a partial analogue) | no | `recommend_papers` |
+| `paper.tldr` | paper | yes | no | no | field of `get_paper` |
 
 **[evidenced: #926 verdict]** Recommendations and TLDRs stay S2-only.
-`get_citation_graph` and `find_bridge_papers` walk `graph.*` over many hops;
+`get_citation_graph` and `find_bridge_papers` walk `paper.references` and `paper.citing` over many hops;
 they stay on S2 in this design (see [Out of scope](#out-of-scope)).
 
 ## Provider declaration
@@ -112,6 +169,7 @@ A sketch of the shape, for the feature issues to refine:
 ```python { .fragment }
 @dataclass(frozen=True)
 class Capability:
+    kind: str               # "paper", "book", "standard", "patent"
     operation: str          # "lookup", "search.topical", ...
     inputs: frozenset[str]  # {"doi", "arxiv", "pmid"}
     cost: Literal["free", "list", "search"]
@@ -191,30 +249,37 @@ Health only skips providers (step 2), it does not reorder them.
 
 | Capability | Route | Why |
 |---|---|---|
-| `lookup` (DOI, arXiv, PMID, PMCID) | `openalex`, `s2`, `crossref` | an OpenAlex single-entity get is free with or without a key and found 12 of 12 test papers; S2 10, Crossref 10 [evidenced: #926] |
-| `lookup` (S2-only kinds) | `s2` | no other provider accepts them |
-| `lookup.batch` | `openalex`, `s2` | 1 credit per 100 DOIs; S2 `/paper/batch` takes the rest; Crossref's list pool is 1/s public |
-| `search.known_item` | `s2` if keyed, `crossref`, `openalex` if keyed | Crossref costs no credits; OpenAlex spends 10 |
-| `search.filtered` | `s2`, `openalex` | S2 bulk search already serves the tool; OpenAlex date sort returned future-dated works [evidenced: openalex-search-and-graph §2] |
-| `search.topical` | `s2`, `openalex` if keyed | a keyless OpenAlex budget is about 100 searches a day, shared [evidenced: openalex-auth] |
-| `graph.references`, `graph.citing` | `s2`, `openalex` | S2 first keeps `paperId` chaining for the graph tools; OpenAlex serves papers S2 lacks |
-| `author` | `s2`, `openalex` | as above |
-| `recommend`, `tldr` | `s2` | S2-only |
+| `paper.lookup` (DOI, arXiv, PMID, PMCID) | `openalex`, `s2`, `crossref` | an OpenAlex single-entity get is free with or without a key and found 12 of 12 test papers; S2 10, Crossref 10 [evidenced: #926] |
+| `paper.lookup` (S2-only kinds) | `s2` | no other provider accepts them |
+| `paper.lookup.batch` | `openalex`, `s2` | 1 credit per 100 DOIs; S2 `/paper/batch` takes the rest; Crossref's list pool is 1/s public |
+| `paper.search.known_item` | `s2` if keyed, `crossref`, `openalex` if keyed | Crossref costs no credits; OpenAlex spends 10 |
+| `paper.search.filtered` | `s2`, `openalex` | S2 bulk search already serves the tool; OpenAlex date sort returned future-dated works [evidenced: openalex-search-and-graph §2] |
+| `paper.search.topical` | `s2`, `openalex` if keyed | a keyless OpenAlex budget is about 100 searches a day, shared [evidenced: openalex-auth] |
+| `paper.references`, `paper.citing` | `s2`, `openalex` | S2 first keeps `paperId` chaining for the graph tools; OpenAlex serves papers S2 lacks |
+| `paper.author` | `s2`, `openalex` | as above |
+| `paper.recommend` | `s2` | S2-only |
+| `paper.tldr` | `s2`, as augmenter only | see [Augmentation](#augmentation) |
 
 The one key-dependent swap: **when S2 has a key and OpenAlex has none**,
-`lookup` and `lookup.batch` put `s2` first. In that deployment S2 is the
+`paper.lookup` and `paper.lookup.batch` put `s2` first. In that deployment S2 is the
 only keyed source. A keyless OpenAlex client shares its per-second limit with
 its IP address, and its daily budget refused requests the counters said it
 could afford **[evidenced: openalex-auth]**. A keyed S2 still throttles
 **[evidenced: #920, production 429s on 2026-12-09]**, so OpenAlex stays second
-and step 2 skips S2 while it cools down. Whether production has an OpenAlex
-key is **[unverified]** (openalex-auth "Not covered"); the default above does
-not depend on it.
+and step 2 skips S2 while it cools down.
+
+**[stated]** The account holder has an OpenAlex key for production.
+**[evidenced: `docker inspect ai-scholar-mcp`, variable names only,
+2026-12-10]** The running container does not set
+`SCHOLAR_MCP_OPENALEX_API_KEY` yet; it sets only the S2 key and the contact
+email. So today production would get the S2-first swap above. Once the key is
+passed, it gets the routes in the table, including OpenAlex for topical
+search.
 
 ### The override
 
-**[derived]** `SCHOLAR_MCP_PAPER_ROUTES` names routes for some capabilities,
-for example `lookup=s2,openalex;search.topical=s2`. It replaces those routes
+**[derived]** `SCHOLAR_MCP_ROUTES` names routes for some capabilities,
+for example `paper.lookup=s2,openalex;paper.search.topical=s2`. It replaces those routes
 whole and leaves the rest automatic. The value is validated at start, like
 `SCHOLAR_MCP_ACCESS_LINKS`: an unknown capability or provider, or a provider
 that lacks the capability, is a configuration error. The field follows the
@@ -276,15 +341,18 @@ are keyed by DOI. An OpenAlex-served record has `paperId: null`, carries
 **[derived]**
 
 - `paperId` stays S2's id or null. It is never filled with another source's
-  id.
+  id. The S2 augmenter (see [Augmentation](#augmentation)) fills it with S2's
+  own id when S2 answers.
 - An agent chains from an OpenAlex-served record by DOI, which every S2 graph
   tool already accepts as `DOI:...`, or by `externalIds.OpenAlex`, which the
-  `lookup` capability starts to accept.
+  `paper.lookup` capability starts to accept.
 - OpenAlex works looked up by arXiv, PMID or PMCID are cached in a new
   alias table that maps each identifier to the work's DOI or OpenAlex id. The
   `openalex` table is not re-keyed. Both changes are additive to the schema.
 - An S2 record answered after an OpenAlex one (or the reverse) for the same
   paper is not merged into one cache row; each table keeps its source's view.
+  An OpenAlex record that the S2 augmenter completed is not written to
+  `papers` either, because that table holds S2's records only.
 
 ## Consumers of a looked-up record
 
@@ -303,7 +371,7 @@ before doing their own work:
 - `generate_citations` (`_tools_citation.py`) and `batch_resolve` call
   `service.s2.batch_resolve`. #923 gave them OpenAlex for the DOIs S2 lacks.
 
-**[derived]** Each of these moves onto the `lookup` route in its own slice.
+**[derived]** Each of these moves onto the `paper.lookup` route in its own slice.
 None can move before OpenAlex records carry `externalIds.ArXiv`, which the
 PDF tools need to find the arXiv copy, and the journal fields, which the
 OpenURL access links carry **[evidenced: `_access_links.py`]**. Until a tool
@@ -317,12 +385,30 @@ moves, it keeps today's S2 path and behaviour.
 - `OpenAlexEnricher` runs only when `venue` is empty, and `CrossRefEnricher`
   only adds a `crossref_metadata` key a record lacks **[evidenced:
   `can_enrich` in `_enricher_openalex.py` and `_enricher_crossref.py`]**.
-  Neither overwrites a served field, which is decision 3's rule.
+  Neither overwrites a served field, which is decision 4's rule.
 - Enrichers ask the registry for a provider's health before calling it, so a
   throttled OpenAlex is not asked again from inside enrichment after the
   route skipped it.
 - An enricher never runs on its own provider's record: an OpenAlex-served
   record skips `OpenAlexEnricher`.
+- **A new S2 augmenter** covers `paper.tldr` (decision 3). On an
+  OpenAlex-served record with a DOI, it asks S2 for `paperId`, `tldr` and
+  `fieldsOfStudy` by `DOI:`, and fills them in. It is best-effort by
+  construction:
+  - it is skipped, without a request, while S2's limiter is cooling down;
+  - it asks once, with no retry (`retry=False`), and a 429 only starts the
+    shared cooldown;
+  - it runs outside the tool's S2 retry context, so a throttle never turns
+    the call into a background job. `_bounded_record` in `_tools_pdf.py`
+    already looks up a record this way **[evidenced]**;
+  - `batch_resolve` and `generate_citations` augment their whole batch with
+    one `/paper/batch` request rather than one request per paper.
+
+  When S2 is skipped, refuses or lacks the paper, the record keeps `tldr`,
+  `fieldsOfStudy` and `paperId` null and is returned at once. The cost: while
+  S2 is healthy, an uncached OpenAlex-served lookup still spends one S2
+  request. That is the same S2 request an S2-first route would make, but it
+  happens after the answer is in hand, so S2 can never delay the answer.
 
 A record's `source` names the serving provider only; which enrichers added
 fields is not reported, as today.
@@ -339,14 +425,15 @@ stable release and contains #923, so an OpenAlex-served `get_paper` record
   `get_server_info`) and a new
   input kind (an OpenAlex id) are additive.
 - With the default routes, `get_paper` for a DOI both sources hold returns
-  OpenAlex's record where it returned S2's. `paperId`, `tldr` and
-  `fieldsOfStudy` become null for papers that had them **[evidenced:
+  OpenAlex's record where it returned S2's. While S2 is healthy, the S2
+  augmenter restores `paperId`, `tldr` and `fieldsOfStudy`. While S2 is
+  throttled, they are null for papers that had them **[evidenced:
   `work_to_paper`]**. Today the mapping also leaves out `externalIds.ArXiv`,
   `journal`, `publicationVenue` and `publicationTypes` **[evidenced: #926
   working notes]**. Slice 1 maps those before OpenAlex goes first
   (see [Consumers of a looked-up record](#consumers-of-a-looked-up-record)).
   The shape is unchanged and already shipped; the
-  previous behaviour stays reachable with `SCHOLAR_MCP_PAPER_ROUTES=lookup=s2,openalex`.
+  previous behaviour stays reachable with `SCHOLAR_MCP_ROUTES=paper.lookup=s2,openalex`.
   That makes it not breaking by the rule, but it is the change an agent will
   notice, and the release notes must say so.
 - No persisted table is re-keyed, and no environment variable changes
@@ -362,9 +449,15 @@ working, and the routes table grows one capability at a time.
 - **[derived]** Multi-hop walks (`get_citation_graph`, `find_bridge_papers`)
   over OpenAlex. They stay on S2; #922 names the OpenAlex record in their
   not-found answers.
-- **[derived]** Books, patents and standards. Their sources already have
-  their own routing (the book enrichment chain, EPO, the standards fetchers);
-  folding them into this registry is a later question.
+- **[derived]** Moving books, standards and patents onto the registry. The
+  registry is built for any record kind (see
+  [Record kinds beyond papers](#record-kinds-beyond-papers)), but only
+  `paper.*` capabilities are declared in #920.
+- **[stated]** A summarising tool over a downloaded and converted paper, of
+  the kind markdown-vault-mcp has, is an idea the account holder is weighing
+  as another way to get a short summary when S2's TLDR is missing. It would
+  be a tool of its own, not a provider capability, and is not part of this
+  design.
 - **[derived]** Querying several providers at once and merging their lists.
 
 ## Slices for refinement
@@ -376,30 +469,35 @@ the thin vertical one that proves the routing rule against #920's Done when.
    work's arXiv DOI or location; how reliably OpenAlex exposes it is
    **[unverified]**), `journal`, `publicationVenue` and `publicationTypes`.
    No routing changes.
-2. **Registry core and DOI lookup.** Provider declarations for `s2` and
-   `openalex`, the routing rule, and `get_paper` for a DOI routed through it:
+2. **Registry core and DOI lookup.** The registry, the provider protocol and
+   the outcome types, written for any record kind. Provider declarations for
+   `s2` and `openalex` with their `paper.*` capabilities, the routing rule,
+   and `get_paper` for a DOI routed through it:
    with S2 cooling down, the DOI is answered from OpenAlex without an S2
    request. Replaces `_openalex_fallback`.
-3. **More lookup inputs.** OpenAlex lookup by arXiv, PMID, PMCID and OpenAlex
+3. **The S2 augmenter** for `paperId`, `tldr` and `fieldsOfStudy` on
+   OpenAlex-served records. Ships with or right after slice 2, so the default
+   never runs without it.
+4. **More lookup inputs.** OpenAlex lookup by arXiv, PMID, PMCID and OpenAlex
    id, with the alias table.
-4. **Batch lookup.** `batch_resolve` and `generate_citations` through
-   `lookup.batch`.
-5. **The PDF, upload and enrich tools on the `lookup` route**, one slice per
+5. **Batch lookup.** `batch_resolve` and `generate_citations` through
+   `paper.lookup.batch`.
+6. **The PDF, upload and enrich tools on the `paper.lookup` route**, one slice per
    tool module.
-6. **Override and visibility.** `SCHOLAR_MCP_PAPER_ROUTES` and the routes
+7. **Override and visibility.** `SCHOLAR_MCP_ROUTES` and the routes
    and health in `get_server_info`.
-7. **OpenAlex budget.** Header tracking, the reserve, and the per-class
+8. **OpenAlex budget.** Header tracking, the reserve, and the per-class
    cooldowns.
-8. **Known-item search** through Crossref and OpenAlex, used by the patent
+9. **Known-item search** through Crossref and OpenAlex, used by the patent
    NPL resolver.
-9. **Topical and filtered search** through OpenAlex (two slices).
-10. **References and citing works** from OpenAlex for papers S2 lacks
+10. **Topical and filtered search** through OpenAlex (two slices).
+11. **References and citing works** from OpenAlex for papers S2 lacks
     (two slices).
-11. **Authors** from OpenAlex.
-12. **Crossref as a lookup provider**, last in the DOI route.
+12. **Authors** from OpenAlex.
+13. **Crossref as a lookup provider**, last in the DOI route.
 
-Slice 2 depends on 1, and every later slice depends on 2. Slice 7 should land
-before 8 and 9.
+Slice 2 depends on 1, and every later slice depends on 2. Slice 8 should land
+before 9 and 10.
 
 **The advanced layer needs no slice.** #920's second Done when clause asks
 that every tool outside the core layer ends with an outcome the agent can act
@@ -415,4 +513,8 @@ record's name to that answer for the two graph tools #923 did not cover.
   say free **[unverified: openalex-search-and-graph §1]**. If it is billed,
   arXiv lookup drops to cost `list`; the route does not change.
 - The reserve figure (10%) and the 1-hour threshold for treating a reasonless
-  429 as a spent budget are guesses to tune in slice 7.
+  429 as a spent budget are guesses to tune in slice 8.
+- The `[unverified]` OpenAlex behaviours (the `arxiv:` cost, whether a
+  single-entity get answers after the daily budget is spent) can be settled
+  with the production key once it is passed to the server. Each takes one
+  request that stops on a 429.

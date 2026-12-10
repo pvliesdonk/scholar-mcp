@@ -487,7 +487,7 @@ backlog; commit it to a package when it should ship in that cut.
   second source augments rather than replaces?** Resolved by design
   [#930](https://github.com/pvliesdonk/scholar-mcp/issues/930); refinement
   #921 waits on it. Design page:
-  [Paper providers](paper-providers.md).
+  [Providers](providers.md).
 
 ## Revisions
 
