@@ -15,10 +15,9 @@ from fastmcp import FastMCP
 from fastmcp.dependencies import Depends
 
 from ._access_links import build_access_links, parse_access_link_templates
-from ._doi_fallback import openalex_paper
 from ._library_copies import mark_record
-from ._openalex_client import OpenAlexRefusedError, openalex_refusal_payload
-from ._paper_cache import resolve_paper
+from ._paper_providers import PAPER_LOOKUP, input_kind
+from ._providers import Request
 from ._s2_client import (
     FIELD_SETS,
     PAPER_RECORD_FIELDS,
@@ -374,9 +373,11 @@ async def get_paper(
     carries ``library``: the entry's ``citekey`` plus a ``file_exists`` flag
     checked when the call is made.
 
-    A DOI Semantic Scholar does not hold is looked up in OpenAlex; its record
-    comes back in the same shape with ``source: "openalex"`` and a null
-    ``paperId``.
+    A DOI is answered from OpenAlex when Semantic Scholar does not hold it,
+    is throttled or fails, without waiting for Semantic Scholar. Every record
+    names the source that served it in ``source``, ``"s2"`` or
+    ``"openalex"``; an OpenAlex record has the same shape with a null
+    ``paperId`` and ``tldr``.
 
     Draws on the shared Semantic Scholar rate budget.
 
@@ -387,50 +388,49 @@ async def get_paper(
         service: Injected service.
 
     Returns:
-        A mapping with full paper metadata, or
-        ``{"error": "not_found", "identifier": "..."}`` if not found. A DOI
-        Semantic Scholar does not hold returns OpenAlex's record with
-        ``source: "openalex"`` and a null ``paperId``; when OpenAlex refused
-        that lookup, ``{"error": "rate_limited" | "openalex_unavailable",
-        "retryable": ..., "identifier": "..."}``. The
+        A mapping with full paper metadata and ``source``, or
+        ``{"error": "not_found", "identifier": "..."}`` when no source holds
+        the paper. When a source that may hold it could not answer, the
+        error is that source's: ``rate_limited`` (with ``retryable: true``
+        and, when known, ``retry_after_s``), ``upstream_error`` or
+        ``openalex_unavailable``, with ``identifier``. The
         mapping also carries ``access_links``, labelled routes to the paper
         that the server itself never opens, when the paper has the
         identifiers a configured route needs. By default that is the
         doi.org link, so a paper without a DOI gets none. A paper the
         personal library holds also carries ``library``, ``{"citekey", "file_exists"}``; any other paper has no such key.
     """
-    try:
-        paper = await resolve_paper(service.cache, service.s2.get_paper, identifier)
-    except httpx.HTTPStatusError as exc:
-        if exc.response.status_code != 404:
-            return s2_error_payload(exc)
-        return await _openalex_fallback(identifier, service)
+    paper = await _cached_paper(identifier, service)
+    if paper is not None:
+        source = "s2"
+    else:
+        request = Request(identifier, input_kind(identifier), PAPER_RECORD_FIELDS)
+        result = await service.registry.ask(PAPER_LOOKUP, request)
+        if result.answered is None:
+            return result.error_payload(identifier)
+        paper, source = result.answered.record, result.answered.provider
 
     await service.enrichment.enrich([paper], service, tags=frozenset({"papers"}))
-    return await _present_paper(dict(paper), service)
+    # ``source`` is added to the answer, never to the cached record.
+    return await _present_paper({**paper, "source": source}, service)
 
 
-async def _openalex_fallback(identifier: str, service: Service) -> dict[str, Any]:
-    """Answer ``get_paper`` for an identifier Semantic Scholar does not hold.
+async def _cached_paper(identifier: str, service: Service) -> dict[str, Any] | None:
+    """Return the cached S2 record for *identifier*, or None.
 
-    A DOI is looked up in OpenAlex (#486); anything else, and a DOI OpenAlex
-    does not know either, is ``not_found``.
+    Read before the route is asked, so a cached paper answers while S2
+    cools down, when the route skips S2 without asking it.
 
     Args:
         identifier: What the caller passed.
         service: Injected service.
 
     Returns:
-        The tool's result for *identifier*.
+        A copy of the cached record, or None.
     """
-    try:
-        paper = await openalex_paper(identifier, PAPER_RECORD_FIELDS, service)
-    except OpenAlexRefusedError as exc:
-        return {"identifier": identifier, **openalex_refusal_payload(exc)}
-    if paper is None:
-        return {"error": "not_found", "identifier": identifier}
-    await service.enrichment.enrich([paper], service, tags=frozenset({"papers"}))
-    return await _present_paper(paper, service)
+    paper_id = await service.cache.get_alias(identifier) or identifier
+    cached = await service.cache.get_paper(paper_id)
+    return dict(cached) if cached else None
 
 
 async def _present_paper(result: dict[str, Any], service: Service) -> dict[str, Any]:

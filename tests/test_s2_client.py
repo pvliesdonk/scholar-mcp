@@ -54,12 +54,19 @@ async def test_graph_429_cools_recommendations_endpoint(
     respx_mock.post("https://api.semanticscholar.org/recommendations/v1/papers").mock(
         return_value=httpx.Response(200, json={"recommendedPapers": []})
     )
+    recommend = respx_mock.routes[-1]
     try:
         with pytest.raises(RateLimitedError):
             await client.get_paper("abc123", retry=False)
 
+        # One try refuses during the shared cooldown without a request (#940)...
+        with pytest.raises(RateLimitedError):
+            await client.recommend(["abc123"], fields="title", retry=False)
+        assert not recommend.called
+
+        # ...and a retrying call waits it out.
         started = asyncio.get_running_loop().time()
-        assert await client.recommend(["abc123"], fields="title", retry=False) == []
+        assert await client.recommend(["abc123"], fields="title") == []
         assert asyncio.get_running_loop().time() - started >= 0.03
     finally:
         await client.aclose()

@@ -1,0 +1,213 @@
+"""A registry of upstream providers, their capabilities, and routes over them.
+
+A provider stands for one upstream service and declares the capabilities it
+offers, for any record kind (``paper.lookup``, later ``book.lookup``). A
+route is the ordered list of providers that serve one capability. Asking a
+route follows one rule (``docs/design/providers.md``, "Routing rule"):
+
+1. keep the providers that accept the request's input kind;
+2. skip, without a request, a provider other than the last whose health
+   says it cannot answer now (an upstream cooling down after a throttle);
+3. ask every remaining provider but the last once, and stop at the first
+   that answers;
+4. ask the last provider as tools always have, retries and deferral
+   included.
+
+Nothing here names papers: record kinds declare their own providers.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Literal, Protocol
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Capability:
+    """One kind of question a provider answers about one record kind.
+
+    Attributes:
+        kind: The record kind returned: ``paper``, ``book``, ...
+        operation: What is asked: ``lookup``, ``search.topical``, ...
+        inputs: The input kinds the provider accepts for it.
+        cost: The provider's cost class for one call.
+    """
+
+    kind: str
+    operation: str
+    inputs: frozenset[str]
+    cost: Literal["free", "list", "search"] = "free"
+
+    @property
+    def name(self) -> str:
+        """The capability's name, ``<kind>.<operation>``."""
+        return f"{self.kind}.{self.operation}"
+
+
+@dataclass(frozen=True)
+class Request:
+    """What a route is asked.
+
+    Attributes:
+        identifier: The identifier as the caller passed it.
+        input_kind: What kind of identifier it is (``doi``, ``arxiv``, ...).
+        fields: The field set the record is shaped to.
+    """
+
+    identifier: str
+    input_kind: str
+    fields: str
+
+
+@dataclass(frozen=True)
+class Answered:
+    """The provider holds the record; it serves the call."""
+
+    provider: str
+    record: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Absent:
+    """The provider answered that it does not hold the record."""
+
+    provider: str
+
+
+@dataclass(frozen=True)
+class Refused:
+    """The provider could not answer, so whether it holds the record is unknown.
+
+    Attributes:
+        provider: The provider's name.
+        payload: The error fields a tool reports for this refusal.
+        retry_after_s: When asking again may help, if the provider knows.
+    """
+
+    provider: str
+    payload: dict[str, Any]
+    retry_after_s: float | None = None
+
+
+Outcome = Answered | Absent | Refused
+
+
+class Provider(Protocol):
+    """One upstream service behind the registry."""
+
+    name: str
+    capabilities: tuple[Capability, ...]
+
+    def unavailable(self) -> Refused | None:
+        """Say, without a request, why the provider cannot answer now."""
+        ...
+
+    async def call(
+        self, capability: Capability, request: Request, *, last: bool
+    ) -> Outcome:
+        """Ask the provider once, or as tools always have when *last*."""
+        ...
+
+
+@dataclass(frozen=True)
+class RouteResult:
+    """What a route ended in.
+
+    Attributes:
+        answered: The serving provider's answer, or None.
+        refusals: Every provider that could not answer, in route order.
+    """
+
+    answered: Answered | None
+    refusals: tuple[Refused, ...]
+
+    def error_payload(self, identifier: str) -> dict[str, Any]:
+        """Return the tool's answer for a route nobody answered.
+
+        Every provider absent is ``not_found``. Otherwise the first refusal
+        in route order speaks, because a provider that could not answer may
+        hold the record: ``retry_after_s`` is the earliest a refusal knows.
+
+        Args:
+            identifier: What the caller passed.
+
+        Returns:
+            The error mapping, with ``identifier``.
+        """
+        if not self.refusals:
+            return {"error": "not_found", "identifier": identifier}
+        payload = {"identifier": identifier, **self.refusals[0].payload}
+        waits = [r.retry_after_s for r in self.refusals if r.retry_after_s]
+        if waits:
+            payload["retry_after_s"] = round(min(waits), 1)
+        return payload
+
+
+class Registry:
+    """The providers and the route of each capability.
+
+    Args:
+        providers: Every provider, by name.
+        routes: Capability name to the provider names that serve it, in order.
+    """
+
+    def __init__(
+        self, providers: Sequence[Provider], routes: Mapping[str, Sequence[str]]
+    ) -> None:
+        self._providers = {p.name: p for p in providers}
+        self._routes = {name: tuple(order) for name, order in routes.items()}
+
+    def route(self, name: str, input_kind: str) -> list[tuple[Provider, Capability]]:
+        """Return the providers that serve *name* for *input_kind*, in order.
+
+        Args:
+            name: The capability name, such as ``paper.lookup``.
+            input_kind: The kind of the request's identifier.
+
+        Returns:
+            Each provider with the capability it declares, routing rule step 1.
+        """
+        found = []
+        for provider_name in self._routes.get(name, ()):
+            provider = self._providers[provider_name]
+            for capability in provider.capabilities:
+                if capability.name == name and input_kind in capability.inputs:
+                    found.append((provider, capability))
+                    break
+        return found
+
+    async def ask(self, name: str, request: Request) -> RouteResult:
+        """Ask *name*'s route for *request* by the routing rule.
+
+        Args:
+            name: The capability name.
+            request: What is asked.
+
+        Returns:
+            The first answer, or every refusal when none answered.
+        """
+        route = self.route(name, request.input_kind)
+        refusals: list[Refused] = []
+        for position, (provider, capability) in enumerate(route):
+            last = position == len(route) - 1
+            # The last provider keeps today's behaviour, waiting included,
+            # so a route of one provider is never cut short by its health.
+            skipped = None if last else provider.unavailable()
+            if skipped is not None:
+                logger.info(
+                    "provider_skipped capability=%s provider=%s", name, provider.name
+                )
+                refusals.append(skipped)
+                continue
+            outcome = await provider.call(capability, request, last=last)
+            if isinstance(outcome, Answered):
+                return RouteResult(outcome, tuple(refusals))
+            if isinstance(outcome, Refused):
+                refusals.append(outcome)
+        return RouteResult(None, tuple(refusals))

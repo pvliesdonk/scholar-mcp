@@ -18,9 +18,11 @@ logger = logging.getLogger(__name__)
 
 
 class RateLimitedError(Exception):
-    """Raised on HTTP 429 in try-once mode.
+    """Raised in try-once mode on HTTP 429, or without a request in a cooldown.
 
-    Callers use it to distinguish throttling from other upstream failures.
+    Callers use it to distinguish throttling from other upstream failures. A
+    raise chained from an ``httpx.HTTPStatusError`` means S2 sent the 429;
+    one without a cause means the shared cooldown refused the request.
     """
 
 
@@ -60,12 +62,22 @@ class RateLimiter:
     _cooldown_until: float = field(default=0.0, init=False)
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False)
 
-    async def acquire(self) -> None:
-        """Wait for both spacing and the latest shared cooldown."""
+    async def acquire(self, *, fail_on_cooldown: bool = False) -> None:
+        """Wait for both spacing and the latest shared cooldown.
+
+        Args:
+            fail_on_cooldown: Raise instead of waiting out a cooldown, including
+                one another request starts while this one waits its turn.
+
+        Raises:
+            RateLimitedError: When *fail_on_cooldown* and a cooldown holds.
+        """
         loop = asyncio.get_running_loop()
         while True:
             async with self._lock:
                 now = loop.time()
+                if fail_on_cooldown and self._cooldown_until > now:
+                    raise RateLimitedError()
                 wait = max(self._last + self.delay, self._cooldown_until) - now
                 if wait <= 0:
                     self._last = now
@@ -82,6 +94,14 @@ class RateLimiter:
             True while a throttle's cooldown has not run out.
         """
         return self._cooldown_until > asyncio.get_running_loop().time()
+
+    def cooldown_remaining(self) -> float:
+        """Return the seconds left in the shared cooldown, or 0 when none holds.
+
+        Returns:
+            How long a request started now would wait for the cooldown.
+        """
+        return max(0.0, self._cooldown_until - asyncio.get_running_loop().time())
 
     def cooldown(self, seconds: float) -> None:
         """Hold later requests after a throttle, without shortening an active hold.
@@ -214,8 +234,12 @@ async def with_s2_try_once(
 ) -> Any:
     """Call an async function once; raise :class:`RateLimitedError` on 429.
 
-    Unlike :func:`with_s2_retry`, this does not retry. The keepalive uses it
-    for a single probe. A 429 still delays later requests through the limiter.
+    Unlike :func:`with_s2_retry`, this does not retry, and it never waits on
+    a throttle: a shared cooldown that holds, or starts while the call waits
+    for its turn, raises :class:`RateLimitedError` without a request. Its
+    callers want an answer now or none: the keepalive probe, the PDF tools'
+    bounded lookup, and a provider asked before the last in a route (#940).
+    A 429 still delays later requests through the limiter.
 
     Args:
         coro_func: Zero-argument async callable to invoke.
@@ -225,10 +249,11 @@ async def with_s2_try_once(
         The return value of ``coro_func`` on success.
 
     Raises:
-        RateLimitedError: If the API responds with HTTP 429.
+        RateLimitedError: If the API responds with HTTP 429, or a shared
+            cooldown holds.
         httpx.HTTPStatusError: For non-429 HTTP errors.
     """
-    await limiter.acquire()
+    await limiter.acquire(fail_on_cooldown=True)
     try:
         return await coro_func()
     except httpx.HTTPStatusError as exc:

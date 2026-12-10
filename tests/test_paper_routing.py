@@ -1,0 +1,302 @@
+"""get_paper through the provider registry while S2 is throttled or failing (#940).
+
+Every tool-level test calls through :class:`PlainClient`, which does not
+negotiate tasks, so a deferral would come back as a job handle the test can
+see; under an ordinary client it would be hidden in a native task.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Any
+
+import httpx
+import pytest
+import respx
+from fastmcp import FastMCP
+from fastmcp_pvl_core import Jobs
+
+from scholar_mcp import _rate_limiter
+from scholar_mcp._providers import (
+    Absent,
+    Answered,
+    Capability,
+    Outcome,
+    Refused,
+    Registry,
+    Request,
+)
+from scholar_mcp._tools_search import register_search_tools
+from scholar_mcp.domain import Service
+from tests.conftest import PlainClient, tasks_server
+from tests.fixtures.openalex_works import NATURE_DOI, nature_work, nature_work_url
+
+S2_BASE = "https://api.semanticscholar.org/graph/v1"
+S2_DOI_URL = f"{S2_BASE}/paper/DOI:{NATURE_DOI}"
+IDENTIFIER = f"DOI:{NATURE_DOI}"
+
+
+@pytest.fixture
+def app(service: Service, slow_jobs: Jobs) -> FastMCP:
+    @asynccontextmanager
+    async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
+        yield {"service": service}
+
+    server = tasks_server("test", lifespan=lifespan)
+    register_search_tools(server, slow_jobs)
+    return server
+
+
+async def _get_paper(app: FastMCP, identifier: str = IDENTIFIER) -> dict[str, Any]:
+    async with PlainClient(app) as client:
+        result = await client.call_tool("get_paper", {"identifier": identifier})
+    data: dict[str, Any] = json.loads(result.content[0].text)
+    return data
+
+
+def _mock_enrichment(router: respx.MockRouter) -> None:
+    router.get(url__startswith="https://api.crossref.org/").mock(
+        return_value=httpx.Response(404)
+    )
+
+
+async def test_cooling_s2_is_skipped_and_openalex_answers(
+    app: FastMCP, service: Service
+) -> None:
+    """The Done when: no S2 request, no wait, and the answer names its source."""
+    service.s2.limiter.cooldown(60)
+    with respx.mock(assert_all_called=False) as router:
+        s2 = router.get(S2_DOI_URL).mock(return_value=httpx.Response(200, json={}))
+        router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        _mock_enrichment(router)
+        data = await _get_paper(app)
+    assert "job_id" not in data
+    assert data["source"] == "openalex"
+    assert data["title"] == "Deep learning"
+    assert not s2.called
+
+
+async def test_s2_throttle_on_the_one_try_goes_to_openalex(
+    app: FastMCP, service: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A cooldown long enough to outlast the OpenAlex answer, so the check
+    # below reads the 429's cooldown and not a race with conftest's 0.01 s.
+    monkeypatch.setattr(_rate_limiter, "_S2_BASE_DELAY_S", 60.0)
+    with respx.mock(assert_all_called=False) as router:
+        s2 = router.get(S2_DOI_URL).mock(return_value=httpx.Response(429))
+        router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        _mock_enrichment(router)
+        data = await _get_paper(app)
+    assert "job_id" not in data
+    assert data["source"] == "openalex"
+    assert s2.call_count == 1
+    # The 429 still starts the shared cooldown every S2 caller honours.
+    assert service.s2.limiter.cooling_down()
+
+
+async def test_s2_server_error_goes_to_openalex_without_a_cooldown(
+    app: FastMCP, service: Service
+) -> None:
+    """A 5xx is not a throttle: it must not hold every other S2 tool."""
+    with respx.mock(assert_all_called=False) as router:
+        router.get(S2_DOI_URL).mock(return_value=httpx.Response(503))
+        router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        _mock_enrichment(router)
+        data = await _get_paper(app)
+    assert data["source"] == "openalex"
+    assert not service.s2.limiter.cooling_down()
+
+
+async def test_s2_unreachable_goes_to_openalex(app: FastMCP) -> None:
+    with respx.mock(assert_all_called=False) as router:
+        router.get(S2_DOI_URL).mock(side_effect=httpx.ConnectError("down"))
+        router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        _mock_enrichment(router)
+        data = await _get_paper(app)
+    assert data["source"] == "openalex"
+
+
+async def test_cooling_s2_and_absent_openalex_is_not_not_found(
+    app: FastMCP, service: Service
+) -> None:
+    """S2 was never asked, so it may hold the paper: retry, do not give up."""
+    service.s2.limiter.cooldown(30)
+    with respx.mock(assert_all_called=False) as router:
+        s2 = router.get(S2_DOI_URL).mock(return_value=httpx.Response(200, json={}))
+        router.get(nature_work_url()).mock(return_value=httpx.Response(404))
+        data = await _get_paper(app)
+    assert not s2.called
+    assert data["error"] == "rate_limited"
+    assert data["retryable"] is True
+    assert data["source"] == "s2"
+    assert data["identifier"] == IDENTIFIER
+    assert 0 < data["retry_after_s"] <= 30
+    # S2 sent nothing, so no status is claimed for it.
+    assert data["status"] is None
+
+
+async def test_s2_server_error_and_absent_openalex_reports_s2s_error(
+    app: FastMCP,
+) -> None:
+    with respx.mock(assert_all_called=False) as router:
+        router.get(S2_DOI_URL).mock(return_value=httpx.Response(502))
+        router.get(nature_work_url()).mock(return_value=httpx.Response(404))
+        data = await _get_paper(app)
+    assert data["error"] == "upstream_error"
+    assert data["retryable"] is True
+
+
+async def test_unreachable_openalex_after_s2_404_is_not_not_found(
+    app: FastMCP,
+) -> None:
+    """OpenAlex unasked is not OpenAlex absent: the DOI may still exist."""
+    with respx.mock(assert_all_called=False) as router:
+        router.get(S2_DOI_URL).mock(return_value=httpx.Response(404))
+        router.get(nature_work_url()).mock(side_effect=httpx.ConnectError("down"))
+        data = await _get_paper(app)
+    assert data["error"] == "upstream_error"
+    assert data["source"] == "openalex"
+    assert data["retryable"] is True
+
+
+async def test_cached_s2_record_answers_while_s2_cools_down(
+    app: FastMCP, service: Service
+) -> None:
+    await service.cache.set_paper("abc", {"paperId": "abc", "title": "Cached"})
+    await service.cache.set_alias(IDENTIFIER, "abc")
+    service.s2.limiter.cooldown(60)
+    with respx.mock(assert_all_called=False) as router:
+        openalex = router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        _mock_enrichment(router)
+        data = await _get_paper(app)
+    assert data["source"] == "s2"
+    assert data["title"] == "Cached"
+    assert not openalex.called
+    cached = await service.cache.get_paper("abc")
+    assert cached is not None
+    assert "source" not in cached
+
+
+async def test_healthy_s2_answers_and_names_itself(app: FastMCP) -> None:
+    with respx.mock(assert_all_called=False) as router:
+        router.get(S2_DOI_URL).mock(
+            return_value=httpx.Response(200, json={"paperId": "p1", "title": "S2"})
+        )
+        openalex = router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        _mock_enrichment(router)
+        data = await _get_paper(app)
+    assert data["source"] == "s2"
+    assert data["paperId"] == "p1"
+    assert not openalex.called
+
+
+async def test_identifier_only_s2_resolves_still_waits_and_defers(
+    app: FastMCP, service: Service, slow_jobs: Jobs
+) -> None:
+    """S2 alone is the route's last provider, so it keeps today's deferral."""
+    with respx.mock(assert_all_called=False) as router:
+        router.get(f"{S2_BASE}/paper/x1").mock(
+            return_value=httpx.Response(200, json={"paperId": "x1", "title": "Later"})
+        )
+        async with PlainClient(app) as client:
+            # Started once connected, so the session setup cannot outlast it.
+            service.s2.limiter.cooldown(0.2)
+            result = await client.call_tool("get_paper", {"identifier": "x1"})
+        handle = json.loads(result.content[0].text)
+        assert "job_id" in handle
+        while True:
+            record = await slow_jobs.poll(handle["job_id"])
+            if record["status"] == "completed":
+                break
+            await asyncio.sleep(0.01)
+    assert record["result"]["title"] == "Later"
+    assert record["result"]["source"] == "s2"
+
+
+# --- The registry on its own, for a record kind that is not a paper ---
+
+
+class _Fake:
+    def __init__(self, name: str, outcome: Outcome, *, down: bool = False) -> None:
+        self.name = name
+        self.capabilities: tuple[Capability, ...] = (
+            Capability("book", "lookup", frozenset({"isbn"})),
+        )
+        self._outcome = outcome
+        self._down = down
+        self.calls: list[bool] = []
+
+    def unavailable(self) -> Refused | None:
+        return (
+            Refused(self.name, {"error": "rate_limited"}, 5.0) if self._down else None
+        )
+
+    async def call(
+        self,
+        capability: Capability,  # noqa: ARG002
+        request: Request,  # noqa: ARG002
+        *,
+        last: bool,
+    ) -> Outcome:
+        self.calls.append(last)
+        return self._outcome
+
+
+def _request(kind: str = "isbn") -> Request:
+    return Request("9780201633610", kind, "title")
+
+
+async def test_registry_asks_in_order_and_stops_at_the_first_answer() -> None:
+    first = _Fake("a", Absent("a"))
+    second = _Fake("b", Answered("b", {"title": "T"}))
+    third = _Fake("c", Answered("c", {"title": "never"}))
+    registry = Registry([first, second, third], {"book.lookup": ("a", "b", "c")})
+    result = await registry.ask("book.lookup", _request())
+    assert result.answered == Answered("b", {"title": "T"})
+    assert first.calls == [False]
+    assert second.calls == [False]
+    assert third.calls == []
+
+
+async def test_registry_never_skips_the_last_provider() -> None:
+    only = _Fake("a", Answered("a", {"title": "T"}), down=True)
+    registry = Registry([only], {"book.lookup": ("a",)})
+    result = await registry.ask("book.lookup", _request())
+    assert result.answered is not None
+    assert only.calls == [True]
+
+
+async def test_registry_drops_providers_that_do_not_take_the_input_kind() -> None:
+    registry = Registry([_Fake("a", Absent("a"))], {"book.lookup": ("a",)})
+    assert registry.route("book.lookup", "doi") == []
+    assert registry.route("paper.lookup", "isbn") == []
+    result = await registry.ask("book.lookup", _request("doi"))
+    assert result.error_payload("x") == {"error": "not_found", "identifier": "x"}
+
+
+async def test_registry_reports_the_first_refusal_and_the_earliest_retry() -> None:
+    down = _Fake("a", Absent("a"), down=True)
+    refusing = _Fake("b", Refused("b", {"error": "upstream_error"}, 2.0))
+    registry = Registry([down, refusing], {"book.lookup": ("a", "b")})
+    result = await registry.ask("book.lookup", _request())
+    assert down.calls == []
+    assert result.error_payload("x") == {
+        "identifier": "x",
+        "error": "rate_limited",
+        "retry_after_s": 2.0,
+    }

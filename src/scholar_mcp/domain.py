@@ -28,6 +28,7 @@ from ._google_books_client import GoogleBooksClient
 from ._library import PersonalLibrary
 from ._openalex_client import OpenAlexClient
 from ._openlibrary_client import OpenLibraryClient
+from ._paper_providers import paper_registry
 from ._rate_limiter import RateLimiter
 from ._s2_client import (
     KEEPALIVE_INTERVAL_SECONDS,
@@ -76,6 +77,9 @@ class Service:
         library: The operator's personal library, or ``None`` when
             ``SCHOLAR_MCP_LIBRARY_BIB`` is unset. Set at construction, so it
             exists before :meth:`start`; nothing is read until first use.
+        registry: The upstream providers and the route of each capability
+            (``docs/design/providers.md``). Set at construction: its
+            providers read the clients above when called.
     """
 
     s2: S2Client
@@ -101,6 +105,7 @@ class Service:
         self.config = config or ProjectConfig.from_env()
         self._stack: AsyncExitStack | None = None
         self.library: PersonalLibrary | None = _build_library(self.config)
+        self.registry = paper_registry(self)
 
     async def start(self) -> None:
         """Build every client, open the cache and start the S2 keepalive.

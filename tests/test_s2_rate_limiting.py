@@ -2,8 +2,9 @@
 
 Formerly `test_async_queueing.py`. There is no queue any more: a 429 inside
 an MCP tool defers its current body to a job, where `with_s2_retry` keeps
-waiting at the shared gate. `with_s2_try_once` remains for the keepalive's
-single ping.
+waiting at the shared gate. `with_s2_try_once` remains for the callers that
+want an answer now or none: the keepalive ping, the PDF tools' bounded lookup
+and a provider asked before the last in a route.
 """
 
 from __future__ import annotations
@@ -42,7 +43,7 @@ from tests.conftest import PlainClient, tasks_server
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 
 
-# --- Unit tests for with_s2_try_once (still used by run_keepalive) ---
+# --- Unit tests for with_s2_try_once ---
 
 
 async def test_try_once_success() -> None:
