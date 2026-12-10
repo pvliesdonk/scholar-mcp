@@ -19,6 +19,7 @@ import respx
 from fastmcp import FastMCP
 from fastmcp_pvl_core import Jobs
 
+from scholar_mcp import _rate_limiter
 from scholar_mcp._providers import (
     Absent,
     Answered,
@@ -81,8 +82,11 @@ async def test_cooling_s2_is_skipped_and_openalex_answers(
 
 
 async def test_s2_throttle_on_the_one_try_goes_to_openalex(
-    app: FastMCP, service: Service
+    app: FastMCP, service: Service, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # A cooldown long enough to outlast the OpenAlex answer, so the check
+    # below reads the 429's cooldown and not a race with conftest's 0.01 s.
+    monkeypatch.setattr(_rate_limiter, "_S2_BASE_DELAY_S", 60.0)
     with respx.mock(assert_all_called=False) as router:
         s2 = router.get(S2_DOI_URL).mock(return_value=httpx.Response(429))
         router.get(nature_work_url()).mock(
@@ -153,6 +157,19 @@ async def test_s2_server_error_and_absent_openalex_reports_s2s_error(
     assert data["retryable"] is True
 
 
+async def test_unreachable_openalex_after_s2_404_is_not_not_found(
+    app: FastMCP,
+) -> None:
+    """OpenAlex unasked is not OpenAlex absent: the DOI may still exist."""
+    with respx.mock(assert_all_called=False) as router:
+        router.get(S2_DOI_URL).mock(return_value=httpx.Response(404))
+        router.get(nature_work_url()).mock(side_effect=httpx.ConnectError("down"))
+        data = await _get_paper(app)
+    assert data["error"] == "upstream_error"
+    assert data["source"] == "openalex"
+    assert data["retryable"] is True
+
+
 async def test_cached_s2_record_answers_while_s2_cools_down(
     app: FastMCP, service: Service
 ) -> None:
@@ -192,12 +209,15 @@ async def test_identifier_only_s2_resolves_still_waits_and_defers(
     app: FastMCP, service: Service, slow_jobs: Jobs
 ) -> None:
     """S2 alone is the route's last provider, so it keeps today's deferral."""
-    service.s2.limiter.cooldown(0.05)
     with respx.mock(assert_all_called=False) as router:
         router.get(f"{S2_BASE}/paper/x1").mock(
             return_value=httpx.Response(200, json={"paperId": "x1", "title": "Later"})
         )
-        handle = await _get_paper(app, "x1")
+        async with PlainClient(app) as client:
+            # Started once connected, so the session setup cannot outlast it.
+            service.s2.limiter.cooldown(0.2)
+            result = await client.call_tool("get_paper", {"identifier": "x1"})
+        handle = json.loads(result.content[0].text)
         assert "job_id" in handle
         while True:
             record = await slow_jobs.poll(handle["job_id"])

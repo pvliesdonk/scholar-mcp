@@ -450,8 +450,8 @@ class S2Client:
         Args:
             identifier: DOI, S2 paper ID, arXiv ID (prefix ``ARXIV:``), etc.
             fields: Comma-separated S2 field names or a preset from FIELD_SETS.
-            retry: If False, raise :class:`RateLimitedError` on 429 instead
-                of retrying.
+            retry: If False, ask once: raise :class:`RateLimitedError` on a
+                429, or without a request while a cooldown holds.
 
         Returns:
             Paper metadata record.
@@ -486,7 +486,8 @@ class S2Client:
             fieldsOfStudy: Comma-separated fields of study filter.
             venue: Venue filter string.
             minCitationCount: Minimum citation count filter.
-            retry: If False, raise :class:`RateLimitedError` on 429.
+            retry: If False, ask once: raise :class:`RateLimitedError` on a
+                429, or without a request while a cooldown holds.
 
         Returns:
             Dict with ``data`` (list of paper dicts) and ``total``.
@@ -529,7 +530,8 @@ class S2Client:
             token: Continuation token from the previous page.
             year: Year range string (e.g. ``"2010-2020"``).
             min_citation_count: Minimum citation count filter.
-            retry: If False, raise :class:`RateLimitedError` on 429.
+            retry: If False, ask once: raise :class:`RateLimitedError` on a
+                429, or without a request while a cooldown holds.
 
         Returns:
             Dict with ``data``, an estimated ``total`` and, when more papers
@@ -558,8 +560,9 @@ class S2Client:
         Args:
             title: Title to match.
             fields: Comma-separated field names.
-            retry: If False (the default), raise :class:`RateLimitedError`
-                on 429 instead of waiting it out.
+            retry: If False (the default), ask once: raise
+                :class:`RateLimitedError` on a 429, or without a request while
+                a cooldown holds.
 
         Returns:
             The best-matching paper, or ``None`` when S2 finds no match.
@@ -595,7 +598,8 @@ class S2Client:
             offset: Pagination offset.
             year: Year range filter.
             fieldsOfStudy: Fields of study filter.
-            retry: If False, raise :class:`RateLimitedError` on 429.
+            retry: If False, ask once: raise :class:`RateLimitedError` on a
+                429, or without a request while a cooldown holds.
 
         Returns:
             Dict with ``data`` (list of ``{"citingPaper": {...}}`` dicts).
@@ -626,7 +630,8 @@ class S2Client:
             fields: Comma-separated field names for cited papers.
             limit: Max results.
             offset: Pagination offset.
-            retry: If False, raise :class:`RateLimitedError` on 429.
+            retry: If False, ask once: raise :class:`RateLimitedError` on a
+                429, or without a request while a cooldown holds.
 
         Returns:
             Dict with ``data`` (list of ``{"citedPaper": {...}}`` dicts).
@@ -647,7 +652,8 @@ class S2Client:
         Args:
             name: Author name query.
             limit: Maximum number of candidates to return.
-            retry: If False, raise :class:`RateLimitedError` on 429.
+            retry: If False, ask once: raise :class:`RateLimitedError` on a
+                429, or without a request while a cooldown holds.
 
         Returns:
             List of author dicts with name, affiliations, hIndex, paperCount.
@@ -675,7 +681,8 @@ class S2Client:
 
         Args:
             author_id: S2 author ID.
-            retry: If False, raise :class:`RateLimitedError` on 429.
+            retry: If False, ask once: raise :class:`RateLimitedError` on a
+                429, or without a request while a cooldown holds.
 
         Returns:
             Author dict with the complete ``papers`` list.
@@ -702,7 +709,8 @@ class S2Client:
             negative_ids: Optional paper IDs to steer away from.
             limit: Number of recommendations.
             fields: Comma-separated field names.
-            retry: If False, raise :class:`RateLimitedError` on 429.
+            retry: If False, ask once: raise :class:`RateLimitedError` on a
+                429, or without a request while a cooldown holds.
 
         Returns:
             List of recommended paper records.
@@ -733,7 +741,8 @@ class S2Client:
         Args:
             ids: List of S2 paper IDs or DOIs (prefixed with ``DOI:``).
             fields: Comma-separated field names.
-            retry: If False, raise :class:`RateLimitedError` on 429.
+            retry: If False, ask once: raise :class:`RateLimitedError` on a
+                429, or without a request while a cooldown holds.
 
         Returns:
             List of paper records (None for unresolved items, preserving order).
@@ -775,7 +784,8 @@ async def _keepalive_ping(client: S2Client) -> bool:
     try:
         await client.get_paper(KEEPALIVE_PAPER_ID, fields="paperId", retry=False)
     except RateLimitedError:
-        # get_paper(retry=False) raises this (not HTTPStatusError) on a 429.
+        # get_paper(retry=False) raises this (not HTTPStatusError) on a 429,
+        # or without a request while the shared cooldown holds.
         logger.warning("s2_keepalive_rate_limited")
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code

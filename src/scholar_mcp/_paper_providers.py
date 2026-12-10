@@ -31,7 +31,7 @@ from ._providers import (
     Registry,
     Request,
 )
-from ._rate_limiter import S2_RETRY_CONTEXT, RateLimitedError
+from ._rate_limiter import RateLimitedError
 from ._s2_client import s2_error_payload, s2_status_payload
 
 if TYPE_CHECKING:
@@ -127,9 +127,8 @@ class S2PaperProvider:
         s2, cache = self._service.s2, self._service.cache
         if last:
             return await self._resolve(cache, s2.get_paper, request.identifier)
-        # Outside the tool's retry context, so a cooldown another request
-        # starts meanwhile cannot turn this one try into a deferred job.
-        token = S2_RETRY_CONTEXT.set(None)
+        # A try-once never waits out a cooldown, so it never signals the
+        # tool's retry context and cannot turn this call into a job.
         try:
             return await self._resolve(
                 cache, partial(s2.get_paper, retry=False), request.identifier
@@ -145,8 +144,6 @@ class S2PaperProvider:
                 type(exc).__name__,
             )
             return Refused(self.name, _unasked(503))
-        finally:
-            S2_RETRY_CONTEXT.reset(token)
 
     async def _resolve(
         self, cache: CacheProtocol, fetch: PaperFetcher, identifier: str
@@ -159,6 +156,17 @@ class S2PaperProvider:
                 return Absent(self.name)
             return Refused(self.name, s2_error_payload(exc))
         return Answered(self.name, dict(paper))
+
+
+_OPENALEX_UNREACHABLE: dict[str, Any] = {
+    "error": "upstream_error",
+    "source": "openalex",
+    "status": None,
+    "retryable": True,
+    "detail": (
+        "OpenAlex could not be reached; the request was fine, so retry this call later."
+    ),
+}
 
 
 class OpenAlexPaperProvider:
@@ -207,6 +215,14 @@ class OpenAlexPaperProvider:
             )
         except OpenAlexRefusedError as exc:
             return Refused(self.name, openalex_refusal_payload(exc))
+        except httpx.TransportError as exc:
+            logger.warning(
+                "openalex_transport_error operation=paper_lookup identifier=%s "
+                "detail=%s",
+                request.identifier,
+                type(exc).__name__,
+            )
+            return Refused(self.name, dict(_OPENALEX_UNREACHABLE))
         if record is None:
             return Absent(self.name)
         return Answered(self.name, record)

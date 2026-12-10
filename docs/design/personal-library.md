@@ -322,10 +322,12 @@ cache cannot be keyed and the library copy answers.
 
 The decisions say a library hit answers even when Semantic Scholar cannot be
 reached, and throttling is the usual way it cannot. Asking once is not
-enough on its own: `with_s2_try_once` still acquires the shared limiter, and
-`RateLimiter.acquire` re-reads the cooldown after every sleep with no
-deadline, so a call arriving during a cooldown would wait until no caller's
-429 renewed it, without bound. Under `register_s2_tool` that wait would also
+enough on its own: until #940, `with_s2_try_once` acquired the shared
+limiter like any call, and `RateLimiter.acquire` re-reads the cooldown after
+every sleep with no deadline, so a call arriving during a cooldown would wait
+until no caller's 429 renewed it, without bound. Since #940 a try-once
+refuses instead of waiting out a cooldown, which the measures below predate
+and still hold to. Under `register_s2_tool` that wait would also
 be reported as throttling and turn the call into a background job. Three
 measures keep the library answer prompt:
 

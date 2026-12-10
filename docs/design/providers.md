@@ -237,9 +237,8 @@ last provider: a route of one provider must keep today's behaviour, waiting
 included, or an identifier only S2 resolves would answer `rate_limited` at
 once during every cooldown. The paper record cache is read before the route
 is asked, so a cached S2 record answers while S2 is skipped. A provider asked
-once runs outside the tool's S2 retry context, so a cooldown another request
-starts meanwhile cannot defer the call, and `with_s2_try_once` refuses
-rather than waits when a cooldown holds or starts while the call waits its
+once cannot defer the call, because `with_s2_try_once` refuses rather than
+waits when a cooldown holds or starts while the call waits its
 turn: under a throttle, many lookups queue on S2's spacing, and one 429
 would otherwise hold every one of them for the new cooldown. The keepalive
 probe and the PDF tools' bounded lookup, the other try-once callers, get the

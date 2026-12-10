@@ -127,10 +127,12 @@ async def test_acquire_fails_fast_on_a_cooldown_it_was_told_not_to_wait_out() ->
 
 async def test_acquire_fails_fast_on_a_cooldown_started_while_it_waits() -> None:
     """A try queued behind the spacing must not wait out a new cooldown (#940)."""
-    limiter = RateLimiter(delay=0.05)
+    limiter = RateLimiter(delay=0.3)
     await limiter.acquire()
     waiting = asyncio.create_task(limiter.acquire(fail_on_cooldown=True))
-    await asyncio.sleep(0.01)
+    # One tick puts the task in its spacing sleep, well inside the 0.3 s.
+    await asyncio.sleep(0)
+    assert not waiting.done()
     limiter.cooldown(30)
     with pytest.raises(RateLimitedError):
         await waiting

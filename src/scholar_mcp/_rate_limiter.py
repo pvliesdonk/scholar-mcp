@@ -18,9 +18,11 @@ logger = logging.getLogger(__name__)
 
 
 class RateLimitedError(Exception):
-    """Raised on HTTP 429 in try-once mode.
+    """Raised in try-once mode on HTTP 429, or without a request in a cooldown.
 
-    Callers use it to distinguish throttling from other upstream failures.
+    Callers use it to distinguish throttling from other upstream failures. A
+    raise chained from an ``httpx.HTTPStatusError`` means S2 sent the 429;
+    one without a cause means the shared cooldown refused the request.
     """
 
 
