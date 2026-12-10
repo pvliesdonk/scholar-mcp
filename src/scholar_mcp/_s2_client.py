@@ -240,17 +240,54 @@ def log_s2_error(exc: httpx.HTTPStatusError) -> None:
     A 403 gets its own event name (``s2_key_forbidden``) distinct from the
     ordinary 429 retry-path logging in ``_rate_limiter.py`` — it is a
     non-retryable failure class, most commonly an S2 API key that has been
-    revoked or removed for inactivity.
+    revoked or removed for inactivity. A 404 is S2 lacking a paper, which
+    only the caller can act on, so it logs ``s2_not_found`` at INFO.
 
     Args:
         exc: The HTTP error raised by the S2 client.
     """
     status = exc.response.status_code
     detail = exc.response.text[:200]
-    if status == 403:
+    if status == 404:
+        logger.info("s2_not_found status=404 detail=%s", detail)
+    elif status == 403:
         logger.warning("s2_key_forbidden status=403 detail=%s", detail)
     else:
         logger.warning("s2_upstream_error status=%s detail=%s", status, detail)
+
+
+# What a caller can do about an S2 HTTP status (#954). Each message says
+# whether retrying can help and, where it cannot, what to change instead.
+_NOT_HELD_DETAIL = (
+    "Semantic Scholar holds no paper under an identifier in this request, so "
+    "retrying will not help. Check the identifiers; get_paper resolves a DOI "
+    "to Semantic Scholar's paper id."
+)
+_THROTTLED_DETAIL = "Semantic Scholar is throttling requests; retry this call later."
+_SERVER_FAULT_DETAIL = (
+    "Semantic Scholar failed to answer; the request was fine, so retry this call later."
+)
+_ACCESS_REFUSED_DETAIL = (
+    "Semantic Scholar refused this server's access, so retrying will not help. "
+    "Tell the user; only the operator can fix it."
+)
+_REJECTED_DETAIL = (
+    "Semantic Scholar rejected the request, so retrying it unchanged will not "
+    "help. Check the identifiers and parameters."
+)
+
+
+def _s2_outcome(status: int) -> tuple[str, bool, str]:
+    """Classify an S2 HTTP status as ``(error, retryable, detail)``."""
+    if status == 404:
+        return "not_found", False, _NOT_HELD_DETAIL
+    if status == 429:
+        return "rate_limited", True, _THROTTLED_DETAIL
+    if status >= 500:
+        return "upstream_error", True, _SERVER_FAULT_DETAIL
+    if status in (401, 403):
+        return "upstream_error", False, _ACCESS_REFUSED_DETAIL
+    return "upstream_error", False, _REJECTED_DETAIL
 
 
 def s2_error_payload(exc: httpx.HTTPStatusError) -> dict[str, Any]:
@@ -261,18 +298,28 @@ def s2_error_payload(exc: httpx.HTTPStatusError) -> dict[str, Any]:
     get a generic, non-leaking message; operators get full detail from the
     log line.
 
+    The payload says whether retrying later can help and whether S2 lacks
+    the paper (#954): a 404 is ``not_found`` and a 429 ``rate_limited``; a
+    5xx is a retryable ``upstream_error``, any other status one that
+    retrying does not cure.
+
     Args:
         exc: The HTTP error raised by the S2 client.
 
     Returns:
-        ``{"error": "upstream_error", "status": <code>,
-        "detail": <generic message>}``.
+        ``{"error": "not_found" | "rate_limited" | "upstream_error",
+        "source": "s2", "status": <code>, "retryable": <bool>,
+        "detail": <what to do next>}``.
     """
     log_s2_error(exc)
+    status = exc.response.status_code
+    error, retryable, detail = _s2_outcome(status)
     return {
-        "error": "upstream_error",
-        "status": exc.response.status_code,
-        "detail": "Semantic Scholar API request failed; see server logs for details",
+        "error": error,
+        "source": "s2",
+        "status": status,
+        "retryable": retryable,
+        "detail": detail,
     }
 
 
