@@ -2647,9 +2647,12 @@ a job handle to poll with <code>get_job_result</code>.</p>
 hand) holds the paper, matched by its DOI or arXiv ID, the record also
 carries <code>library</code>: the entry's <code>citekey</code> plus a <code>file_exists</code> flag
 checked when the call is made.</p>
-<p>A DOI Semantic Scholar does not hold is looked up in OpenAlex; its record
-comes back in the same shape with <code>source: "openalex"</code> and a null
-<code>paperId</code>.</p>
+<p>A DOI, arXiv ID, PMID or PMCID is answered from OpenAlex when Semantic
+Scholar does not hold it, is throttled or fails, without waiting for
+Semantic Scholar; an OpenAlex work ID is answered from OpenAlex. Every record
+names the source that served it in <code>source</code>, <code>"s2"</code> or
+<code>"openalex"</code>; an OpenAlex record has the same shape with a null
+<code>paperId</code> and <code>tldr</code>.</p>
 <p>Draws on the shared Semantic Scholar rate budget.</p>
 <p><strong>Parameters</strong></p>
 <table>
@@ -2666,17 +2669,17 @@ comes back in the same shape with <code>source: "openalex"</code> and a null
 <td><code>identifier</code></td>
 <td><code>string</code></td>
 <td>required</td>
-<td>Paper identifier: DOI, S2 paper ID, arXiv ID (prefix with <code>ARXIV:</code>), ACM ID (<code>ACM:</code>), or PubMed ID (<code>PMID:</code>).</td>
+<td>Paper identifier: DOI, S2 paper ID, arXiv ID (prefix with <code>ARXIV:</code>), ACM ID (<code>ACM:</code>), PubMed ID (<code>PMID:</code>), PubMed Central ID (<code>PMCID:</code>), or OpenAlex work ID (<code>W...</code>, as a record's <code>externalIds.OpenAlex</code> gives it).</td>
 </tr>
 </tbody>
 </table>
 <p><strong>Returns</strong></p>
-<p>A mapping with full paper metadata, or
-<code>{"error": "not_found", "identifier": "..."}</code> if not found. A DOI
-Semantic Scholar does not hold returns OpenAlex's record with
-<code>source: "openalex"</code> and a null <code>paperId</code>; when OpenAlex refused
-that lookup, <code>{"error": "rate_limited" | "openalex_unavailable",
-"retryable": ..., "identifier": "..."}</code>. The
+<p>A mapping with full paper metadata and <code>source</code>, or
+<code>{"error": "not_found", "identifier": "..."}</code> when no source holds
+the paper. When a source that may hold it could not answer, the
+error is that source's: <code>rate_limited</code> (with <code>retryable: true</code>
+and, when known, <code>retry_after_s</code>), <code>upstream_error</code> or
+<code>openalex_unavailable</code>, with <code>identifier</code>. The
 mapping also carries <code>access_links</code>, labelled routes to the paper
 that the server itself never opens, when the paper has the
 identifiers a configured route needs. By default that is the

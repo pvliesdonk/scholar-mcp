@@ -46,7 +46,7 @@ CrossRef adds publisher metadata, page ranges and container titles to a paper re
 
 ## An OpenAlex API key
 
-OpenAlex answers without a key, at 10 requests a second and a small daily budget. A free key raises both: 30 requests a second and a budget ten times larger. The lookups scholar-mcp makes, one work by DOI, are free of charge under either.
+OpenAlex answers without a key, at 10 requests a second and a small daily budget. A free key raises both: 30 requests a second and a budget ten times larger. The lookups scholar-mcp makes fetch one work by its DOI, PMID, PMCID or OpenAlex ID. OpenAlex documents a single-work lookup as free, and a DOI lookup cost nothing with a key or without one. OpenAlex bills its own arXiv lookup, so an arXiv ID is looked up by the DOI arXiv registers for it instead.
 
 To use a key:
 
@@ -61,4 +61,4 @@ scholar-mcp sends the key to OpenAlex only, in an `Authorization` header, so it 
 
 Enrichment is best effort. If a source is unreachable or has no data, the record comes back without that layer. At most 10 enrichment requests run at once in each phase.
 
-An OpenAlex refusal is never reported as a missing DOI. When OpenAlex throttles a lookup, `enrich_paper` and the DOI fallback in `batch_resolve` answer `rate_limited` with `retryable: true`. When it rejects the key, they answer `openalex_unavailable` with `retryable: false`, and the server logs `openalex_key_rejected` at ERROR for the operator. The usual cause is a key that is not yet activated, or one that was revoked.
+An OpenAlex refusal is never reported as a missing DOI. When OpenAlex throttles a lookup, `enrich_paper` and the OpenAlex lookups in `batch_resolve` answer `rate_limited` with `retryable: true`. When it rejects the key, they answer `openalex_unavailable` with `retryable: false`, and the server logs `openalex_key_rejected` at ERROR for the operator. The usual cause is a key that is not yet activated, or one that was revoked.

@@ -88,19 +88,19 @@ A cached paper answers immediately. Otherwise the record is fetched and enriched
 
 When the server's personal library (documents the operator obtained by hand) holds the paper, matched by its DOI or arXiv ID, the record also carries `library`: the entry's `citekey` plus a `file_exists` flag checked when the call is made.
 
-A DOI Semantic Scholar does not hold is looked up in OpenAlex; its record comes back in the same shape with `source: "openalex"` and a null `paperId`.
+A DOI, arXiv ID, PMID or PMCID is answered from OpenAlex when Semantic Scholar does not hold it, is throttled or fails, without waiting for Semantic Scholar; an OpenAlex work ID is answered from OpenAlex. Every record names the source that served it in `source`, `"s2"` or `"openalex"`; an OpenAlex record has the same shape with a null `paperId` and `tldr`.
 
 Draws on the shared Semantic Scholar rate budget.
 
 **Parameters**
 
-| Name         | Type     | Default  | Description                                                                                                   |
-| ------------ | -------- | -------- | ------------------------------------------------------------------------------------------------------------- |
-| `identifier` | `string` | required | Paper identifier: DOI, S2 paper ID, arXiv ID (prefix with `ARXIV:`), ACM ID (`ACM:`), or PubMed ID (`PMID:`). |
+| Name         | Type     | Default  | Description                                                                                                                                                                                                           |
+| ------------ | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `identifier` | `string` | required | Paper identifier: DOI, S2 paper ID, arXiv ID (prefix with `ARXIV:`), ACM ID (`ACM:`), PubMed ID (`PMID:`), PubMed Central ID (`PMCID:`), or OpenAlex work ID (`W...`, as a record's `externalIds.OpenAlex` gives it). |
 
 **Returns**
 
-A mapping with full paper metadata, or `{"error": "not_found", "identifier": "..."}` if not found. A DOI Semantic Scholar does not hold returns OpenAlex's record with `source: "openalex"` and a null `paperId`; when OpenAlex refused that lookup, `{"error": "rate_limited" | "openalex_unavailable", "retryable": ..., "identifier": "..."}`. The mapping also carries `access_links`, labelled routes to the paper that the server itself never opens, when the paper has the identifiers a configured route needs. By default that is the doi.org link, so a paper without a DOI gets none. A paper the personal library holds also carries `library`, `{"citekey", "file_exists"}`; any other paper has no such key.
+A mapping with full paper metadata and `source`, or `{"error": "not_found", "identifier": "..."}` when no source holds the paper. When a source that may hold it could not answer, the error is that source's: `rate_limited` (with `retryable: true` and, when known, `retry_after_s`), `upstream_error` or `openalex_unavailable`, with `identifier`. The mapping also carries `access_links`, labelled routes to the paper that the server itself never opens, when the paper has the identifiers a configured route needs. By default that is the doi.org link, so a paper without a DOI gets none. A paper the personal library holds also carries `library`, `{"citekey", "file_exists"}`; any other paper has no such key.
 
 The record uses the `full` field set plus `journal` (name, volume and pages) and `publicationVenue` (the venue, with its ISSN for a journal).
 

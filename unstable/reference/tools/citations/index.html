@@ -2389,9 +2389,10 @@
 <h2 id="generate_citations"><code>generate_citations</code><a class="headerlink" href="#generate_citations" title="Permanent link">&para;</a></h2>
 <p><strong>Generate Citations.</strong> Read-only. Reaches outside the server.</p>
 <p>Generate formatted citations for papers and patents.</p>
-<p>Papers are resolved through Semantic Scholar, a DOI it does not hold
-through OpenAlex, and can be enriched with OpenAlex and CrossRef
-metadata. Patent numbers such as <code>EP1234567A1</code>
+<p>Papers resolve through Semantic Scholar, or through OpenAlex when
+Semantic Scholar lacks the paper or cannot answer now; OpenAlex takes a
+DOI, arXiv ID, PMID, PMCID or OpenAlex work ID. Papers can be enriched
+with OpenAlex and CrossRef metadata. Patent numbers such as <code>EP1234567A1</code>
 may be mixed into <code>paper_ids</code>; they are resolved through EPO and come
 out as patent entries. Entries keep the order of <code>paper_ids</code>. The output is BibTeX,
 CSL-JSON or RIS.</p>
@@ -2415,7 +2416,7 @@ numbers do not.</p>
 <td><code>paper_ids</code></td>
 <td><code>array of string</code></td>
 <td>required</td>
-<td>Paper identifiers (S2 IDs, DOIs, arXiv IDs, etc.) and patent numbers (<code>EP1234567A1</code>, <code>US11234567B2</code>), in the order the citations should appear. Maximum 100.</td>
+<td>Paper identifiers (S2 IDs, DOIs, arXiv IDs, <code>PMID:</code> and <code>PMCID:</code> IDs, OpenAlex work IDs, etc.) and patent numbers (<code>EP1234567A1</code>, <code>US11234567B2</code>), in the order the citations should appear. Maximum 100.</td>
 </tr>
 <tr>
 <td><code>citation_format</code></td>
@@ -2438,9 +2439,10 @@ through CrossRef (<code>enrich</code> only) as BibTeX <code>@incollection</code>
 <code>chapter</code> or RIS <code>CHAP</code>, and patents as biblatex <code>@patent</code>,
 CSL <code>patent</code> or RIS <code>PAT</code> entries. Unresolved
 identifiers are included as comments in the comment style of the
-chosen format, each with its reason: <code>not found</code> for a paper
-(<code>rate_limited</code> or <code>openalex_unavailable</code> when OpenAlex refused
-the lookup of a DOI Semantic Scholar does not hold), or
+chosen format, each with its reason: <code>not found</code> for a paper no
+source holds (<code>rate_limited</code>, <code>upstream_error</code> or
+<code>openalex_unavailable</code> when a source that may hold it could not
+answer), or
 the EPO outcome for a patent (<code>not_found</code>, <code>epo_not_configured</code>,
 <code>rate_limited</code>, <code>epo_unavailable</code>, <code>invalid_patent_number</code>,
 <code>resolve_failed</code>).</p>

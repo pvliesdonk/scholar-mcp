@@ -2411,9 +2411,12 @@
 <h2 id="batch_resolve"><code>batch_resolve</code><a class="headerlink" href="#batch_resolve" title="Permanent link">&para;</a></h2>
 <p><strong>Batch Resolve Identifiers.</strong> Read-only. Reaches outside the server.</p>
 <p>Resolve a list of paper, patent, or book identifiers to full records.</p>
-<p>Uses the S2 batch endpoint for paper IDs/DOIs, with OpenAlex fallback.
-An OpenAlex-sourced paper (<code>"source": "openalex"</code>) has the same keys as
-an S2 one for the requested <code>fields</code>, with <code>paperId</code> null.
+<p>Papers resolve through Semantic Scholar, or through OpenAlex when
+Semantic Scholar lacks the paper or cannot answer now; OpenAlex takes a
+DOI, arXiv ID, PMID or PMCID, and alone answers an OpenAlex work ID.
+Each paper entry names its <code>source</code>, <code>"s2"</code> or
+<code>"openalex"</code>; an OpenAlex paper has the same keys as an S2 one for the
+requested <code>fields</code>, with <code>paperId</code> null.
 Patent numbers (such as <code>EP1234567A1</code>) are auto-detected and resolved via
 the EPO OPS API when configured. ISBNs (prefixed <code>ISBN:</code>) are
 resolved via Open Library.</p>
@@ -2442,7 +2445,7 @@ numbers and ISBNs do not.</p>
 <td><code>identifiers</code></td>
 <td><code>array of string</code></td>
 <td>required</td>
-<td>List of S2 IDs, DOIs (prefixed <code>DOI:</code>), plain DOIs, patent numbers (such as <code>EP1234567A1</code> or <code>US11234567B2</code>), or ISBNs (prefixed <code>ISBN:</code>, such as <code>ISBN:9780201633610</code>).</td>
+<td>List of S2 IDs, DOIs (prefixed <code>DOI:</code>), plain DOIs, <code>ARXIV:</code>, <code>PMID:</code> or <code>PMCID:</code> IDs, OpenAlex work IDs, patent numbers (such as <code>EP1234567A1</code> or <code>US11234567B2</code>), or ISBNs (prefixed <code>ISBN:</code>, such as <code>ISBN:9780201633610</code>).</td>
 </tr>
 <tr>
 <td><code>fields</code></td>
@@ -2456,7 +2459,11 @@ numbers and ISBNs do not.</p>
 <p><code>{"results": [...]}</code> in the caller's original order. Paper entries
 have a <code>paper</code> key, patent entries a <code>patent</code> key and
 <code>source_type: "patent"</code>, book entries a <code>book</code> key and
-<code>source_type: "book"</code>. Unresolved entries have an <code>error</code> key.
+<code>source_type: "book"</code>. Unresolved entries have an <code>error</code> key:
+<code>not_found</code> when no source holds the paper, else the error of a
+source that may hold it but could not answer (<code>rate_limited</code>, with
+<code>retry_after_s</code> when known, <code>upstream_error</code> or
+<code>openalex_unavailable</code>).
 A paper or book record the personal library holds also carries
 <code>library</code>, <code>{"citekey", "file_exists"}</code>; any other
 record has no such key.</p>

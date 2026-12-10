@@ -2601,6 +2601,9 @@ the resumed graph does not mark the throttled request as partial.</p>
 incomplete: a missing node or edge is unknown, not absent. This is
 distinct from <code>stats.truncated</code>, which means <code>max_nodes</code> stopped an
 otherwise successful walk.</p>
+<p>A seed Semantic Scholar does not hold is left out of the graph and
+listed under <code>not_found</code>; when no seed is held, the answer is
+<code>not_found</code> alone.</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>
@@ -2667,7 +2670,11 @@ otherwise successful walk.</p>
 <code>stats</code> carries <code>total_nodes</code>, <code>total_edges</code>,
 <code>depth_reached</code>, <code>truncated</code>, <code>partial</code> and
 <code>failed_requests</code>. A <code>warning</code> key joins the top level when
-<code>partial</code> is true.</p>
+<code>partial</code> is true, and <code>not_found</code> lists the seeds Semantic
+Scholar does not hold, each <code>{"error": "not_found", "identifier"}</code>
+with a <code>hint</code> when OpenAlex knows the paper. When it holds none,
+the answer is that one entry, or for several seeds
+<code>{"error": "not_found", "identifiers": [...], "not_found": [...]}</code>.</p>
 <!-- DOMAIN-EXAMPLE-get_citation_graph-START -->
 <p>A response looks like:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
@@ -2708,7 +2715,8 @@ the resumed search does not mark the throttled request as partial.</p>
 <code>partial</code> is true, <code>failed_requests</code> counts them, and a <code>warning</code>
 key explains what was not fetched. A partial <code>{"found": false}</code> is not
 evidence that no path exists, and a partial <code>{"found": true}</code> path is
-not guaranteed to be the shortest one.</p>
+not guaranteed to be the shortest one. A source Semantic Scholar does
+not hold answers <code>not_found</code>.</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>
@@ -2749,7 +2757,9 @@ not guaranteed to be the shortest one.</p>
 <p><strong>Returns</strong></p>
 <p>JSON <code>{"found": true, "path": [...]}</code> or <code>{"found": false}</code>,
 either way carrying <code>partial</code> and <code>failed_requests</code>. A
-<code>warning</code> key joins them when <code>partial</code> is true.</p>
+<code>warning</code> key joins them when <code>partial</code> is true. A source
+Semantic Scholar does not hold answers <code>{"error": "not_found",
+"identifier": ...}</code>, with a <code>hint</code> when OpenAlex knows the paper.</p>
 <!-- DOMAIN-EXAMPLE-find_bridge_papers-START -->
 <p>A response looks like:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>

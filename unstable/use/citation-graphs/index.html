@@ -2832,6 +2832,7 @@ the result is <code>{"error":"rate_limited","retryable":true}</code>.</p>
 before reading anything into its shape. A partial graph tells you what was
 found, not what exists, so an absent edge means the answer is unknown rather
 than negative.</p>
+<p>A seed Semantic Scholar doesn't hold is not a gap in the walk. It is left out of the graph and listed under a top-level <code>not_found</code> key, each entry <code>{"error": "not_found", "identifier": ...}</code>. When OpenAlex knows the paper, the entry adds a <code>hint</code> with its title and year, and <code>get_paper</code> returns OpenAlex's record of it. If Semantic Scholar holds none of the seeds, the whole answer is <code>not_found</code>.</p>
 <p><code>truncated</code> and <code>partial</code> answer different questions. <code>truncated</code> means the walk succeeded and <code>max_nodes</code> stopped it; <code>partial</code> means part of the walk never happened.</p>
 <h2 id="bridge-papers">Bridge papers<a class="headerlink" href="#bridge-papers" title="Permanent link">&para;</a></h2>
 <p><code>find_bridge_papers</code> finds the shortest citation path between two papers. This is useful for:</p>
@@ -2857,7 +2858,7 @@ than negative.</p>
 <span class="w">  </span><span class="p">]</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>Every response also carries <code>"partial"</code> and <code>"failed_requests"</code>. When an upstream request fails, <code>partial</code> is <code>true</code> and a <code>warning</code> key names the statuses involved. A partial <code>{"found": false}</code> is not evidence that no path exists, and a partial <code>{"found": true}</code> path is not guaranteed to be the shortest one.</p>
+<p>Every response also carries <code>"partial"</code> and <code>"failed_requests"</code>. When an upstream request fails, <code>partial</code> is <code>true</code> and a <code>warning</code> key names the statuses involved. A partial <code>{"found": false}</code> is not evidence that no path exists, and a partial <code>{"found": true}</code> path is not guaranteed to be the shortest one. A source Semantic Scholar doesn't hold answers <code>not_found</code>, with the same <code>hint</code> as <code>get_citation_graph</code>.</p>
 <h3 id="tips">Tips<a class="headerlink" href="#tips" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong>Direction matters</strong>: <code>citations</code> follows forward citations (A cites B); <code>references</code> follows backward references. Try both if one direction doesn't find a path.</li>

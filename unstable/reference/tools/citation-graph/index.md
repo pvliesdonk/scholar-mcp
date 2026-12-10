@@ -68,6 +68,8 @@ A Semantic Scholar throttle defers the same walk. Poll the job handle; the resum
 
 A failed upstream request does not abort the walk. When one happens, `stats.partial` is true, `stats.failed_requests` counts them, and a `warning` key explains what was not fetched. Treat such a graph as incomplete: a missing node or edge is unknown, not absent. This is distinct from `stats.truncated`, which means `max_nodes` stopped an otherwise successful walk.
 
+A seed Semantic Scholar does not hold is left out of the graph and listed under `not_found`; when no seed is held, the answer is `not_found` alone.
+
 **Parameters**
 
 | Name              | Type                              | Default       | Description                                      |
@@ -83,7 +85,7 @@ A failed upstream request does not abort the walk. When one happens, `stats.part
 
 **Returns**
 
-JSON `{"nodes": [...], "edges": [...], "stats": {...}}`, where `stats` carries `total_nodes`, `total_edges`, `depth_reached`, `truncated`, `partial` and `failed_requests`. A `warning` key joins the top level when `partial` is true.
+JSON `{"nodes": [...], "edges": [...], "stats": {...}}`, where `stats` carries `total_nodes`, `total_edges`, `depth_reached`, `truncated`, `partial` and `failed_requests`. A `warning` key joins the top level when `partial` is true, and `not_found` lists the seeds Semantic Scholar does not hold, each `{"error": "not_found", "identifier"}` with a `hint` when OpenAlex knows the paper. When it holds none, the answer is that one entry, or for several seeds `{"error": "not_found", "identifiers": [...], "not_found": [...]}`.
 
 A response looks like:
 
@@ -124,7 +126,7 @@ The search walks outward one request per node against the shared Semantic Schola
 
 A Semantic Scholar throttle defers the same search. Poll the job handle; the resumed search does not mark the throttled request as partial.
 
-A failed upstream request does not abort the search. When one happens, `partial` is true, `failed_requests` counts them, and a `warning` key explains what was not fetched. A partial `{"found": false}` is not evidence that no path exists, and a partial `{"found": true}` path is not guaranteed to be the shortest one.
+A failed upstream request does not abort the search. When one happens, `partial` is true, `failed_requests` counts them, and a `warning` key explains what was not fetched. A partial `{"found": false}` is not evidence that no path exists, and a partial `{"found": true}` path is not guaranteed to be the shortest one. A source Semantic Scholar does not hold answers `not_found`.
 
 **Parameters**
 
@@ -137,7 +139,7 @@ A failed upstream request does not abort the search. When one happens, `partial`
 
 **Returns**
 
-JSON `{"found": true, "path": [...]}` or `{"found": false}`, either way carrying `partial` and `failed_requests`. A `warning` key joins them when `partial` is true.
+JSON `{"found": true, "path": [...]}` or `{"found": false}`, either way carrying `partial` and `failed_requests`. A `warning` key joins them when `partial` is true. A source Semantic Scholar does not hold answers `{"error": "not_found", "identifier": ...}`, with a `hint` when OpenAlex knows the paper.
 
 A response looks like:
 

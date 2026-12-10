@@ -23,7 +23,7 @@ What the server can reach, what it changes and who gets in is set out in the [se
 
 Scholar MCP exposes 33 tools that let LLM-powered applications search, cross-reference, and retrieve scholarly sources across four peer domains:
 
-- **Papers**: full-text search (year, venue, field, citation filters); single-paper lookup by DOI / S2 ID / arXiv / ACM / PubMed, with OpenAlex answering a DOI Semantic Scholar lacks; author profile and name search; forward citations, backward references, BFS citation graph, shortest-path bridge discovery; recommendations from positive/negative examples; BibTeX/CSL-JSON/RIS citation generation, with book chapters CrossRef identifies cited as chapters of their book; OpenAlex enrichment (affiliations, funders, OA status, and concepts).
+- **Papers**: full-text search (year, venue, field, citation filters); single-paper and batch lookup by DOI / S2 ID / arXiv / ACM / PubMed / PubMed Central / OpenAlex ID, with OpenAlex answering a DOI, arXiv ID, PMID or PMCID Semantic Scholar lacks, or cannot answer while it is throttled or down, and an OpenAlex work ID; author profile and name search; forward citations, backward references, BFS citation graph, shortest-path bridge discovery; recommendations from positive/negative examples; BibTeX/CSL-JSON/RIS citation generation, with book chapters CrossRef identifies cited as chapters of their book; OpenAlex enrichment (affiliations, funders, OA status, and concepts).
 - **Patents**: search across 100+ patent offices via EPO OPS with CPC / applicant / inventor / jurisdiction filters; biblio, claims, description, family, legal and citations sections, with claims and description as Markdown and the description paged; NPL-to-paper resolution via Semantic Scholar (by DOI or arXiv ID, with unconfirmed title-matched candidates for the rest) and NPL-to-book resolution by ISBN via Open Library and paper-to-patent citation discovery; patent PDF download via EPO OPS; biblatex, CSL-JSON and RIS patent citations through `generate_citations`.
 - **Books**: search by title/author/keywords via Open Library; lookup by ISBN or Open Library ID; subject recommendations. Papers with an ISBN are automatically enriched with publisher/edition/cover/subject metadata.
 - **Standards**: identifier resolution, search, and metadata retrieval for NIST, IETF, W3C and ETSI, and for ISO, IEC, IEEE, Common Criteria and CEN/CENELEC from a locally synced catalogue, with optional full-text fetch and Markdown conversion via docling.
@@ -1780,7 +1780,13 @@ Each caller may hold at most `SCHOLAR_MCP_JOBS_MAX_PER_SUBJECT` job records (256
 
 ## Semantic Scholar throttling
 
-When Semantic Scholar throttles a tool that calls it, a plain MCP call returns a handle straight away, with a `retry_after_s` hint and a `reason` telling the caller to keep polling. The work may run for up to five sixths of `SCHOLAR_MCP_JOBS_RESULT_TTL_S` (about 50 minutes by default), and the reason gives that bound in minutes. It also says that a job still running has no answer yet, so its outcome is unknown. The original work keeps going inside the job, and a graph walk resumes at the node it had reached. If Semantic Scholar keeps refusing, the job completes before its record expires with `{"error": "rate_limited", "retryable": true}`. Other HTTP errors from Semantic Scholar come back as the tool's usual error response.
+`get_paper` given a DOI, an arXiv ID, a PMID or a PMCID does not wait for a throttled Semantic Scholar, and given an OpenAlex work ID it asks only OpenAlex. While Semantic Scholar is cooling down after a throttle, `get_paper` skips it and asks OpenAlex, and otherwise it asks Semantic Scholar once and turns to OpenAlex on a throttle, a server error or no answer. The record says which source served it in `source`. If OpenAlex does not hold the paper either, the answer is Semantic Scholar's own, with `retryable: true` because Semantic Scholar may still hold it: `rate_limited` with a `retry_after_s` after a throttle, `upstream_error` after a server error or no answer.
+
+`batch_resolve` and `generate_citations` route each paper the same way, asking Semantic Scholar for the whole batch in one request. While Semantic Scholar cools down, OpenAlex answers instead, so a batch of papers OpenAlex can look up does not wait. A batch with a paper only Semantic Scholar resolves still waits for it, possibly as a background job.
+
+When Semantic Scholar fails, the error is reported only on the entries OpenAlex can't answer. Each `batch_resolve` entry names its source in `source`.
+
+When Semantic Scholar throttles a tool that calls it, a plain MCP call returns a handle straight away, with a `retry_after_s` hint and a `reason` telling the caller to keep polling. The work may run for up to five sixths of `SCHOLAR_MCP_JOBS_RESULT_TTL_S` (about 50 minutes by default), and the reason gives that bound in minutes. It also says that a job still running has no answer yet, so its outcome is unknown. The original work keeps going inside the job, and a graph walk resumes at the node it had reached. If Semantic Scholar keeps refusing, the job completes before its record expires with `{"error": "rate_limited", "source": "s2", "retryable": true}`. Other HTTP errors from Semantic Scholar come back with `"source": "s2"`, the `status`, and `retryable`, which says whether asking again later can help. A paper Semantic Scholar does not hold is `{"error": "not_found", "retryable": false}`. A server error (status 5xx) is `upstream_error` with `retryable: true`. A rejected request or a refused API key is `upstream_error` with `retryable: false`.
 
 Every client of the server shares one Semantic Scholar rate budget, because the server paces its requests and backs off as a single Semantic Scholar client, not per caller. Several agents searching in parallel through one server each wait longer. They don't finish sooner. The server's instructions say this at session start, so an agent can plan for it before the first throttle rather than learn it from a deferral. Each tool that draws on the budget says so in its description, so an agent can tell which calls compete for it: `search_papers`, `search_papers_bulk`, `get_paper`, `get_author`, `enrich_paper`, `recommend_papers`, the citation and graph tools, `fetch_paper_pdf` and `fetch_and_convert`; `batch_resolve` and `generate_citations` for their papers; `get_patent` with its `citations` section; and `create_upload_link` with an identifier.
 
@@ -1838,7 +1844,7 @@ CrossRef adds publisher metadata, page ranges and container titles to a paper re
 
 ## An OpenAlex API key
 
-OpenAlex answers without a key, at 10 requests a second and a small daily budget. A free key raises both: 30 requests a second and a budget ten times larger. The lookups scholar-mcp makes, one work by DOI, are free of charge under either.
+OpenAlex answers without a key, at 10 requests a second and a small daily budget. A free key raises both: 30 requests a second and a budget ten times larger. The lookups scholar-mcp makes fetch one work by its DOI, PMID, PMCID or OpenAlex ID. OpenAlex documents a single-work lookup as free, and a DOI lookup cost nothing with a key or without one. OpenAlex bills its own arXiv lookup, so an arXiv ID is looked up by the DOI arXiv registers for it instead.
 
 To use a key:
 
@@ -1853,7 +1859,7 @@ scholar-mcp sends the key to OpenAlex only, in an `Authorization` header, so it 
 
 Enrichment is best effort. If a source is unreachable or has no data, the record comes back without that layer. At most 10 enrichment requests run at once in each phase.
 
-An OpenAlex refusal is never reported as a missing DOI. When OpenAlex throttles a lookup, `enrich_paper` and the DOI fallback in `batch_resolve` answer `rate_limited` with `retryable: true`. When it rejects the key, they answer `openalex_unavailable` with `retryable: false`, and the server logs `openalex_key_rejected` at ERROR for the operator. The usual cause is a key that is not yet activated, or one that was revoked.
+An OpenAlex refusal is never reported as a missing DOI. When OpenAlex throttles a lookup, `enrich_paper` and the OpenAlex lookups in `batch_resolve` answer `rate_limited` with `retryable: true`. When it rejects the key, they answer `openalex_unavailable` with `retryable: false`, and the server logs `openalex_key_rejected` at ERROR for the operator. The usual cause is a key that is not yet activated, or one that was revoked.
 
 # Citation Graphs
 
@@ -1984,6 +1990,8 @@ An S2 rate limit pauses the traversal. The call returns a job handle, and the wa
 
 Other upstream failures can leave a partial graph. Check `stats.partial` before reading anything into its shape. A partial graph tells you what was found, not what exists, so an absent edge means the answer is unknown rather than negative.
 
+A seed Semantic Scholar doesn't hold is not a gap in the walk. It is left out of the graph and listed under a top-level `not_found` key, each entry `{"error": "not_found", "identifier": ...}`. When OpenAlex knows the paper, the entry adds a `hint` with its title and year, and `get_paper` returns OpenAlex's record of it. If Semantic Scholar holds none of the seeds, the whole answer is `not_found`.
+
 `truncated` and `partial` answer different questions. `truncated` means the walk succeeded and `max_nodes` stopped it; `partial` means part of the walk never happened.
 
 ## Bridge papers
@@ -2016,7 +2024,7 @@ The response includes the full path with metadata for each paper:
 }
 ```
 
-Every response also carries `"partial"` and `"failed_requests"`. When an upstream request fails, `partial` is `true` and a `warning` key names the statuses involved. A partial `{"found": false}` is not evidence that no path exists, and a partial `{"found": true}` path is not guaranteed to be the shortest one.
+Every response also carries `"partial"` and `"failed_requests"`. When an upstream request fails, `partial` is `true` and a `warning` key names the statuses involved. A partial `{"found": false}` is not evidence that no path exists, and a partial `{"found": true}` path is not guaranteed to be the shortest one. A source Semantic Scholar doesn't hold answers `not_found`, with the same `hint` as `get_citation_graph`.
 
 ### Tips
 
@@ -2336,7 +2344,7 @@ The `file_path` that `search_library` returns, and the `path` of a library copy 
 
 ## See what you hold
 
-`get_paper`, `batch_resolve` and `get_book` mark each record your library holds, so the agent sees that you have a copy before it looks for one. A paper matches an entry by the DOI or arXiv identifier in its record, from Semantic Scholar or, for a DOI Semantic Scholar lacks, from OpenAlex, and a book by its ISBN. A chapter or a paper in proceedings doesn't match the book it appears in, even when it carries the book's ISBN; [Organise your library](https://pvliesdonk.github.io/scholar-mcp/unstable/use/organise-your-library/#an-identifier-that-ties-it-to-a-record) says which entries count as parts. The record then carries a `library` object:
+`get_paper`, `batch_resolve` and `get_book` mark each record your library holds, so the agent sees that you have a copy before it looks for one. A paper matches an entry by the DOI or arXiv identifier in its record, from Semantic Scholar or, for a DOI, arXiv ID, PMID or PMCID Semantic Scholar lacks or cannot answer at the moment, from OpenAlex, and a book by its ISBN. A chapter or a paper in proceedings doesn't match the book it appears in, even when it carries the book's ISBN; [Organise your library](https://pvliesdonk.github.io/scholar-mcp/unstable/use/organise-your-library/#an-identifier-that-ties-it-to-a-record) says which entries count as parts. The record then carries a `library` object:
 
 ```
 {"citekey": "smith2020", "file_exists": true}
@@ -3340,19 +3348,19 @@ A cached paper answers immediately. Otherwise the record is fetched and enriched
 
 When the server's personal library (documents the operator obtained by hand) holds the paper, matched by its DOI or arXiv ID, the record also carries `library`: the entry's `citekey` plus a `file_exists` flag checked when the call is made.
 
-A DOI Semantic Scholar does not hold is looked up in OpenAlex; its record comes back in the same shape with `source: "openalex"` and a null `paperId`.
+A DOI, arXiv ID, PMID or PMCID is answered from OpenAlex when Semantic Scholar does not hold it, is throttled or fails, without waiting for Semantic Scholar; an OpenAlex work ID is answered from OpenAlex. Every record names the source that served it in `source`, `"s2"` or `"openalex"`; an OpenAlex record has the same shape with a null `paperId` and `tldr`.
 
 Draws on the shared Semantic Scholar rate budget.
 
 **Parameters**
 
-| Name         | Type     | Default  | Description                                                                                                   |
-| ------------ | -------- | -------- | ------------------------------------------------------------------------------------------------------------- |
-| `identifier` | `string` | required | Paper identifier: DOI, S2 paper ID, arXiv ID (prefix with `ARXIV:`), ACM ID (`ACM:`), or PubMed ID (`PMID:`). |
+| Name         | Type     | Default  | Description                                                                                                                                                                                                           |
+| ------------ | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `identifier` | `string` | required | Paper identifier: DOI, S2 paper ID, arXiv ID (prefix with `ARXIV:`), ACM ID (`ACM:`), PubMed ID (`PMID:`), PubMed Central ID (`PMCID:`), or OpenAlex work ID (`W...`, as a record's `externalIds.OpenAlex` gives it). |
 
 **Returns**
 
-A mapping with full paper metadata, or `{"error": "not_found", "identifier": "..."}` if not found. A DOI Semantic Scholar does not hold returns OpenAlex's record with `source: "openalex"` and a null `paperId`; when OpenAlex refused that lookup, `{"error": "rate_limited" | "openalex_unavailable", "retryable": ..., "identifier": "..."}`. The mapping also carries `access_links`, labelled routes to the paper that the server itself never opens, when the paper has the identifiers a configured route needs. By default that is the doi.org link, so a paper without a DOI gets none. A paper the personal library holds also carries `library`, `{"citekey", "file_exists"}`; any other paper has no such key.
+A mapping with full paper metadata and `source`, or `{"error": "not_found", "identifier": "..."}` when no source holds the paper. When a source that may hold it could not answer, the error is that source's: `rate_limited` (with `retryable: true` and, when known, `retry_after_s`), `upstream_error` or `openalex_unavailable`, with `identifier`. The mapping also carries `access_links`, labelled routes to the paper that the server itself never opens, when the paper has the identifiers a configured route needs. By default that is the doi.org link, so a paper without a DOI gets none. A paper the personal library holds also carries `library`, `{"citekey", "file_exists"}`; any other paper has no such key.
 
 The record uses the `full` field set plus `journal` (name, volume and pages) and `publicationVenue` (the venue, with its ISSN for a journal).
 
@@ -3458,6 +3466,8 @@ A Semantic Scholar throttle defers the same walk. Poll the job handle; the resum
 
 A failed upstream request does not abort the walk. When one happens, `stats.partial` is true, `stats.failed_requests` counts them, and a `warning` key explains what was not fetched. Treat such a graph as incomplete: a missing node or edge is unknown, not absent. This is distinct from `stats.truncated`, which means `max_nodes` stopped an otherwise successful walk.
 
+A seed Semantic Scholar does not hold is left out of the graph and listed under `not_found`; when no seed is held, the answer is `not_found` alone.
+
 **Parameters**
 
 | Name              | Type                              | Default       | Description                                      |
@@ -3473,7 +3483,7 @@ A failed upstream request does not abort the walk. When one happens, `stats.part
 
 **Returns**
 
-JSON `{"nodes": [...], "edges": [...], "stats": {...}}`, where `stats` carries `total_nodes`, `total_edges`, `depth_reached`, `truncated`, `partial` and `failed_requests`. A `warning` key joins the top level when `partial` is true.
+JSON `{"nodes": [...], "edges": [...], "stats": {...}}`, where `stats` carries `total_nodes`, `total_edges`, `depth_reached`, `truncated`, `partial` and `failed_requests`. A `warning` key joins the top level when `partial` is true, and `not_found` lists the seeds Semantic Scholar does not hold, each `{"error": "not_found", "identifier"}` with a `hint` when OpenAlex knows the paper. When it holds none, the answer is that one entry, or for several seeds `{"error": "not_found", "identifiers": [...], "not_found": [...]}`.
 
 A response looks like:
 
@@ -3514,7 +3524,7 @@ The search walks outward one request per node against the shared Semantic Schola
 
 A Semantic Scholar throttle defers the same search. Poll the job handle; the resumed search does not mark the throttled request as partial.
 
-A failed upstream request does not abort the search. When one happens, `partial` is true, `failed_requests` counts them, and a `warning` key explains what was not fetched. A partial `{"found": false}` is not evidence that no path exists, and a partial `{"found": true}` path is not guaranteed to be the shortest one.
+A failed upstream request does not abort the search. When one happens, `partial` is true, `failed_requests` counts them, and a `warning` key explains what was not fetched. A partial `{"found": false}` is not evidence that no path exists, and a partial `{"found": true}` path is not guaranteed to be the shortest one. A source Semantic Scholar does not hold answers `not_found`.
 
 **Parameters**
 
@@ -3527,7 +3537,7 @@ A failed upstream request does not abort the search. When one happens, `partial`
 
 **Returns**
 
-JSON `{"found": true, "path": [...]}` or `{"found": false}`, either way carrying `partial` and `failed_requests`. A `warning` key joins them when `partial` is true.
+JSON `{"found": true, "path": [...]}` or `{"found": false}`, either way carrying `partial` and `failed_requests`. A `warning` key joins them when `partial` is true. A source Semantic Scholar does not hold answers `{"error": "not_found", "identifier": ...}`, with a `hint` when OpenAlex knows the paper.
 
 A response looks like:
 
@@ -3589,7 +3599,7 @@ Recommendations work best with 3 to 5 positive examples that represent the topic
 
 Resolve a list of paper, patent, or book identifiers to full records.
 
-Uses the S2 batch endpoint for paper IDs/DOIs, with OpenAlex fallback. An OpenAlex-sourced paper (`"source": "openalex"`) has the same keys as an S2 one for the requested `fields`, with `paperId` null. Patent numbers (such as `EP1234567A1`) are auto-detected and resolved via the EPO OPS API when configured. ISBNs (prefixed `ISBN:`) are resolved via Open Library.
+Papers resolve through Semantic Scholar, or through OpenAlex when Semantic Scholar lacks the paper or cannot answer now; OpenAlex takes a DOI, arXiv ID, PMID or PMCID, and alone answers an OpenAlex work ID. Each paper entry names its `source`, `"s2"` or `"openalex"`; an OpenAlex paper has the same keys as an S2 one for the requested `fields`, with `paperId` null. Patent numbers (such as `EP1234567A1`) are auto-detected and resolved via the EPO OPS API when configured. ISBNs (prefixed `ISBN:`) are resolved via Open Library.
 
 Identifiers fan out across three upstream sources, so a large batch runs long and is then handed back as a job handle to poll with `get_job_result` rather than the records themselves.
 
@@ -3599,14 +3609,14 @@ Paper identifiers draw on the shared Semantic Scholar rate budget; patent number
 
 **Parameters**
 
-| Name          | Type                          | Default      | Description                                                                                                                                                              |
-| ------------- | ----------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `identifiers` | `array of string`             | required     | List of S2 IDs, DOIs (prefixed `DOI:`), plain DOIs, patent numbers (such as `EP1234567A1` or `US11234567B2`), or ISBNs (prefixed `ISBN:`, such as `ISBN:9780201633610`). |
-| `fields`      | `compact \| standard \| full` | `"standard"` | Field set preset (applies to paper results only).                                                                                                                        |
+| Name          | Type                          | Default      | Description                                                                                                                                                                                                                    |
+| ------------- | ----------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `identifiers` | `array of string`             | required     | List of S2 IDs, DOIs (prefixed `DOI:`), plain DOIs, `ARXIV:`, `PMID:` or `PMCID:` IDs, OpenAlex work IDs, patent numbers (such as `EP1234567A1` or `US11234567B2`), or ISBNs (prefixed `ISBN:`, such as `ISBN:9780201633610`). |
+| `fields`      | `compact \| standard \| full` | `"standard"` | Field set preset (applies to paper results only).                                                                                                                                                                              |
 
 **Returns**
 
-`{"results": [...]}` in the caller's original order. Paper entries have a `paper` key, patent entries a `patent` key and `source_type: "patent"`, book entries a `book` key and `source_type: "book"`. Unresolved entries have an `error` key. A paper or book record the personal library holds also carries `library`, `{"citekey", "file_exists"}`; any other record has no such key.
+`{"results": [...]}` in the caller's original order. Paper entries have a `paper` key, patent entries a `patent` key and `source_type: "patent"`, book entries a `book` key and `source_type: "book"`. Unresolved entries have an `error` key: `not_found` when no source holds the paper, else the error of a source that may hold it but could not answer (`rate_limited`, with `retry_after_s` when known, `upstream_error` or `openalex_unavailable`). A paper or book record the personal library holds also carries `library`, `{"citekey", "file_exists"}`; any other record has no such key.
 
 - **Paper results**: the OpenAlex fallback looks the paper up by DOI. An OpenAlex `paper` also has `tldr` and `fieldsOfStudy` null, and `openAccessPdf` set only when OpenAlex has a direct PDF link. When the citation string contains chapter patterns (such as "Chapter 3" or "pp. 45-67"), a `chapter_info` dict is attached with parsed chapter/page information.
 - **Patent results**: patent numbers are auto-detected by their two-letter country prefix (such as `EP`, `US`, `WO`).
@@ -3910,7 +3920,7 @@ It serves PDFs in the PDF cache and under the personal library's root only, and 
 
 Generate formatted citations for papers and patents.
 
-Papers are resolved through Semantic Scholar, a DOI it does not hold through OpenAlex, and can be enriched with OpenAlex and CrossRef metadata. Patent numbers such as `EP1234567A1` may be mixed into `paper_ids`; they are resolved through EPO and come out as patent entries. Entries keep the order of `paper_ids`. The output is BibTeX, CSL-JSON or RIS.
+Papers resolve through Semantic Scholar, or through OpenAlex when Semantic Scholar lacks the paper or cannot answer now; OpenAlex takes a DOI, arXiv ID, PMID, PMCID or OpenAlex work ID. Papers can be enriched with OpenAlex and CrossRef metadata. Patent numbers such as `EP1234567A1` may be mixed into `paper_ids`; they are resolved through EPO and come out as patent entries. Entries keep the order of `paper_ids`. The output is BibTeX, CSL-JSON or RIS.
 
 Enrichment fans out per paper, so a large batch can take a while; such a call answers with a job handle to poll using `get_job_result` instead of the citations themselves.
 
@@ -3918,15 +3928,15 @@ Resolving papers draws on the shared Semantic Scholar rate budget; patent number
 
 **Parameters**
 
-| Name              | Type                        | Default    | Description                                                                                                                                                                |
-| ----------------- | --------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `paper_ids`       | `array of string`           | required   | Paper identifiers (S2 IDs, DOIs, arXiv IDs, etc.) and patent numbers (`EP1234567A1`, `US11234567B2`), in the order the citations should appear. Maximum 100.               |
-| `citation_format` | `bibtex \| csl-json \| ris` | `"bibtex"` | Output format: `bibtex`, `csl-json` or `ris`.                                                                                                                              |
-| `enrich`          | `boolean`                   | `true`     | Look up OpenAlex and CrossRef metadata for papers with a DOI: fills a missing venue, and cites a book chapter in its book with editors and pages. False skips the lookups. |
+| Name              | Type                        | Default    | Description                                                                                                                                                                                               |
+| ----------------- | --------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `paper_ids`       | `array of string`           | required   | Paper identifiers (S2 IDs, DOIs, arXiv IDs, `PMID:` and `PMCID:` IDs, OpenAlex work IDs, etc.) and patent numbers (`EP1234567A1`, `US11234567B2`), in the order the citations should appear. Maximum 100. |
+| `citation_format` | `bibtex \| csl-json \| ris` | `"bibtex"` | Output format: `bibtex`, `csl-json` or `ris`.                                                                                                                                                             |
+| `enrich`          | `boolean`                   | `true`     | Look up OpenAlex and CrossRef metadata for papers with a DOI: fills a missing venue, and cites a book chapter in its book with editors and pages. False skips the lookups.                                |
 
 **Returns**
 
-`{"format": ..., "output": ...}` where `output` is the formatted text: papers as `@article`-style entries, a book chapter found through CrossRef (`enrich` only) as BibTeX `@incollection`, CSL `chapter` or RIS `CHAP`, and patents as biblatex `@patent`, CSL `patent` or RIS `PAT` entries. Unresolved identifiers are included as comments in the comment style of the chosen format, each with its reason: `not found` for a paper (`rate_limited` or `openalex_unavailable` when OpenAlex refused the lookup of a DOI Semantic Scholar does not hold), or the EPO outcome for a patent (`not_found`, `epo_not_configured`, `rate_limited`, `epo_unavailable`, `invalid_patent_number`, `resolve_failed`).
+`{"format": ..., "output": ...}` where `output` is the formatted text: papers as `@article`-style entries, a book chapter found through CrossRef (`enrich` only) as BibTeX `@incollection`, CSL `chapter` or RIS `CHAP`, and patents as biblatex `@patent`, CSL `patent` or RIS `PAT` entries. Unresolved identifiers are included as comments in the comment style of the chosen format, each with its reason: `not found` for a paper no source holds (`rate_limited`, `upstream_error` or `openalex_unavailable` when a source that may hold it could not answer), or the EPO outcome for a patent (`not_found`, `epo_not_configured`, `rate_limited`, `epo_unavailable`, `invalid_patent_number`, `resolve_failed`).
 
 When nothing resolves, `{"error": "no_papers_resolved", "failed": [...], "errors": [{"identifier": ..., "reason": ...}, ...]}`. Other failures return an error mapping.
 
