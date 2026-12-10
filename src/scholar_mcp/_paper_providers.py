@@ -119,15 +119,19 @@ class S2PaperProvider(Provider):
         self._service = service
 
     def unavailable(self) -> Refused | None:
-        """Refuse without a request while S2's shared cooldown holds.
+        """Refuse without a request while S2 cools down or recently failed.
 
         Returns:
-            A throttle refusal with the cooldown's remaining seconds, or None.
+            A throttle refusal while the shared cooldown holds, else an
+            unanswered-S2 refusal while the failure hold does (#959), each
+            with its remaining seconds; or None.
         """
-        limiter = self._service.s2.limiter
-        if not limiter.cooling_down():
-            return None
-        return Refused(self.name, _unasked(429), limiter.cooldown_remaining())
+        limiter, hold = self._service.s2.limiter, self._service.s2.failure_hold
+        if limiter.cooling_down():
+            return Refused(self.name, _unasked(429), limiter.cooldown_remaining())
+        if hold.holding():
+            return Refused(self.name, _unasked(503), hold.remaining())
+        return None
 
     async def call(
         self,

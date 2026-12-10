@@ -392,3 +392,15 @@ async def test_s2_server_error_on_the_one_try_is_the_error_openalex_leaves(
             503,
             True,
         )
+
+
+async def test_held_s2_is_skipped_for_dois_openalex_answers(
+    app: FastMCP, service: Service
+) -> None:
+    service.s2.failure_hold.failed(asyncio.get_running_loop().time())
+    with respx.mock(assert_all_called=False) as router:
+        s2 = router.post(S2_BATCH).mock(return_value=httpx.Response(200, json=[]))
+        _list_route(router, [nature_work(), attention_work()])
+        data = await _batch(app, BOTH)
+    assert not s2.called
+    assert [e["source"] for e in data["results"]] == ["openalex", "openalex"]

@@ -253,6 +253,20 @@ failure does not. No `Retry-After` is read, because S2 is not known to send
 one (semantic-scholar-api.md). A refusal S2 never sent a status for (a
 skip, no answer) reports `status: null`.
 
+**[evidenced: `FailureHold`, #959]** A 5xx or a request S2 never answered
+(a connection failure or a timeout) starts S2's failure hold instead. It
+is kept apart from the cooldown because it delays no request: step 2 skips
+S2 while it holds, which only happens where another provider follows, so
+an S2-only capability still asks S2 and its answer ends the hold. The hold
+starts at 30 s, one request's timeout, and doubles with each failure in a
+row up to 300 s; failures of requests in flight together count once. Any
+answer from S2, a 404 or a 429 included, on either path, ends it. A lookup
+skipped this way reports `upstream_error` with `status: null` and
+`retryable: true`. The first lookup after each hold still waits out S2's
+timeout when S2 hangs; the hold bounds how often, not how long. The PDF
+tools' bounded lookup does not consult the hold, and its own 5 s bound
+cancels the request without recording a failure.
+
 Step 4 keeps today's behaviour for every S2-only capability, because S2 is
 then the only and last provider. Step 3 is what #920's Done when needs: with
 S2 in cooldown, a DOI lookup reaches OpenAlex without a request to S2 and

@@ -139,6 +139,101 @@ class RateLimiter:
         self._throttles = 0
 
 
+@dataclass
+class FailureHold:
+    """How long to skip S2 after it failed, where another source follows.
+
+    Unlike the limiter's cooldown, a failure hold delays no request: callers
+    that can ask another source check :meth:`holding` and skip, while a
+    caller with nowhere else to go still asks, and its answer ends the hold.
+    """
+
+    _failures: int = field(default=0, init=False)
+    _until: float = field(default=0.0, init=False)
+
+    def holding(self) -> bool:
+        """Return whether S2 failed recently enough to skip.
+
+        Returns:
+            True while the hold from the last failure has not run out.
+        """
+        return self.remaining() > 0
+
+    def remaining(self) -> float:
+        """Return the seconds left in the hold, or 0 when none holds.
+
+        Returns:
+            How long a caller that can go elsewhere should skip S2.
+        """
+        return max(0.0, self._until - asyncio.get_running_loop().time())
+
+    def failed(self, started: float) -> None:
+        """Hold S2 after a failure, longer for each failure in a row.
+
+        A failure of a request sent before the current hold began is the
+        same failure, seen by several requests in flight, and does not
+        lengthen the hold.
+
+        Args:
+            started: Loop time at which the failed request was sent.
+        """
+        if started < self._until:
+            return
+        hold = min(
+            _S2_FAILURE_HOLD_S * 2 ** min(self._failures, 16), _S2_MAX_FAILURE_HOLD_S
+        )
+        self._failures += 1
+        self._until = asyncio.get_running_loop().time() + hold
+        logger.warning(
+            "s2_failure_hold hold_s=%.1f failures_in_a_row=%d", hold, self._failures
+        )
+
+    def answered(self) -> None:
+        """End the hold: S2 answered."""
+        self._failures = 0
+        self._until = 0.0
+
+
+_S2_FAILURE_HOLD_S = 30.0
+"""First failure hold in seconds, as long as one request's timeout."""
+
+_S2_MAX_FAILURE_HOLD_S = 300.0
+"""Longest failure hold in seconds."""
+
+
+def _observe(
+    limiter: RateLimiter,
+    hold: FailureHold | None,
+    started: float,
+    exc: httpx.HTTPError | None = None,
+) -> None:
+    """Note an outcome other than a 429 for the throttle count and the hold.
+
+    Args:
+        limiter: The limiter whose throttle count an answer resets.
+        hold: S2's failure hold, if the caller keeps one.
+        started: Loop time at which the request was sent.
+        exc: What the request raised, or None for a success.
+    """
+    no_answer = isinstance(exc, httpx.TransportError)
+    if not no_answer:
+        limiter.answered()
+    if hold is None:
+        return
+    server_error = (
+        isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code >= 500
+    )
+    if no_answer or server_error:
+        hold.failed(started)
+    else:
+        hold.answered()
+
+
+def _is_throttle(exc: httpx.HTTPError) -> bool:
+    """Return whether *exc* is S2's 429."""
+    return isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429
+
+
 _S2_MAX_RETRIES = 3
 """Attempts after the first failure when retrying a 429."""
 
@@ -155,6 +250,7 @@ async def with_s2_retry(
     *,
     max_retries: int | None = None,
     base_delay: float | None = None,
+    hold: FailureHold | None = None,
 ) -> Any:
     """Call an async function with a shared exponential cooldown on HTTP 429.
 
@@ -169,6 +265,9 @@ async def with_s2_retry(
             shrink it rather than sleeping for real seconds.
         base_delay: Base delay in seconds for exponential backoff. Defaults
             to :data:`_S2_BASE_DELAY_S`, resolved the same way.
+        hold: S2's failure hold, which a 5xx or no answer starts
+            and any other answer ends. Never consulted here: this caller asks
+            whatever the hold says.
 
     Returns:
         The return value of ``coro_func`` on success.
@@ -184,17 +283,20 @@ async def with_s2_retry(
     attempt = 0
     while True:
         await _acquire_within_deadline(limiter, context)
+        started = asyncio.get_running_loop().time()
         try:
             result = await coro_func()
-        except httpx.HTTPStatusError as exc:
-            if exc.response.status_code != 429:
-                limiter.answered()
+        except httpx.HTTPError as exc:
+            if not _is_throttle(exc):
+                _observe(limiter, hold, started, exc)
                 raise
+            if hold is not None:
+                hold.answered()
             if _back_off(limiter, context, attempt, retries, delay_base):
                 raise
             attempt += 1
         else:
-            limiter.answered()
+            _observe(limiter, hold, started)
             return result
 
 
@@ -264,6 +366,8 @@ def _back_off(
 async def with_s2_try_once(
     coro_func: Callable[[], Awaitable[Any]],
     limiter: RateLimiter,
+    *,
+    hold: FailureHold | None = None,
 ) -> Any:
     """Call an async function once; raise :class:`RateLimitedError` on 429.
 
@@ -279,6 +383,9 @@ async def with_s2_try_once(
     Args:
         coro_func: Zero-argument async callable to invoke.
         limiter: Rate limiter to acquire before the attempt.
+        hold: S2's failure hold, which a 5xx or no answer starts
+            and any other answer ends (#959). The caller decides whether to
+            skip while it holds.
 
     Returns:
         The return value of ``coro_func`` on success.
@@ -295,8 +402,13 @@ async def with_s2_try_once(
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code == 429:
             limiter.throttled(started, _S2_BASE_DELAY_S, _S2_MAX_DELAY_S)
+            if hold is not None:
+                hold.answered()
             raise RateLimitedError() from exc
-        limiter.answered()
+        _observe(limiter, hold, started, exc)
         raise
-    limiter.answered()
+    except httpx.TransportError as exc:
+        _observe(limiter, hold, started, exc)
+        raise
+    _observe(limiter, hold, started)
     return result

@@ -33,6 +33,7 @@ from scholar_mcp._tools_search import register_search_tools
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
 from tests.fixtures.openalex_works import (
+    ATTENTION_DOI,
     NATURE_DOI,
     OA_BASE,
     attention_work,
@@ -406,3 +407,67 @@ async def test_registry_reports_the_first_refusal_and_the_earliest_retry() -> No
         "error": "rate_limited",
         "retry_after_s": 2.0,
     }
+
+
+# --- A failing S2 is skipped where OpenAlex follows (#959) ---
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [httpx.ReadTimeout("no answer"), httpx.Response(503)],
+    ids=["timeout", "5xx"],
+)
+async def test_failing_s2_is_asked_once_for_a_run_of_lookups(
+    app: FastMCP, failure: httpx.ReadTimeout | httpx.Response
+) -> None:
+    """After S2 fails, the next DOI lookup goes to OpenAlex without asking S2."""
+    with respx.mock(assert_all_called=False) as router:
+        s2 = router.get(url__startswith=f"{S2_BASE}/paper/")
+        if isinstance(failure, httpx.Response):
+            s2.mock(return_value=failure)
+        else:
+            s2.mock(side_effect=failure)
+        router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        router.get(attention_work_url()).mock(
+            return_value=httpx.Response(200, json=attention_work())
+        )
+        _mock_enrichment(router)
+        first = await _get_paper(app)
+        second = await _get_paper(app, f"DOI:{ATTENTION_DOI}")
+    assert first["source"] == second["source"] == "openalex"
+    assert s2.call_count == 1
+
+
+async def test_held_s2_and_absent_openalex_say_s2_did_not_answer(
+    app: FastMCP, service: Service
+) -> None:
+    service.s2.failure_hold.failed(asyncio.get_running_loop().time())
+    with respx.mock(assert_all_called=False) as router:
+        s2 = router.get(S2_DOI_URL).mock(return_value=httpx.Response(200, json={}))
+        router.get(nature_work_url()).mock(return_value=httpx.Response(404))
+        data = await _get_paper(app)
+    assert not s2.called
+    assert data["error"] == "upstream_error"
+    assert data["source"] == "s2"
+    assert data["status"] is None
+    assert data["retryable"] is True
+    assert data["retry_after_s"] > 0
+
+
+async def test_held_s2_is_still_asked_for_what_only_it_resolves(
+    app: FastMCP, service: Service
+) -> None:
+    """S2 is the last provider for its own ids, and its answer ends the hold."""
+    service.s2.failure_hold.failed(asyncio.get_running_loop().time())
+    paper_id = "649def34f8be52c8b66281af98ae884c09aef38b"
+    with respx.mock(assert_all_called=False) as router:
+        s2 = router.get(f"{S2_BASE}/paper/{paper_id}").mock(
+            return_value=httpx.Response(200, json={"paperId": paper_id, "title": "T"})
+        )
+        _mock_enrichment(router)
+        data = await _get_paper(app, paper_id)
+    assert s2.call_count == 1
+    assert data["source"] == "s2"
+    assert not service.s2.failure_hold.holding()

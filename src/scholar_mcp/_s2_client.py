@@ -16,6 +16,7 @@ import httpx
 
 from ._library import arxiv_id_from_doi
 from ._rate_limiter import (
+    FailureHold,
     RateLimitedError,
     RateLimiter,
     with_s2_retry,
@@ -403,6 +404,7 @@ class S2Client:
         if delay is None:
             delay = 1.1
         self._limiter = RateLimiter(delay=delay)
+        self._hold = FailureHold()
         headers: dict[str, str] = {"User-Agent": "scholar-mcp/0.1"}
         if api_key:
             headers["x-api-key"] = api_key
@@ -424,6 +426,11 @@ class S2Client:
         """Expose the rate limiter for external use (e.g. background tasks)."""
         return self._limiter
 
+    @property
+    def failure_hold(self) -> FailureHold:
+        """Expose how long a caller with another source should skip S2."""
+        return self._hold
+
     async def _get(
         self, path: str, *, retry: bool = True, **params: Any
     ) -> dict[str, Any]:
@@ -435,8 +442,8 @@ class S2Client:
             return r.json()  # type: ignore[no-any-return]
 
         if retry:
-            return await with_s2_retry(_call, self._limiter)  # type: ignore[no-any-return]
-        return await with_s2_try_once(_call, self._limiter)  # type: ignore[no-any-return]
+            return await with_s2_retry(_call, self._limiter, hold=self._hold)  # type: ignore[no-any-return]
+        return await with_s2_try_once(_call, self._limiter, hold=self._hold)  # type: ignore[no-any-return]
 
     async def get_paper(
         self,
@@ -730,8 +737,8 @@ class S2Client:
             return r.json().get("recommendedPapers", [])  # type: ignore[no-any-return]
 
         if retry:
-            return await with_s2_retry(_call, self._limiter)  # type: ignore[no-any-return]
-        return await with_s2_try_once(_call, self._limiter)  # type: ignore[no-any-return]
+            return await with_s2_retry(_call, self._limiter, hold=self._hold)  # type: ignore[no-any-return]
+        return await with_s2_try_once(_call, self._limiter, hold=self._hold)  # type: ignore[no-any-return]
 
     async def batch_resolve(
         self, ids: list[str], *, fields: str, retry: bool = True
@@ -762,8 +769,8 @@ class S2Client:
             return r.json()  # type: ignore[no-any-return]
 
         if retry:
-            return await with_s2_retry(_call, self._limiter)  # type: ignore[no-any-return]
-        return await with_s2_try_once(_call, self._limiter)  # type: ignore[no-any-return]
+            return await with_s2_retry(_call, self._limiter, hold=self._hold)  # type: ignore[no-any-return]
+        return await with_s2_try_once(_call, self._limiter, hold=self._hold)  # type: ignore[no-any-return]
 
 
 async def _keepalive_ping(client: S2Client) -> bool:
