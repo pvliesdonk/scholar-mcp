@@ -82,7 +82,7 @@ async def test_a_file_stored_by_paper_id_is_found_from_an_openalex_record(
         )
         download = router.get(PDF_URL)
         data = await _fetch(service, slow_jobs, NATURE_DOI)
-    assert not download.called
+    assert not download.called, data
     assert data == {"path": str(stored), "source": "cache"}
 
 
@@ -141,7 +141,7 @@ async def test_s2_names_the_pdf_of_a_record_openalex_served(
         download = router.get(PDF_URL)
         data = await _fetch(service, slow_jobs, NATURE_DOI)
     assert batch.call_count == 1
-    assert not download.called
+    assert not download.called, data
     assert data == {"path": str(stored), "source": "cache"}
 
 
@@ -176,6 +176,7 @@ async def test_a_pdf_named_while_s2_answered_is_found_while_it_is_held(
         )
         router.get(PDF_URL).mock(return_value=httpx.Response(200, content=PDF_BYTES))
         first = await _fetch(service, slow_jobs, NATURE_DOI)
+    assert "path" in first, first
     assert Path(first["path"]).name == f"{PAPER_ID}.pdf"
     service.s2.limiter.cooldown(60)
     with respx.mock(assert_all_called=False) as router:
@@ -204,6 +205,7 @@ async def test_a_pdf_fetched_by_s2_id_is_found_by_doi_while_s2_is_held(
         )
         router.get(PDF_URL).mock(return_value=httpx.Response(200, content=PDF_BYTES))
         first = await _fetch(service, slow_jobs, PAPER_ID)
+    assert "path" in first, first
     assert Path(first["path"]).name == f"{PAPER_ID}.pdf"
     service.s2.limiter.cooldown(60)
     with respx.mock(assert_all_called=False) as router:
