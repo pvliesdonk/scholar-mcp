@@ -15,7 +15,7 @@ import pytest
 import respx
 from fastmcp import FastMCP
 from fastmcp.client import Client
-from fastmcp_pvl_core import Jobs, JobsConfig, register_job_tools
+from fastmcp_pvl_core import Jobs, register_job_tools
 from mcp.types import TextContent
 
 from scholar_mcp._record_types import PaperRecord
@@ -26,6 +26,7 @@ from scholar_mcp._tools_search import (
 )
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
+from tests.fixtures.jobs import config_of
 from tests.fixtures.openalex_works import (
     ATTENTION_DOI,
     NATURE_DOI,
@@ -883,9 +884,7 @@ async def test_search_papers_promotes_when_slow(
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
-    register_search_tools(
-        app, jobs, JobsConfig(soft_deadline_s=0.05, result_ttl_s=60.0)
-    )
+    register_search_tools(app, jobs, config_of(jobs))
     register_job_tools(app, jobs)
 
     async with PlainClient(app) as client:

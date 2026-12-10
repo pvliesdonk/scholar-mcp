@@ -23,7 +23,7 @@ import pytest
 import respx
 from fastmcp import FastMCP
 from fastmcp.client import Client
-from fastmcp_pvl_core import Jobs, JobsConfig, register_job_tools
+from fastmcp_pvl_core import Jobs, register_job_tools
 
 from scholar_mcp import _library_copies, _tools_pdf
 from scholar_mcp._docling_client import Conversion, DoclingClient
@@ -34,6 +34,7 @@ from scholar_mcp._tools_pdf import register_pdf_tools
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
 from tests.fixtures.conversions import converted
+from tests.fixtures.jobs import config_of
 from tests.fixtures.library import BIB_TEXT, PDF_BYTES, write_library
 from tests.test_tools_pdf import DOCLING_BASE, S2_BASE, pdf_app
 
@@ -122,7 +123,7 @@ def _inline_app(service: Service, jobs: Jobs) -> FastMCP:
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
-    register_pdf_tools(app, jobs, JobsConfig(soft_deadline_s=30.0, result_ttl_s=60.0))
+    register_pdf_tools(app, jobs, config_of(jobs))
     register_job_tools(app, jobs)
     return app
 
