@@ -312,13 +312,13 @@ async def lookup_batch(
     """Resolve many paper identifiers by the ``paper.lookup`` routing rule.
 
     Each entry is routed as :class:`Registry` routes one lookup: S2 first,
-    then OpenAlex for the kinds OpenAlex takes. S2 answers the whole batch
-    in one request. While S2 cools down it is skipped, and otherwise asked
-    once, for every entry OpenAlex could answer instead; those entries then
-    go to OpenAlex in as few requests as it allows (:func:`openalex_batch`).
-    For an entry only S2 resolves, S2 is the last provider, so after a
-    throttle those entries alone are asked again, waiting on S2 and deferring
-    the calling tool to a job as before.
+    then OpenAlex for the kinds OpenAlex takes, in as few requests as it
+    allows (:func:`openalex_batch`). S2 answers its entries in one request.
+    When an entry only S2 resolves is among them, S2 is that entry's last
+    provider, so the request waits on S2 and defers the calling tool to a
+    job as before; the other entries ride in the same request, which costs
+    the call no time. Otherwise S2 is skipped while it cools down and asked
+    once without waiting.
 
     Args:
         service: The service whose clients answer.
@@ -368,6 +368,9 @@ async def _s2_batch(
 ) -> dict[int, Outcome]:
     """Ask S2 for the identifiers at *positions*, by the routing rule.
 
+    One request answers every entry. It waits on S2 when an entry has S2 as
+    its last provider, and is otherwise skipped or sent once.
+
     Args:
         service: The service whose S2 client answers.
         identifiers: The caller's paper identifiers.
@@ -380,9 +383,8 @@ async def _s2_batch(
     """
     if not positions:
         return {}
-    last = [i for i in positions if i not in fallback]
-    if len(last) == len(positions):
-        return await _s2_batch_waiting(service, identifiers, last, fields)
+    if not fallback.issuperset(positions):
+        return await _s2_batch_waiting(service, identifiers, positions, fields)
     refusal = S2PaperProvider(service).unavailable()
     if refusal is None:
         try:
@@ -396,18 +398,14 @@ async def _s2_batch(
                 S2PaperProvider.name, payload, service.s2.limiter.cooldown_remaining()
             )
         except (httpx.HTTPStatusError, httpx.TransportError) as exc:
-            failed = _s2_batch_refusal(exc, len(positions))
-            return dict.fromkeys(positions, failed)
-    outcomes: dict[int, Outcome] = {i: refusal for i in positions if i in fallback}
-    if last:
-        outcomes |= await _s2_batch_waiting(service, identifiers, last, fields)
-    return outcomes
+            refusal = _s2_batch_refusal(exc, len(positions))
+    return dict.fromkeys(positions, refusal)
 
 
 async def _s2_batch_waiting(
     service: Service, identifiers: list[str], positions: list[int], fields: str
 ) -> dict[int, Outcome]:
-    """Ask S2 for entries it alone resolves, retrying and waiting on a throttle.
+    """Ask S2 for the entries at *positions*, retrying and waiting on a throttle.
 
     Args:
         service: The service whose S2 client answers.

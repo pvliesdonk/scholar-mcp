@@ -16,16 +16,19 @@ graph tools.
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from typing import TYPE_CHECKING, Any
 
 import httpx
 
 from ._library import normalize_arxiv_id, normalize_doi
-from ._openalex_client import DOI_LIST_MAX, OpenAlexRefusedError, work_to_paper
+from ._openalex_client import OpenAlexRefusedError, doi_list_chunks, work_to_paper
 
 if TYPE_CHECKING:
     from .domain import Service
+
+logger = logging.getLogger(__name__)
 
 # A bare DOI starts with the directory indicator "10." (ISO 26324).
 _DOI_START = "10."
@@ -169,10 +172,13 @@ async def openalex_batch(
     """Look many identifiers up in OpenAlex, in as few requests as it allows.
 
     A cached work answers first. Two or more DOIs, arXiv ids among them as
-    arXiv's DOI, go in list calls of up to 100 (1 credit each). A DOI the list does
+    arXiv's DOI, go in list calls of up to 100 (1 credit each), fewer when
+    long DOIs would make the URL too long for OpenAlex. A DOI the list does
     not return, which may name a work under another DOI, and a work whose
     author list the list cut short, are then looked up on their own, as are
-    a PMID, a PMCID and an OpenAlex id. At most three singletons run at once.
+    a PMID, a PMCID and an OpenAlex id, and so are the DOIs of a list call
+    OpenAlex rejects with an error status other than a refusal. At most three
+    singletons run at once.
 
     Args:
         identifiers: What the caller passed, each one OpenAlex can look up.
@@ -198,9 +204,7 @@ async def openalex_batch(
             listed.setdefault(key, []).append(i)
         else:
             alone.append(i)
-    dois = list(listed)
-    for start in range(0, len(dois), DOI_LIST_MAX):
-        chunk = dois[start : start + DOI_LIST_MAX]
+    for chunk in doi_list_chunks(list(listed)):
         if len(chunk) == 1:
             # A lone DOI costs no credit on its own and one in a list call.
             alone += listed[chunk[0]]
@@ -229,13 +233,21 @@ async def _list_dois(
     Returns:
         The positions whose DOI the list did not answer in full.
     """
+    positions = [i for doi in chunk for i in listed[doi]]
     try:
         works = await service.openalex.get_works_by_dois(chunk)
+    except httpx.HTTPStatusError as exc:
+        if not exc.response.is_client_error:
+            return _fail(positions, out, exc)
+        # A rejected list call says nothing about any one DOI: look each up.
+        logger.warning(
+            "openalex_doi_list_rejected status=%s size=%s",
+            exc.response.status_code,
+            len(chunk),
+        )
+        return positions
     except (OpenAlexRefusedError, httpx.HTTPError) as exc:
-        for doi in chunk:
-            for i in listed[doi]:
-                out[i] = exc
-        return []
+        return _fail(positions, out, exc)
     found: dict[str, dict[str, Any]] = {}
     for work in works:
         own = normalize_doi(str(work.get("doi") or ""))
@@ -251,6 +263,17 @@ async def _list_dois(
         for i in listed[doi]:
             out[i] = _record(hit, fields)
     return rest
+
+
+def _fail(
+    positions: list[int],
+    out: list[BatchEntry],
+    exc: OpenAlexRefusedError | httpx.HTTPError,
+) -> list[int]:
+    """End each entry at *positions* with *exc*; none is left to look up."""
+    for i in positions:
+        out[i] = exc
+    return []
 
 
 async def _look_up_alone(

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -22,6 +23,42 @@ _REFUSED_STATUSES = frozenset({403, 429})
 #: The most values one OpenAlex filter takes, and the page size that returns
 #: them all.
 DOI_LIST_MAX = 100
+
+# OpenAlex answers a request URL over 8,190 bytes with a 400, and the filter
+# takes most of it: 100 Wiley SICI DOIs came to 9,249 bytes. The rest of the
+# URL needs under 100 bytes, so this leaves a wide margin.
+# External behaviour: ``docs/design/reference/openalex-search-and-graph.md``.
+_DOI_FILTER_MAX_BYTES = 7_500
+_DOI_FILTER_PREFIX = len(quote("doi:", safe=""))
+_DOI_SEPARATOR = len(quote("|", safe=""))
+
+
+def doi_list_chunks(dois: list[str]) -> list[list[str]]:
+    """Split *dois* into the list calls OpenAlex accepts.
+
+    Each chunk holds at most 100 DOIs, and its filter stays within the URL
+    length OpenAlex takes, counted as the request encodes it.
+
+    Args:
+        dois: DOIs without prefix, in the order to keep.
+
+    Returns:
+        The chunks, in order; a DOI too long to share a call is one alone.
+    """
+    chunks: list[list[str]] = []
+    current: list[str] = []
+    size = _DOI_FILTER_PREFIX
+    for doi in dois:
+        cost = len(quote(doi, safe="")) + _DOI_SEPARATOR
+        full = len(current) == DOI_LIST_MAX or size + cost > _DOI_FILTER_MAX_BYTES
+        if current and full:
+            chunks.append(current)
+            current, size = [], _DOI_FILTER_PREFIX
+        current.append(doi)
+        size += cost
+    if current:
+        chunks.append(current)
+    return chunks
 
 
 class OpenAlexRefusedError(Exception):
@@ -144,7 +181,8 @@ class OpenAlexClient:
 
         Args:
             dois: Lower-cased DOIs without prefix, none holding ``,`` or ``|``,
-                which the filter syntax reserves.
+                which the filter syntax reserves; one chunk of
+                :func:`doi_list_chunks`.
 
         Returns:
             The works OpenAlex found.

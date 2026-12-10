@@ -190,38 +190,117 @@ async def test_s2_server_error_sends_dois_to_openalex(app: FastMCP) -> None:
     assert results[2]["error"] == "upstream_error"
 
 
-async def test_mixed_batch_answers_dois_and_defers_for_s2_only_ids(
+async def _deferred_batch(
+    app: FastMCP, service: Service, jobs: Jobs, identifiers: list[str]
+) -> list[dict[str, Any]]:
+    """Call batch_resolve with S2 briefly cooling down; return the job's results."""
+    async with PlainClient(app) as client:
+        # Started once connected, so the session setup cannot outlast it.
+        service.s2.limiter.cooldown(0.2)
+        result = await client.call_tool("batch_resolve", {"identifiers": identifiers})
+    handle = json.loads(result.content[0].text)
+    assert "job_id" in handle
+    while True:
+        record = await jobs.poll(handle["job_id"])
+        if record["status"] == "completed":
+            results: list[dict[str, Any]] = record["result"]["results"]
+            return results
+        await asyncio.sleep(0.01)
+
+
+async def test_mixed_batch_waits_on_s2_once_for_every_entry(
     app: FastMCP, service: Service, slow_jobs: Jobs
 ) -> None:
-    """An id only S2 resolves still waits on S2, deferring the call."""
+    """An id only S2 resolves waits on S2; the DOI rides in the same request."""
     with respx.mock(assert_all_called=False) as router:
         s2 = router.post(S2_BATCH).mock(
-            return_value=httpx.Response(200, json=[{"paperId": "x1", "title": "Later"}])
+            return_value=httpx.Response(
+                200, json=[{"paperId": "x1", "title": "Later"}, None]
+            )
         )
         router.get(nature_work_url()).mock(
             return_value=httpx.Response(200, json=nature_work())
         )
-        async with PlainClient(app) as client:
-            # Started once connected, so the session setup cannot outlast it.
-            service.s2.limiter.cooldown(0.2)
-            result = await client.call_tool(
-                "batch_resolve", {"identifiers": ["x1", f"DOI:{NATURE_DOI}"]}
-            )
-        handle = json.loads(result.content[0].text)
-        assert "job_id" in handle
-        while True:
-            record = await slow_jobs.poll(handle["job_id"])
-            if record["status"] == "completed":
-                break
-            await asyncio.sleep(0.01)
-    results = record["result"]["results"]
+        results = await _deferred_batch(
+            app, service, slow_jobs, ["x1", f"DOI:{NATURE_DOI}"]
+        )
     assert (results[0]["source"], results[0]["paper"]["title"]) == ("s2", "Later")
     assert (results[1]["source"], results[1]["paper"]["title"]) == (
         "openalex",
         "Deep learning",
     )
-    # S2 is asked for the id it alone resolves, never for the DOI.
-    assert json.loads(s2.calls.last.request.content)["ids"] == ["x1"]
+    assert s2.call_count == 1
+    sent = json.loads(s2.calls.last.request.content)["ids"]
+    assert sent == ["x1", f"DOI:{NATURE_DOI}"]
+
+
+async def test_a_doi_no_source_holds_beside_an_s2_only_id_is_not_found(
+    app: FastMCP, service: Service, slow_jobs: Jobs
+) -> None:
+    """S2 answered for the DOI after the wait, so its absence is final."""
+    with respx.mock(assert_all_called=False) as router:
+        router.post(S2_BATCH).mock(
+            return_value=httpx.Response(200, json=[None, {"paperId": "x1"}])
+        )
+        router.get(nature_work_url()).mock(return_value=httpx.Response(404))
+        results = await _deferred_batch(
+            app, service, slow_jobs, [f"DOI:{NATURE_DOI}", "x1"]
+        )
+    assert results[0]["error"] == "not_found"
+    assert results[1]["source"] == "s2"
+
+
+async def test_a_list_call_too_long_for_openalex_is_split(
+    app: FastMCP, service: Service
+) -> None:
+    """100 long DOIs exceed OpenAlex's URL limit, so they take two list calls."""
+    service.s2.limiter.cooldown(60)
+    dois = [
+        f"10.1002/(sici)1097-0258(1998)17:{n}<1::aid-sim{n}>3.0.co;2-e"
+        for n in range(100)
+    ]
+    with respx.mock(assert_all_called=False) as router:
+        listed = _list_route(router, [])
+        router.get(url__startswith=f"{OA_BASE}/works/").mock(
+            return_value=httpx.Response(404)
+        )
+        await _batch(app, [f"DOI:{doi}" for doi in dois])
+    assert listed.call_count == 2
+    for call in listed.calls:
+        assert len(str(call.request.url)) < 8190
+
+
+async def test_a_list_call_openalex_rejects_falls_back_to_singletons(
+    app: FastMCP, service: Service
+) -> None:
+    """A 400 on the list call says nothing about any one DOI."""
+    service.s2.limiter.cooldown(60)
+    with respx.mock(assert_all_called=False) as router:
+        router.get(host="api.openalex.org", path="/works").mock(
+            return_value=httpx.Response(400)
+        )
+        router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        router.get(attention_work_url()).mock(
+            return_value=httpx.Response(200, json=attention_work())
+        )
+        data = await _batch(app, BOTH)
+    assert [e["source"] for e in data["results"]] == ["openalex", "openalex"]
+
+
+async def test_a_list_call_openalex_fails_on_is_retryable(
+    app: FastMCP, service: Service
+) -> None:
+    service.s2.limiter.cooldown(60)
+    with respx.mock(assert_all_called=False) as router:
+        router.get(host="api.openalex.org", path="/works").mock(
+            return_value=httpx.Response(503)
+        )
+        alone = router.get(url__startswith=f"{OA_BASE}/works/")
+        data = await _batch(app, BOTH)
+    assert not alone.called
+    assert all(e["retryable"] for e in data["results"])
 
 
 async def test_s2_throttle_on_the_one_try_goes_to_openalex(

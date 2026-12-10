@@ -235,10 +235,10 @@ async def batch_resolve(
 ) -> dict[str, Any]:
     """Resolve a list of paper, patent, or book identifiers to full records.
 
-    Papers resolve through Semantic Scholar; a DOI, arXiv ID, PMID or PMCID
-    it does not hold, is throttled on or fails on resolves through OpenAlex
-    without waiting for Semantic Scholar, and an OpenAlex work ID through
-    OpenAlex alone. Each paper entry names its ``source``, ``"s2"`` or
+    Papers resolve through Semantic Scholar, or through OpenAlex when
+    Semantic Scholar lacks the paper or cannot answer now; OpenAlex takes a
+    DOI, arXiv ID, PMID or PMCID, and alone answers an OpenAlex work ID.
+    Each paper entry names its ``source``, ``"s2"`` or
     ``"openalex"``; an OpenAlex paper has the same keys as an S2 one for the
     requested ``fields``, with ``paperId`` null.
     Patent numbers (such as ``EP1234567A1``) are auto-detected and resolved via

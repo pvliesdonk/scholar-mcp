@@ -36,8 +36,10 @@ read through the cache `batch_resolve` already shares.
   `get_paper` for its metadata. It does not suggest a title search on S2:
   for the case that prompted this, S2 returns only stub records. A refused
   OpenAlex lookup drops the hint and keeps the plain `not_found`.
-- `batch_resolve` recognises a DOI the same way (`doi_of`); it used to fall
-  back only for a `DOI:`-prefixed identifier.
+- `batch_resolve` recognised a DOI the same way (`doi_of`); it used to fall
+  back only for a `DOI:`-prefixed identifier. Since #942, `batch_resolve` and
+  `generate_citations` route each paper as `get_paper` does
+  ([providers](providers.md), slice 5) and no longer use this fallback.
 
 `get_paper` reports an OpenAlex refusal as `rate_limited` or
 `openalex_unavailable` with `retryable`, the payload `batch_resolve` uses.

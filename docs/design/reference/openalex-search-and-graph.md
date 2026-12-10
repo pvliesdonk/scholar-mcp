@@ -173,6 +173,14 @@ existing pages cover the work object's fields
   `per_page=100`. One call costs one list credit ($0.0001), not one per DOI.
   [source: filtering] [source: quickref] [observed: `probe/oa.batch.hdr`, 13
   DOIs, `credits-used: 1`]
+- A request URL over 8,190 bytes is refused with a 400, `"error": "Request URL
+  too long"`, and no credit is spent. 100 Wiley SICI DOIs
+  (`10.1002/(sici)1097-0258(1998…)…`) made a 9,249-byte URL. The message
+  suggests OQL in a POST body for a longer query. [observed: 2026-12-10,
+  keyless]
+- A SICI DOI, with its `(`, `)`, `<`, `>`, `:` and `;`, matches in a list
+  call: `doi:10.1002/(sici)1097-0258(19980430)17:8<857::aid-sim777>3.0.co;2-e|10.1038/nature14539`
+  returned both works. [observed: 2026-12-10, keyless, 1 credit]
 - Both the short and the `https://doi.org/` form work; the response can hold
   fewer works than DOIs sent when two DOIs belong to one work. [source: dois]
 - A DOI with no work is silently omitted (no error), the results are not in

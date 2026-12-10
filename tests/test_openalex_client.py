@@ -17,6 +17,7 @@ from scholar_mcp._doi_fallback import (
 from scholar_mcp._openalex_client import (
     OpenAlexClient,
     OpenAlexRefusedError,
+    doi_list_chunks,
     work_to_paper,
 )
 from scholar_mcp._s2_client import PAPER_RECORD_FIELDS
@@ -145,6 +146,37 @@ async def test_get_works_by_dois_sends_one_filter_and_returns_the_results(
     params = route.calls.last.request.url.params
     assert params["filter"] == "doi:10.1038/nature14539|10.0/gone"
     assert params["per_page"] == "100"
+
+
+def test_doi_list_chunks_holds_at_most_100_dois() -> None:
+    dois = [f"10.1/{n}" for n in range(201)]
+    assert [len(c) for c in doi_list_chunks(dois)] == [100, 100, 1]
+    assert [d for c in doi_list_chunks(dois) for d in c] == dois
+
+
+def test_doi_list_chunks_keeps_the_encoded_filter_under_openalex_s_limit() -> None:
+    """100 SICI DOIs made a 9,249-byte URL, which OpenAlex refused."""
+    dois = [
+        f"10.1002/(sici)1097-0258(19980430)17:8<{n}::aid-sim777>3.0.co;2-e"
+        for n in range(100)
+    ]
+    chunks = doi_list_chunks(dois)
+    assert len(chunks) == 2
+    for chunk in chunks:
+        url = httpx.URL(
+            f"{OA_BASE}/works",
+            params={"filter": "doi:" + "|".join(chunk), "per_page": 100},
+        )
+        assert len(str(url)) < 8190
+
+
+def test_doi_list_chunks_gives_an_overlong_doi_a_chunk_of_its_own() -> None:
+    long = "10.1/" + "x" * 8000
+    assert doi_list_chunks(["10.1/a", long, "10.1/b"]) == [
+        ["10.1/a"],
+        [long],
+        ["10.1/b"],
+    ]
 
 
 @pytest.mark.respx(base_url=OA_BASE)
