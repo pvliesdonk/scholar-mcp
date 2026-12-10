@@ -119,6 +119,7 @@ _ID_PREFIXES = (
     "https://pubmed.ncbi.nlm.nih.gov/",
     "https://www.ncbi.nlm.nih.gov/pmc/articles/",
     "https://openalex.org/",
+    "https://arxiv.org/abs/",
 )
 
 # OpenAlex ``ids`` key -> the S2 ``externalIds`` key for the same identifier.
@@ -128,6 +129,25 @@ _EXTERNAL_ID_KEYS = {
     "pmid": "PubMed",
     "pmcid": "PubMedCentral",
     "openalex": "OpenAlex",
+    "arxiv": "ArXiv",
+}
+
+# The DOI prefix arXiv registers for every paper (DataCite, since 2022): the
+# rest of such a DOI is the arXiv id, in whatever case OpenAlex returns it.
+_ARXIV_DOI_PREFIX = "10.48550/arxiv."
+
+# OpenAlex work ``type`` -> S2 ``publicationTypes`` value. A type with no S2
+# counterpart (``preprint``, ``dissertation``, ``paratext`` ...) is dropped,
+# so a reader falls back to what it does for a record without the field.
+_PUBLICATION_TYPES = {
+    "article": "JournalArticle",
+    "review": "Review",
+    "conference-paper": "Conference",
+    "book": "Book",
+    "book-chapter": "BookSection",
+    "dataset": "Dataset",
+    "editorial": "Editorial",
+    "letter": "LettersAndComments",
 }
 
 
@@ -161,11 +181,82 @@ def _external_ids(work: dict[str, Any]) -> dict[str, str]:
         "openalex": work.get("id"),
         **(work.get("ids") or {}),
     }
-    return {
+    mapped = {
         s2_key: _strip_id(ids[oa_key])
         for oa_key, s2_key in _EXTERNAL_ID_KEYS.items()
         if ids.get(oa_key)
     }
+    doi = mapped.get("DOI", "")
+    if "ArXiv" not in mapped and doi.lower().startswith(_ARXIV_DOI_PREFIX):
+        mapped["ArXiv"] = doi[len(_ARXIV_DOI_PREFIX) :]
+    return mapped
+
+
+def _source(work: dict[str, Any]) -> dict[str, Any]:
+    """Return the work's primary source object, or an empty mapping."""
+    source = (work.get("primary_location") or {}).get("source")
+    return source if isinstance(source, dict) else {}
+
+
+def _text(value: Any) -> str | None:
+    """Return *value* when it is a non-empty string, else None."""
+    return value if isinstance(value, str) and value else None
+
+
+def _journal(work: dict[str, Any]) -> dict[str, str] | None:
+    """Describe where the work appears, S2-style (``name``, ``volume``, ``pages``).
+
+    ``pages`` joins ``biblio.first_page`` and ``last_page`` with ``-``, the
+    form S2 uses; a work with a first page only gets that page.
+    """
+    biblio = work.get("biblio") or {}
+    first, last = _text(biblio.get("first_page")), _text(biblio.get("last_page"))
+    pages = f"{first}-{last}" if first and last and first != last else first
+    journal = {
+        "name": work_venue(work),
+        "volume": _text(biblio.get("volume")),
+        "pages": pages,
+    }
+    present = {key: value for key, value in journal.items() if value}
+    return present or None
+
+
+def _issn(source: dict[str, Any]) -> str | None:
+    """Return the source's linking ISSN, or its first ISSN."""
+    if issn := _text(source.get("issn_l")):
+        return issn
+    listed = source.get("issn")
+    return _text(listed[0]) if isinstance(listed, list) and listed else None
+
+
+def _publication_venue(work: dict[str, Any]) -> dict[str, str] | None:
+    """Describe the work's venue, S2-style (``name``, ``type``, ``issn``).
+
+    S2's ``id`` is its own venue id and is left out: OpenAlex has no S2 id.
+    """
+    source = _source(work)
+    venue = {
+        "name": _text(source.get("display_name")),
+        "type": _text(source.get("type")),
+        "issn": _issn(source),
+    }
+    present = {key: value for key, value in venue.items() if value}
+    return present or None
+
+
+def _publication_types(work: dict[str, Any]) -> list[str] | None:
+    """Map the work's ``type`` onto S2's ``publicationTypes`` vocabulary.
+
+    A conference source adds ``Conference``: OpenAlex types most proceedings
+    papers ``article``, because ``conference-paper`` is still being rolled
+    out.
+    """
+    types: list[str] = []
+    if mapped := _PUBLICATION_TYPES.get(str(work.get("type"))):
+        types.append(mapped)
+    if _source(work).get("type") == "conference" and "Conference" not in types:
+        types.append("Conference")
+    return types or None
 
 
 def _abstract(work: dict[str, Any]) -> str | None:
@@ -211,7 +302,11 @@ def work_to_paper(work: dict[str, Any], fields: str) -> dict[str, Any]:
     Keys follow the S2 Graph API names so a caller reads an OpenAlex-sourced
     record the way it reads an S2 one (#478). ``paperId`` is null because
     OpenAlex has no S2 id, and ``tldr`` and ``fieldsOfStudy`` are null because
-    OpenAlex has no counterpart in S2's vocabulary.
+    OpenAlex has no counterpart in S2's vocabulary. ``externalIds.ArXiv``,
+    ``journal``, ``publicationVenue`` and ``publicationTypes`` are filled
+    wherever OpenAlex holds them (#939), so the PDF tools find the arXiv copy
+    and the access links carry the journal details whichever source served
+    the record.
 
     Args:
         work: An OpenAlex work object.
@@ -237,6 +332,9 @@ def work_to_paper(work: dict[str, Any], fields: str) -> dict[str, Any]:
         "openAccessPdf": _open_access_pdf(work),
         "fieldsOfStudy": None,
         "referenceCount": _reference_count(work),
+        "journal": _journal(work),
+        "publicationVenue": _publication_venue(work),
+        "publicationTypes": _publication_types(work),
     }
     return {name: mapped.get(name) for name in fields.split(",")}
 

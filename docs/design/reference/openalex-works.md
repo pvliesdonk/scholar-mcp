@@ -26,6 +26,10 @@ sources:
     title: OpenAlex help, "Deprecations"
     resource: https://help.openalex.org/api/deprecations.md
     accessed: 2026-12-09
+  - id: work-types
+    title: OpenAlex help, "Work types"
+    resource: https://help.openalex.org/data/work-types.md
+    accessed: 2026-12-10
 ---
 
 # OpenAlex work objects
@@ -36,7 +40,8 @@ them; `batch_resolve`'s DOI fallback maps a whole work onto the S2 field names
 
 ## Scope
 
-- Covers: `title`, `publication_year`, `cited_by_count`, `primary_location`,
+- Covers: `title`, `publication_year`, `cited_by_count`, `type`, `biblio`,
+  `primary_location`,
   `best_oa_location`, `open_access`, `authorships`, `ids`, `doi`, `id`,
   `abstract_inverted_index`, `referenced_works` and `referenced_works_count`.
 - Does not cover: concepts, topics, funders, affiliations (read by
@@ -82,6 +87,34 @@ them; `batch_resolve`'s DOI fallback maps a whole work onto the S2 field names
   `ids.arxiv` (`https://arxiv.org/abs/1706.03762`), and `ids.arxiv` is a
   filter key. [source: work-attrs] [source: filtering] [observed: keyless
   `GET /works/doi:10.48550/arXiv.1706.03762` on 2026-12-09]
+  [pins: tests/test_openalex_client.py::test_work_to_paper_maps_the_arxiv_id_journal_and_venue]
+- How often an arXiv preprint's work carries `ids.arxiv` is [unverified]:
+  one work was checked. arXiv's own DOI (`10.48550/arXiv.<id>`) also names
+  the id; OpenAlex serves that DOI lower-cased (`10.48550/arxiv.1706.03762`).
+  [observed: keyless `GET /works/W2626778328` on 2026-12-10]
+  [pins: tests/test_openalex_client.py::test_work_to_paper_takes_the_arxiv_id_from_arxivs_doi]
+
+### Type, venue and bibliographic details
+
+- `type` holds one value of a controlled vocabulary of 25 work types,
+  including `article`, `review`, `conference-paper`, `book`, `book-chapter`,
+  `dataset`, `editorial`, `letter` and `preprint`. `conference-paper` and four
+  other types were added recently and are still being rolled out, so their
+  coverage is low. [source: work-types]
+- A proceedings paper can still be typed `article`, with a
+  `primary_location.source.type` of `conference`; the two NeurIPS and KDD
+  papers checked were already `conference-paper`. [observed: keyless
+  `GET /works/W2626778328` and `/works/doi:10.1145/3292500.3330701` on
+  2026-12-10] Whether most proceedings papers are still `article` is
+  [unverified].
+  [pins: tests/test_openalex_client.py::test_work_to_paper_publication_types]
+- `primary_location.source` carries `display_name`, `type` (`journal`,
+  `conference`, `repository` and others), `issn_l` and `issn` (a list);
+  `issn_l` and `issn` were null for a conference without an ISSN. [observed:
+  the same requests, and `/works/doi:10.1038/nature14539`]
+- `biblio` carries `volume`, `issue`, `first_page` and `last_page` as
+  strings, each possibly null. [observed: the same requests]
+  [pins: tests/test_openalex_client.py::test_work_to_paper_journal_takes_a_single_page_and_issn_list]
 
 ### Authors, abstract and references
 
@@ -129,7 +162,17 @@ them; `batch_resolve`'s DOI fallback maps a whole work onto the S2 field names
 
 `work_to_paper` renames fields to S2's names and sets `paperId`, `tldr` and
 `fieldsOfStudy` to null: OpenAlex has no S2 id, no TLDR, and its topic fields
-are not S2's field-of-study vocabulary. `openAccessPdf` is built from
+are not S2's field-of-study vocabulary.
+
+`work_to_paper` also builds S2's `journal` (`name` from the source,
+`volume`, and `pages` as `first-last`), `publicationVenue` (`name`, `type`,
+`issn` from `issn_l` or the first `issn`; no `id`, which is S2's own), and
+`publicationTypes` (#939). `publicationTypes` maps only the types S2's
+vocabulary has: `article` to `JournalArticle`, `review` to `Review`,
+`conference-paper` to `Conference`, `book` to `Book`, `book-chapter` to
+`BookSection`, `dataset`, `editorial`, and `letter` to `LettersAndComments`.
+A conference source adds `Conference`. Any other type, `preprint` included,
+leaves the field null rather than guessing. `openAccessPdf` is built from
 `best_oa_location.pdf_url` only, never `oa_url`, because callers download
 `openAccessPdf.url` as a PDF. Its `status` is `oa_status` upper-cased to match
 the S2 records this project stores (`"GREEN"`).

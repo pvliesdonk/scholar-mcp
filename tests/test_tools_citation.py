@@ -23,7 +23,14 @@ from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
 from tests.fixtures.chapter_papers import springer_paper
 from tests.fixtures.crossref_chapters import springer_chapter, springer_parent
-from tests.fixtures.openalex_works import NATURE_DOI, nature_work, nature_work_url
+from tests.fixtures.openalex_works import (
+    ATTENTION_DOI,
+    NATURE_DOI,
+    attention_work,
+    attention_work_url,
+    nature_work,
+    nature_work_url,
+)
 from tests.fixtures.patent_records import ep3491801b1
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
@@ -532,6 +539,24 @@ async def test_doi_s2_does_not_hold_is_cited_from_openalex(mcp: FastMCP) -> None
     assert "Nature" in text
     assert "Could not resolve" not in text
     assert crossref.called
+
+
+async def test_openalex_conference_paper_is_inproceedings(mcp: FastMCP) -> None:
+    """#939: OpenAlex's type reaches entry-type inference as S2's would."""
+    with respx.mock(assert_all_called=False) as router:
+        router.post(f"{S2_BASE}/paper/batch").mock(
+            return_value=httpx.Response(200, json=[None])
+        )
+        router.get(attention_work_url()).mock(
+            return_value=httpx.Response(200, json=attention_work())
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "generate_citations",
+                {"paper_ids": [f"DOI:{ATTENTION_DOI}"], "enrich": False},
+            )
+    text = json.loads(result.content[0].text)["output"]
+    assert "@inproceedings{vaswani2017," in text
 
 
 async def test_openalex_refusal_is_the_reason(mcp: FastMCP, service: Service) -> None:

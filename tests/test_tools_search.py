@@ -28,7 +28,14 @@ from scholar_mcp._tools_search import (
 )
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
-from tests.fixtures.openalex_works import NATURE_DOI, nature_work, nature_work_url
+from tests.fixtures.openalex_works import (
+    ATTENTION_DOI,
+    NATURE_DOI,
+    attention_work,
+    attention_work_url,
+    nature_work,
+    nature_work_url,
+)
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 
@@ -501,6 +508,35 @@ async def test_get_paper_access_links_carry_journal_details(
     assert query["rft.volume"] == "7"
     assert query["rft.issue"] == "3"
     assert (query["rft.spage"], query["rft.epage"]) == ("10", "20")
+
+
+async def test_openalex_record_access_links_carry_journal_details(
+    mcp: FastMCP, service: Service
+) -> None:
+    """#939: an OpenAlex-served record fills the OpenURL like an S2 one."""
+    service.config = dataclasses.replace(service.config, access_links=_ACCESS_LINKS)
+    with respx.mock(assert_all_called=False) as router:
+        # s2_paper_id asks S2 for arXiv's DOI as ARXIV:<id>.
+        router.get(f"{S2_BASE}/paper/ARXIV:1706.03762").mock(
+            return_value=httpx.Response(404)
+        )
+        router.get(attention_work_url()).mock(
+            return_value=httpx.Response(200, json=attention_work())
+        )
+        router.get(url__startswith="https://api.crossref.org/").mock(
+            return_value=httpx.Response(404)
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "get_paper", {"identifier": f"DOI:{ATTENTION_DOI}"}
+            )
+    data = json.loads(result.content[0].text)
+    assert data["source"] == "openalex"
+    assert data["externalIds"]["ArXiv"] == "1706.03762"
+    query = dict(parse_qsl(data["access_links"][0]["url"].split("?", 1)[1]))
+    assert query["rft.issn"] == "1049-5258"
+    assert query["rft.volume"] == "30"
+    assert (query["rft.spage"], query["rft.epage"]) == ("5998", "6008")
 
 
 @pytest.mark.usefixtures("respx_mock")
