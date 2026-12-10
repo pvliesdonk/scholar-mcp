@@ -6,7 +6,8 @@ asks it once, without retrying, so a paper OpenAlex holds is answered at once
 whatever state S2 is in. That holds for a DOI, an arXiv id, a PMID and a
 PMCID (#941). An OpenAlex work id goes to OpenAlex alone. An identifier only
 S2 resolves has a route of S2 alone, so it waits on S2 and defers to a job
-exactly as before.
+exactly as before. :func:`lookup_batch` routes each entry of a batch by the
+same rule (#942).
 
 Each provider reads its client from the service when called, not when
 built, so a test that replaces ``service.s2`` or ``service.openalex``

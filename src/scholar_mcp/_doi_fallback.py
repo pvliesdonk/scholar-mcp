@@ -7,8 +7,10 @@ fall back to the OpenAlex work, mapped to the S2 record shape with
 S2 requests.
 
 :func:`openalex_lookup` serves ``get_paper``'s OpenAlex provider and takes an
-arXiv id, a PMID, a PMCID and an OpenAlex work id besides a DOI (#941);
-:func:`openalex_paper` stays DOI-only for the other paper tools.
+arXiv id, a PMID, a PMCID and an OpenAlex work id besides a DOI (#941).
+:func:`openalex_batch` looks many of them up for ``batch_resolve`` and
+``generate_citations`` (#942). :func:`openalex_paper` stays DOI-only for the
+graph tools.
 """
 
 from __future__ import annotations
