@@ -24,6 +24,30 @@ index holds the argument for the direction and order.
   store is not planned because the measured storage and maintenance cost does
   not justify the lookup coverage it could provide.
 
+### Paper lookup beyond Semantic Scholar
+
+- **[stated]** Semantic Scholar is unreliable as the main driver: it
+  throttles, and it lacks papers. Basic paper metadata is a core layer that
+  needs availability, so it gets a source that stands on its own, an
+  alternative or replacement rather than a fallback tried after S2 fails.
+  Advanced functionality may be unavailable at times. Epic
+  [#920](https://github.com/pvliesdonk/scholar-mcp/issues/920).
+- **[evidenced: research [#926](https://github.com/pvliesdonk/scholar-mcp/issues/926);
+  `docs/design/reference/openalex-search-and-graph.md`,
+  `crossref-search-and-limits.md`]** With an API key, OpenAlex can serve
+  every core operation: lookup, batch lookup, search, references, citing works
+  and authors. Crossref complements it for publisher metadata and retraction
+  notices. Recommendations and TLDRs remain S2-only.
+- **[stated]** Which source answers first depends on which sources the
+  deployment has keys for. Search belongs in the core layer, possibly only
+  some kinds of it.
+- **[stated]** The direction is a provider registry: each service registers
+  its capabilities, and a main, fallback or augmenting source is
+  (auto-)configured per capability. Its design
+  ([#930](https://github.com/pvliesdonk/scholar-mcp/issues/930)) comes before
+  the refinement ([#921](https://github.com/pvliesdonk/scholar-mcp/issues/921))
+  cuts any feature issue.
+
 ### Library access routes
 
 - **[stated]** When Scholar MCP cannot fetch a paper, it should hand the user
@@ -458,7 +482,22 @@ backlog; commit it to a package when it should ship in that cut.
   [#416](https://github.com/pvliesdonk/scholar-mcp/issues/416): yes, with
   #895 added. It proceeds independently of the package sequence.
 
+- **[derived] What shape does the provider registry take: how capabilities
+  are declared, how keys and budgets select the main source, and when a
+  second source augments rather than replaces?** Resolved by design
+  [#930](https://github.com/pvliesdonk/scholar-mcp/issues/930); refinement
+  #921 waits on it.
+
 ## Revisions
+
+- **2026-12-10 — [stated] the direction; [evidenced] the research verdict:**
+  Added "Paper lookup beyond Semantic Scholar" for epic #920, widened on
+  2026-12-09 from coverage gaps to availability. Research #926 closed with
+  OpenAlex able to serve the core layer given a key. The maintainer chose a
+  provider registry as the shape, designed in #930 before refinement #921.
+  The "Reliable base" line on keeping S2 resilience on the live API path
+  still holds: the registry adds sources, it does not bring back an offline
+  S2 store.
 
 - **2026-12-07 — [stated] the decisions and packaging; [evidenced] the
   closing comments; [derived] the order argument:** v3.6.0 and v3.7.0 shipped
