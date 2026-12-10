@@ -14,31 +14,25 @@ from requests.exceptions import HTTPError
 
 from ._book_enrichment import resolve_book_by_isbn
 from ._chapter_parser import hint_to_dict, parse_chapter_hint
-from ._doi_fallback import doi_of, openalex_work
 from ._epo_client import EPO_REPORTED_ERRORS, epo_error_payload, with_epo_retry
 from ._epo_xml import biblio_has_data
 from ._library_copies import LibraryCopies
-from ._openalex_client import (
-    OpenAlexRefusedError,
-    openalex_refusal_payload,
-    work_to_paper,
-)
+from ._openalex_client import OpenAlexRefusedError, openalex_refusal_payload
 from ._openlibrary_client import (
     OpenLibraryUnavailableError,
     openlibrary_unavailable_payload,
 )
+from ._paper_providers import lookup_batch
 from ._patent_numbers import is_patent_number, normalize
-from ._s2_client import FIELD_SETS, log_s2_error, s2_error_payload
+from ._s2_client import FIELD_SETS, log_s2_error
 from ._s2_jobs import register_s2_tool
 from ._server_deps import get_service
 from .domain import Service
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable
-
     from fastmcp_pvl_core import Jobs, JobsConfig
 
-    from ._record_types import PaperRecord
+    from ._providers import RouteResult
 
 logger = logging.getLogger(__name__)
 
@@ -75,8 +69,6 @@ class _Groups:
         patent_raws: The patent numbers themselves.
         isbn_indices: Positions of ISBNs.
         isbn_raws: The ISBNs, with the ``ISBN:`` prefix stripped.
-        doi_map: Original index to the DOI an identifier names, for the
-            OpenAlex fallback.
     """
 
     paper_indices: list[int] = field(default_factory=list)
@@ -85,7 +77,6 @@ class _Groups:
     patent_raws: list[str] = field(default_factory=list)
     isbn_indices: list[int] = field(default_factory=list)
     isbn_raws: list[str] = field(default_factory=list)
-    doi_map: dict[int, str] = field(default_factory=dict)
 
 
 def _classify(identifiers: list[str]) -> _Groups:
@@ -108,56 +99,31 @@ def _classify(identifiers: list[str]) -> _Groups:
         else:
             groups.paper_indices.append(i)
             groups.paper_ids.append(raw)
-            if (doi := doi_of(raw)) is not None:
-                groups.doi_map[i] = doi
     return groups
 
 
-async def _resolve_paper(
-    raw: str,
-    s2_data: PaperRecord | None,
-    doi: str | None,
-    fields: str,
-    service: Service,
-) -> dict[str, Any]:
+def _paper_entry(raw: str, route: RouteResult) -> dict[str, Any]:
     """Build the result entry for one paper identifier.
 
     Args:
         raw: The raw identifier.
-        s2_data: What the S2 batch endpoint returned, or None.
-        doi: The identifier's DOI, for the OpenAlex fallback, or None.
-        fields: The S2 field set the caller asked for, which the OpenAlex
-            fallback is mapped onto too.
-        service: Injected service.
+        route: How its lookup ended.
 
     Returns:
-        The entry for this identifier.
+        The entry: ``paper`` and the ``source`` that served it, or the error
+        :meth:`RouteResult.error_payload` gives.
     """
-    if s2_data is not None:
-        paper_result: dict[str, Any] = {"identifier": raw, "paper": s2_data}
-        _attach_chapter_info(paper_result, raw)
-        return paper_result
-    if doi is not None:
-        try:
-            oa = await openalex_work(doi, service)
-        except OpenAlexRefusedError as exc:
-            return {"identifier": raw, **openalex_refusal_payload(exc)}
-        if oa:
-            paper_result = {
-                "identifier": raw,
-                "paper": work_to_paper(oa, fields),
-                "source": "openalex",
-            }
-            _attach_chapter_info(paper_result, raw)
-            return paper_result
-    return {"identifier": raw, "error": "not_found"}
-
-
-async def _indexed(
-    idx: int, entry: Awaitable[dict[str, Any]]
-) -> tuple[int, dict[str, Any]]:
-    """Pair an entry with its position in the caller's list."""
-    return idx, await entry
+    if route.answered is None:
+        return route.error_payload(raw)
+    # The entry names the source once; the paper keeps only its own fields.
+    paper = {k: v for k, v in route.answered.record.items() if k != "source"}
+    entry: dict[str, Any] = {
+        "identifier": raw,
+        "paper": paper,
+        "source": route.answered.provider,
+    }
+    _attach_chapter_info(entry, raw)
+    return entry
 
 
 def _patent_failure(raw: str, exc: Exception) -> dict[str, Any]:
@@ -269,9 +235,12 @@ async def batch_resolve(
 ) -> dict[str, Any]:
     """Resolve a list of paper, patent, or book identifiers to full records.
 
-    Uses the S2 batch endpoint for paper IDs/DOIs, with OpenAlex fallback.
-    An OpenAlex-sourced paper (``"source": "openalex"``) has the same keys as
-    an S2 one for the requested ``fields``, with ``paperId`` null.
+    Papers resolve through Semantic Scholar; a DOI, arXiv ID, PMID or PMCID
+    it does not hold, is throttled on or fails on resolves through OpenAlex
+    without waiting for Semantic Scholar, and an OpenAlex work ID through
+    OpenAlex alone. Each paper entry names its ``source``, ``"s2"`` or
+    ``"openalex"``; an OpenAlex paper has the same keys as an S2 one for the
+    requested ``fields``, with ``paperId`` null.
     Patent numbers (such as ``EP1234567A1``) are auto-detected and resolved via
     the EPO OPS API when configured. ISBNs (prefixed ``ISBN:``) are
     resolved via Open Library.
@@ -291,6 +260,7 @@ async def batch_resolve(
 
     Args:
         identifiers: List of S2 IDs, DOIs (prefixed ``DOI:``), plain DOIs,
+            ``ARXIV:``, ``PMID:`` or ``PMCID:`` IDs, OpenAlex work IDs,
             patent numbers (such as ``EP1234567A1`` or ``US11234567B2``),
             or ISBNs (prefixed ``ISBN:``, such as ``ISBN:9780201633610``).
         fields: Field set preset (applies to paper results only).
@@ -300,36 +270,26 @@ async def batch_resolve(
         ``{"results": [...]}`` in the caller's original order. Paper entries
         have a ``paper`` key, patent entries a ``patent`` key and
         ``source_type: "patent"``, book entries a ``book`` key and
-        ``source_type: "book"``. Unresolved entries have an ``error`` key.
+        ``source_type: "book"``. Unresolved entries have an ``error`` key:
+        ``not_found`` when no source holds the paper, else the error of a
+        source that may hold it but could not answer (``rate_limited``, with
+        ``retry_after_s`` when known, ``upstream_error`` or
+        ``openalex_unavailable``).
         A paper or book record the personal library holds also carries
         ``library``, ``{"citekey", "file_exists"}``; any other
         record has no such key.
     """
     groups = _classify(identifiers)
 
-    s2_results: list[PaperRecord | None] = []
+    routes: list[RouteResult] = []
     if groups.paper_ids:
-        try:
-            s2_results = await service.s2.batch_resolve(
-                groups.paper_ids, fields=FIELD_SETS[fields]
-            )
-        except httpx.HTTPStatusError as exc:
-            return s2_error_payload(exc)
+        routes = await lookup_batch(service, groups.paper_ids, FIELD_SETS[fields])
+    papers = {
+        groups.paper_indices[j]: _paper_entry(groups.paper_ids[j], route)
+        for j, route in enumerate(routes)
+    }
 
     resolved = await asyncio.gather(
-        *(
-            _indexed(
-                groups.paper_indices[j],
-                _resolve_paper(
-                    groups.paper_ids[j],
-                    data,
-                    groups.doi_map.get(groups.paper_indices[j]),
-                    FIELD_SETS[fields],
-                    service,
-                ),
-            )
-            for j, data in enumerate(s2_results)
-        ),
         *(
             _resolve_patent(groups.patent_indices[j], raw, service)
             for j, raw in enumerate(groups.patent_raws)
@@ -340,7 +300,7 @@ async def batch_resolve(
         ),
     )
 
-    result_map: dict[int, dict[str, Any]] = dict(resolved)
+    result_map: dict[int, dict[str, Any]] = {**papers, **dict(resolved)}
     results = [result_map[i] for i in range(len(identifiers))]
     await _mark_library_copies(results, service)
     return {"results": results}

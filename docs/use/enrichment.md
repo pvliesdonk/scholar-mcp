@@ -66,4 +66,4 @@ scholar-mcp sends the key to OpenAlex only, in an `Authorization` header, so it 
 
 Enrichment is best effort. If a source is unreachable or has no data, the record comes back without that layer. At most 10 enrichment requests run at once in each phase.
 
-An OpenAlex refusal is never reported as a missing DOI. When OpenAlex throttles a lookup, `enrich_paper` and the DOI fallback in `batch_resolve` answer `rate_limited` with `retryable: true`. When it rejects the key, they answer `openalex_unavailable` with `retryable: false`, and the server logs `openalex_key_rejected` at ERROR for the operator. The usual cause is a key that is not yet activated, or one that was revoked.
+An OpenAlex refusal is never reported as a missing DOI. When OpenAlex throttles a lookup, `enrich_paper` and the OpenAlex lookups in `batch_resolve` answer `rate_limited` with `retryable: true`. When it rejects the key, they answer `openalex_unavailable` with `retryable: false`, and the server logs `openalex_key_rejected` at ERROR for the operator. The usual cause is a key that is not yet activated, or one that was revoked.

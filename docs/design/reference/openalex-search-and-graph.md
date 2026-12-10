@@ -186,7 +186,11 @@ existing pages cover the work object's fields
   singleton] [source: quickref] [observed: the `openalex:` form with 83 ids,
   1 credit: `probe/oa.nature14539_refs.hdr`]
 - A list call keeps only the first 100 authorships per work; the single-work
-  endpoint returns up to 5,000. [source: work-attrs]
+  endpoint returns up to 5,000. [source: work-attrs] Each listed work carries
+  `is_authors_truncated`: `filter=doi:10.1016/j.physletb.2012.08.020|10.1038/nature14539`
+  returned the ATLAS Higgs paper with 100 authorships and `true`, and the
+  Nature paper with 3 and `false`, at `cost_usd` 0.0001. [observed:
+  2026-12-10, keyless]
 
 ### 2. Keyword search over works
 

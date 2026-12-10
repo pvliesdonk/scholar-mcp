@@ -27,7 +27,9 @@ from ._doi_fallback import (
     OPENALEX,
     PMCID,
     PMID,
+    BatchEntry,
     identifier_kind,
+    openalex_batch,
     openalex_lookup,
 )
 from ._openalex_client import OpenAlexRefusedError, openalex_refusal_payload
@@ -40,12 +42,14 @@ from ._providers import (
     Refused,
     Registry,
     Request,
+    RouteResult,
 )
 from ._rate_limiter import RateLimitedError
 from ._s2_client import s2_error_payload, s2_status_payload
 
 if TYPE_CHECKING:
     from ._protocols import CacheProtocol
+    from ._record_types import PaperRecord
     from .domain import Service
 
 logger = logging.getLogger(__name__)
@@ -264,27 +268,188 @@ class OpenAlexPaperProvider:
             record = await openalex_lookup(
                 request.identifier, request.fields, self._service
             )
-        except OpenAlexRefusedError as exc:
-            return Refused(self.name, openalex_refusal_payload(exc))
-        except httpx.HTTPStatusError as exc:
-            status = exc.response.status_code
-            logger.warning(
-                "openalex_error operation=paper_lookup identifier=%s status=%s",
-                request.identifier,
-                status,
-            )
-            return Refused(self.name, _openalex_status_payload(status))
-        except httpx.TransportError as exc:
-            logger.warning(
-                "openalex_transport_error operation=paper_lookup identifier=%s "
-                "detail=%s",
-                request.identifier,
-                type(exc).__name__,
-            )
-            return Refused(self.name, dict(_OPENALEX_UNREACHABLE))
+        except (OpenAlexRefusedError, httpx.HTTPError) as exc:
+            return openalex_refusal(exc, request.identifier)
         if record is None:
             return Absent(self.name)
         return Answered(self.name, record)
+
+
+def openalex_refusal(
+    exc: OpenAlexRefusedError | httpx.HTTPError, identifier: str
+) -> Refused:
+    """Read what an OpenAlex lookup raised as OpenAlex's refusal.
+
+    Args:
+        exc: The refusal, error status or transport error.
+        identifier: What the caller passed, for the log.
+
+    Returns:
+        The refusal, with the payload the caller reports.
+    """
+    if isinstance(exc, OpenAlexRefusedError):
+        return Refused(OpenAlexPaperProvider.name, openalex_refusal_payload(exc))
+    if isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code
+        logger.warning(
+            "openalex_error operation=paper_lookup identifier=%s status=%s",
+            identifier,
+            status,
+        )
+        return Refused(OpenAlexPaperProvider.name, _openalex_status_payload(status))
+    logger.warning(
+        "openalex_transport_error operation=paper_lookup identifier=%s detail=%s",
+        identifier,
+        type(exc).__name__,
+    )
+    return Refused(OpenAlexPaperProvider.name, dict(_OPENALEX_UNREACHABLE))
+
+
+async def lookup_batch(
+    service: Service, identifiers: list[str], fields: str
+) -> list[RouteResult]:
+    """Resolve many paper identifiers by the ``paper.lookup`` routing rule.
+
+    Each entry is routed as :class:`Registry` routes one lookup: S2 first,
+    then OpenAlex for the kinds OpenAlex takes. S2 answers the whole batch
+    in one request. While S2 cools down it is skipped, and otherwise asked
+    once, for every entry OpenAlex could answer instead; those entries then
+    go to OpenAlex in as few requests as it allows (:func:`openalex_batch`).
+    For an entry only S2 resolves, S2 is the last provider, so after a
+    throttle those entries alone are asked again, waiting on S2 and deferring
+    the calling tool to a job as before.
+
+    Args:
+        service: The service whose clients answer.
+        identifiers: The caller's paper identifiers.
+        fields: The S2 field set, which OpenAlex records are mapped onto too.
+
+    Returns:
+        One route result per identifier, in order.
+    """
+    kinds = [input_kind(identifier) for identifier in identifiers]
+    on_s2 = [i for i, kind in enumerate(kinds) if kind != OPENALEX]
+    on_openalex = [i for i, kind in enumerate(kinds) if kind != S2_NATIVE]
+    s2 = await _s2_batch(service, identifiers, on_s2, set(on_openalex), fields)
+    left = [i for i in on_openalex if not isinstance(s2.get(i), Answered)]
+    entries = await openalex_batch([identifiers[i] for i in left], fields, service)
+    openalex = {
+        i: _openalex_outcome(entry, identifiers[i])
+        for i, entry in zip(left, entries, strict=True)
+    }
+    return [_route_result(s2.get(i), openalex.get(i)) for i in range(len(kinds))]
+
+
+def _openalex_outcome(entry: BatchEntry, identifier: str) -> Outcome:
+    """Read one :func:`openalex_batch` entry as OpenAlex's outcome."""
+    if isinstance(entry, OpenAlexRefusedError | httpx.HTTPError):
+        return openalex_refusal(entry, identifier)
+    if entry is None:
+        return Absent(OpenAlexPaperProvider.name)
+    return Answered(OpenAlexPaperProvider.name, entry)
+
+
+def _route_result(*outcomes: Outcome | None) -> RouteResult:
+    """Combine one entry's outcomes, in route order, as the registry would."""
+    for outcome in outcomes:
+        if isinstance(outcome, Answered):
+            return RouteResult(outcome, ())
+    refusals = tuple(o for o in outcomes if isinstance(o, Refused))
+    return RouteResult(None, refusals)
+
+
+async def _s2_batch(
+    service: Service,
+    identifiers: list[str],
+    positions: list[int],
+    fallback: set[int],
+    fields: str,
+) -> dict[int, Outcome]:
+    """Ask S2 for the identifiers at *positions*, by the routing rule.
+
+    Args:
+        service: The service whose S2 client answers.
+        identifiers: The caller's paper identifiers.
+        positions: The entries S2 takes.
+        fallback: The entries OpenAlex can answer if S2 does not.
+        fields: The S2 field set.
+
+    Returns:
+        S2's outcome for each entry at *positions*.
+    """
+    if not positions:
+        return {}
+    last = [i for i in positions if i not in fallback]
+    if len(last) == len(positions):
+        return await _s2_batch_waiting(service, identifiers, last, fields)
+    refusal = S2PaperProvider(service).unavailable()
+    if refusal is None:
+        try:
+            records = await service.s2.batch_resolve(
+                [identifiers[i] for i in positions], fields=fields, retry=False
+            )
+            return _s2_outcomes(positions, records)
+        except RateLimitedError as exc:
+            payload = s2_status_payload(429) if exc.__cause__ else _unasked(429)
+            refusal = Refused(
+                S2PaperProvider.name, payload, service.s2.limiter.cooldown_remaining()
+            )
+        except (httpx.HTTPStatusError, httpx.TransportError) as exc:
+            failed = _s2_batch_refusal(exc, len(positions))
+            return dict.fromkeys(positions, failed)
+    outcomes: dict[int, Outcome] = {i: refusal for i in positions if i in fallback}
+    if last:
+        outcomes |= await _s2_batch_waiting(service, identifiers, last, fields)
+    return outcomes
+
+
+async def _s2_batch_waiting(
+    service: Service, identifiers: list[str], positions: list[int], fields: str
+) -> dict[int, Outcome]:
+    """Ask S2 for entries it alone resolves, retrying and waiting on a throttle.
+
+    Args:
+        service: The service whose S2 client answers.
+        identifiers: The caller's paper identifiers.
+        positions: The entries to ask for.
+        fields: The S2 field set.
+
+    Returns:
+        S2's outcome for each entry at *positions*.
+    """
+    try:
+        records = await service.s2.batch_resolve(
+            [identifiers[i] for i in positions], fields=fields
+        )
+    except (httpx.HTTPStatusError, httpx.TransportError) as exc:
+        return dict.fromkeys(positions, _s2_batch_refusal(exc, len(positions)))
+    return _s2_outcomes(positions, records)
+
+
+def _s2_outcomes(
+    positions: list[int], records: list[PaperRecord | None]
+) -> dict[int, Outcome]:
+    """Pair S2's batch answer with the entries it was asked for."""
+    return {
+        i: Answered(S2PaperProvider.name, dict(record))
+        if record is not None
+        else Absent(S2PaperProvider.name)
+        for i, record in zip(positions, records, strict=True)
+    }
+
+
+def _s2_batch_refusal(
+    exc: httpx.HTTPStatusError | httpx.TransportError, size: int
+) -> Refused:
+    """Read a failed S2 batch request as S2's refusal of every entry in it."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        return Refused(S2PaperProvider.name, s2_error_payload(exc))
+    logger.warning(
+        "s2_transport_error operation=paper_batch size=%s detail=%s",
+        size,
+        type(exc).__name__,
+    )
+    return Refused(S2PaperProvider.name, _unasked(503))
 
 
 def paper_registry(service: Service) -> Registry:

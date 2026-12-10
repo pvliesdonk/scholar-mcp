@@ -131,6 +131,41 @@ async def test_get_work_takes_any_singleton_id(
     assert await client.get_work("pmcid:1") is None
 
 
+@pytest.mark.respx(base_url=OA_BASE)
+async def test_get_works_by_dois_sends_one_filter_and_returns_the_results(
+    respx_mock: respx.MockRouter, client: OpenAlexClient
+) -> None:
+    route = respx_mock.get("/works").mock(
+        return_value=httpx.Response(
+            200, json={"meta": {"count": 1}, "results": [nature_work()]}
+        )
+    )
+    works = await client.get_works_by_dois(["10.1038/nature14539", "10.0/gone"])
+    assert [w["title"] for w in works] == ["Deep learning"]
+    params = route.calls.last.request.url.params
+    assert params["filter"] == "doi:10.1038/nature14539|10.0/gone"
+    assert params["per_page"] == "100"
+
+
+@pytest.mark.respx(base_url=OA_BASE)
+async def test_get_works_by_dois_429_is_refused(
+    respx_mock: respx.MockRouter, client: OpenAlexClient
+) -> None:
+    respx_mock.get("/works").mock(return_value=httpx.Response(429))
+    with pytest.raises(OpenAlexRefusedError) as info:
+        await client.get_works_by_dois(["10.0/a", "10.0/b"])
+    assert info.value.retryable is True
+
+
+@pytest.mark.respx(base_url=OA_BASE)
+async def test_get_works_by_dois_raises_another_error_status(
+    respx_mock: respx.MockRouter, client: OpenAlexClient
+) -> None:
+    respx_mock.get("/works").mock(return_value=httpx.Response(503))
+    with pytest.raises(httpx.HTTPStatusError):
+        await client.get_works_by_dois(["10.0/a", "10.0/b"])
+
+
 @pytest.mark.parametrize(
     ("identifier", "expected"),
     [

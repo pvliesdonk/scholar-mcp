@@ -17,9 +17,12 @@ kind: reference
 
 Resolve a list of paper, patent, or book identifiers to full records.
 
-Uses the S2 batch endpoint for paper IDs/DOIs, with OpenAlex fallback.
-An OpenAlex-sourced paper (``"source": "openalex"``) has the same keys as
-an S2 one for the requested ``fields``, with ``paperId`` null.
+Papers resolve through Semantic Scholar; a DOI, arXiv ID, PMID or PMCID
+it does not hold, is throttled on or fails on resolves through OpenAlex
+without waiting for Semantic Scholar, and an OpenAlex work ID through
+OpenAlex alone. Each paper entry names its ``source``, ``"s2"`` or
+``"openalex"``; an OpenAlex paper has the same keys as an S2 one for the
+requested ``fields``, with ``paperId`` null.
 Patent numbers (such as ``EP1234567A1``) are auto-detected and resolved via
 the EPO OPS API when configured. ISBNs (prefixed ``ISBN:``) are
 resolved via Open Library.
@@ -41,7 +44,7 @@ numbers and ISBNs do not.
 
 | Name | Type | Default | Description |
 |---|---|---|---|
-| `identifiers` | `array of string` | required | List of S2 IDs, DOIs (prefixed ``DOI:``), plain DOIs, patent numbers (such as ``EP1234567A1`` or ``US11234567B2``), or ISBNs (prefixed ``ISBN:``, such as ``ISBN:9780201633610``). |
+| `identifiers` | `array of string` | required | List of S2 IDs, DOIs (prefixed ``DOI:``), plain DOIs, ``ARXIV:``, ``PMID:`` or ``PMCID:`` IDs, OpenAlex work IDs, patent numbers (such as ``EP1234567A1`` or ``US11234567B2``), or ISBNs (prefixed ``ISBN:``, such as ``ISBN:9780201633610``). |
 | `fields` | `compact \| standard \| full` | `"standard"` | Field set preset (applies to paper results only). |
 
 **Returns**
@@ -49,7 +52,11 @@ numbers and ISBNs do not.
 ``{"results": [...]}`` in the caller's original order. Paper entries
 have a ``paper`` key, patent entries a ``patent`` key and
 ``source_type: "patent"``, book entries a ``book`` key and
-``source_type: "book"``. Unresolved entries have an ``error`` key.
+``source_type: "book"``. Unresolved entries have an ``error`` key:
+``not_found`` when no source holds the paper, else the error of a
+source that may hold it but could not answer (``rate_limited``, with
+``retry_after_s`` when known, ``upstream_error`` or
+``openalex_unavailable``).
 A paper or book record the personal library holds also carries
 ``library``, ``{"citekey", "file_exists"}``; any other
 record has no such key.

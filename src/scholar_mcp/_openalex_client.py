@@ -19,6 +19,10 @@ logger = logging.getLogger(__name__)
 # External behaviour: ``docs/design/reference/openalex-auth.md``.
 _REFUSED_STATUSES = frozenset({403, 429})
 
+#: The most values one OpenAlex filter takes, and the page size that returns
+#: them all.
+DOI_LIST_MAX = 100
+
 
 class OpenAlexRefusedError(Exception):
     """OpenAlex refused a request: a rejected key (403) or a throttle (429).
@@ -129,6 +133,35 @@ class OpenAlexClient:
             raise _refusal(r, key)
         r.raise_for_status()
         return r.json()  # type: ignore[no-any-return]  # httpx returns Any
+
+    async def get_works_by_dois(self, dois: list[str]) -> list[dict[str, Any]]:
+        """Fetch the works for up to 100 DOIs in one list call (1 credit).
+
+        The works come back in no particular order, a DOI OpenAlex does not
+        know is left out, and a work keeps only its first 100 authorships
+        (``is_authors_truncated`` says so); see
+        ``docs/design/reference/openalex-search-and-graph.md``.
+
+        Args:
+            dois: Lower-cased DOIs without prefix, none holding ``,`` or ``|``,
+                which the filter syntax reserves.
+
+        Returns:
+            The works OpenAlex found.
+
+        Raises:
+            OpenAlexRefusedError: OpenAlex rejected the key (403) or throttled
+                the request (429).
+            httpx.HTTPStatusError: OpenAlex answered with another error status.
+        """
+        r = await self._client.get(
+            "/works",
+            params={"filter": "doi:" + "|".join(dois), "per_page": DOI_LIST_MAX},
+        )
+        if r.status_code in _REFUSED_STATUSES:
+            raise _refusal(r, f"doi_list:{len(dois)}")
+        r.raise_for_status()
+        return r.json()["results"]  # type: ignore[no-any-return]  # httpx returns Any
 
 
 # URI prefixes OpenAlex puts on the external IDs it lists under ``ids``.

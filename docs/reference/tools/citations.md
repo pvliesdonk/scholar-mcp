@@ -17,9 +17,10 @@ kind: reference
 
 Generate formatted citations for papers and patents.
 
-Papers are resolved through Semantic Scholar, a DOI it does not hold
-through OpenAlex, and can be enriched with OpenAlex and CrossRef
-metadata. Patent numbers such as ``EP1234567A1``
+Papers are resolved through Semantic Scholar, and a DOI, arXiv ID, PMID
+or PMCID it does not hold, is throttled on or fails on through OpenAlex,
+without waiting for Semantic Scholar; they can be enriched with OpenAlex
+and CrossRef metadata. Patent numbers such as ``EP1234567A1``
 may be mixed into ``paper_ids``; they are resolved through EPO and come
 out as patent entries. Entries keep the order of ``paper_ids``. The output is BibTeX,
 CSL-JSON or RIS.
@@ -47,9 +48,10 @@ through CrossRef (``enrich`` only) as BibTeX ``@incollection``, CSL
 ``chapter`` or RIS ``CHAP``, and patents as biblatex ``@patent``,
 CSL ``patent`` or RIS ``PAT`` entries. Unresolved
 identifiers are included as comments in the comment style of the
-chosen format, each with its reason: ``not found`` for a paper
-(``rate_limited`` or ``openalex_unavailable`` when OpenAlex refused
-the lookup of a DOI Semantic Scholar does not hold), or
+chosen format, each with its reason: ``not found`` for a paper no
+source holds (``rate_limited``, ``upstream_error`` or
+``openalex_unavailable`` when a source that may hold it could not
+answer), or
 the EPO outcome for a patent (``not_found``, ``epo_not_configured``,
 ``rate_limited``, ``epo_unavailable``, ``invalid_patent_number``,
 ``resolve_failed``).
