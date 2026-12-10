@@ -5,6 +5,10 @@ S2 holds some papers without their DOI, and others not at all, so its
 fall back to the OpenAlex work, mapped to the S2 record shape with
 :func:`~scholar_mcp._openalex_client.work_to_paper`. The fallback spends no
 S2 requests.
+
+:func:`openalex_lookup` serves ``get_paper``'s OpenAlex provider and takes an
+arXiv id, a PMID, a PMCID and an OpenAlex work id besides a DOI (#941);
+:func:`openalex_paper` stays DOI-only for the other paper tools.
 """
 
 from __future__ import annotations
