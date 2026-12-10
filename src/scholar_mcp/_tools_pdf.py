@@ -594,7 +594,9 @@ async def lookup_paper(service: Service, identifier: str) -> RouteResult:
 
     A record another source served is filled in from S2 as ``get_paper``
     fills it (#948), so its ``paperId`` names a PDF stored under S2's id
-    (#977). That is skipped while S2 is held, and never waits on S2.
+    (#977). That is skipped while S2 is held, and never waits on S2. A
+    record's ``paperId`` is recorded as its DOI's alias, so a PDF stored
+    under it is found by DOI while S2 is held later.
 
     Args:
         service: Domain service.
@@ -606,7 +608,17 @@ async def lookup_paper(service: Service, identifier: str) -> RouteResult:
     request = Request(identifier, input_kind(identifier), PAPER_RECORD_FIELDS)
     result = await service.registry.ask(PAPER_LOOKUP, request)
     await augment_from_s2([result], PAPER_RECORD_FIELDS, service)
+    if result.answered is not None:
+        await _remember_s2_name(service, result.answered.record)
     return result
+
+
+async def _remember_s2_name(service: Service, record: dict[str, Any]) -> None:
+    """Record the record's ``paperId`` as its DOI's alias, when it has both."""
+    paper_id = record.get("paperId")
+    doi = (record.get("externalIds") or {}).get("DOI")
+    if paper_id and doi:
+        await service.cache.set_alias(f"DOI:{str(doi).lower()}", str(paper_id))
 
 
 async def _locate_paper_pdf(service: Service, identifier: str) -> _PaperPdf | _NoPdf:

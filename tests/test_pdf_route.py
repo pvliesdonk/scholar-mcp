@@ -160,3 +160,57 @@ async def test_a_held_s2_is_not_asked_to_name_the_pdf(
         data = await _fetch(service, slow_jobs, NATURE_DOI)
     assert not s2.called
     assert Path(data["path"]).name == f"DOI:{NATURE_DOI}".replace("/", "_") + ".pdf"
+
+
+async def test_a_pdf_named_while_s2_answered_is_found_while_it_is_held(
+    service: Service, slow_jobs: Jobs
+) -> None:
+    """#977: S2's name for the paper outlives S2's next throttle."""
+    route(service, "paper.lookup=openalex,s2")
+    with respx.mock(assert_all_called=False) as router:
+        router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=_open_work())
+        )
+        router.post(f"{S2_BASE}/paper/batch").mock(
+            return_value=httpx.Response(200, json=[_S2_ANSWER])
+        )
+        router.get(PDF_URL).mock(return_value=httpx.Response(200, content=PDF_BYTES))
+        first = await _fetch(service, slow_jobs, NATURE_DOI)
+    assert Path(first["path"]).name == f"{PAPER_ID}.pdf"
+    service.s2.limiter.cooldown(60)
+    with respx.mock(assert_all_called=False) as router:
+        router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=_open_work())
+        )
+        download = router.get(PDF_URL)
+        second = await _fetch(service, slow_jobs, NATURE_DOI)
+    assert not download.called
+    assert second == {"path": first["path"], "source": "cache"}
+
+
+async def test_a_pdf_fetched_by_s2_id_is_found_by_doi_while_s2_is_held(
+    service: Service, slow_jobs: Jobs
+) -> None:
+    """The case #943 left open: asked by S2's own id, later by DOI."""
+    with respx.mock(assert_all_called=False) as router:
+        router.get(f"{S2_BASE}/paper/{PAPER_ID}").mock(
+            return_value=httpx.Response(
+                200,
+                json={**_S2_ANSWER, "openAccessPdf": {"url": PDF_URL}},
+            )
+        )
+        router.get(url__startswith="https://api.openalex.org/").mock(
+            return_value=httpx.Response(404)
+        )
+        router.get(PDF_URL).mock(return_value=httpx.Response(200, content=PDF_BYTES))
+        first = await _fetch(service, slow_jobs, PAPER_ID)
+    assert Path(first["path"]).name == f"{PAPER_ID}.pdf"
+    service.s2.limiter.cooldown(60)
+    with respx.mock(assert_all_called=False) as router:
+        router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=_open_work())
+        )
+        download = router.get(PDF_URL)
+        second = await _fetch(service, slow_jobs, NATURE_DOI)
+    assert not download.called
+    assert second == {"path": first["path"], "source": "cache"}
