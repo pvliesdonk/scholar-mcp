@@ -137,8 +137,8 @@ existing pages cover the work object's fields
   The `arxiv:` form is billed as a list call: with a key, `works/arxiv:1706.03762`
   and `works/arxiv:2305.18290` each cost 1 credit, while `works/doi:10.1038/nature14539`
   in the same run cost 0. [observed: 2026-12-10, keyed, `x-ratelimit-credits-used`
-  of each response; `/rate-limit` lists `singleton` at 0 credits, so OpenAlex
-  bills the `arxiv:` form as something other than a singleton]
+  of each response; `/rate-limit` lists `singleton` at 0 credits] Why the
+  `arxiv:` form is not billed as a singleton is [unverified].
 - The work carries the arXiv id itself, as `ids.arxiv`
   (`https://arxiv.org/abs/1706.03762` for W2626778328), beside an arXiv
   location. [observed: 2026-12-10, `works/arxiv:1706.03762?select=id,doi,ids,locations`]
