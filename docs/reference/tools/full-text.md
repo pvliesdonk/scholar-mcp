@@ -293,7 +293,8 @@ tool again with replace=true: the stored PDF and its conversion are
 removed at once.
 
 With an identifier, resolving it draws on the shared Semantic Scholar
-rate budget.
+rate budget; while Semantic Scholar is throttled, OpenAlex resolves a
+DOI, arXiv ID, PMID or PMCID instead.
 
 **Parameters**
 
