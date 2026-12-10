@@ -668,31 +668,72 @@ class _Walk:
     unknown_seeds: list[str]
 
 
-def _all_not_found(failures: list[_UpstreamFailure]) -> bool:
-    """Whether every request for a paper's neighbours answered 404."""
-    return bool(failures) and all(f.status == 404 for f in failures)
+def _kinds(direction: str) -> tuple[str, ...]:
+    """The neighbour lists a *direction* asks Semantic Scholar for."""
+    return ("references", "citations") if direction == "both" else (direction,)
+
+
+def _all_not_found(failures: list[_UpstreamFailure], asked: int) -> bool:
+    """Whether each of the *asked* neighbour requests answered 404.
+
+    A direction that answered with an empty list is no 404, so one failure
+    out of two requests says nothing about whether S2 holds the paper.
+    """
+    return len(failures) == asked and all(f.status == 404 for f in failures)
 
 
 def _absorb(
     hop: list[_UpstreamFailure],
     paper_id: str,
     lacked: bool,
-    walk_failures: tuple[list[_UpstreamFailure], list[str]],
+    walk: _Walk,
 ) -> None:
     """Record one node's failed expansions, or the seed S2 says it lacks.
 
     Args:
         hop: The node's failed expansions.
         paper_id: The node being expanded.
-        lacked: Whether the node is a seed that found nothing, so a 404 on
-            every expansion says S2 lacks it.
-        walk_failures: The walk's failures and its unknown seeds, in place.
+        lacked: Whether the node is a seed that found nothing and whose
+            every expansion answered 404, so S2 lacks it.
+        walk: The walk in progress; its failures or unknown seeds grow.
     """
-    failures, unknown = walk_failures
-    if lacked and _all_not_found(hop):
-        unknown.append(paper_id)
+    if lacked:
+        walk.unknown_seeds.append(paper_id)
     else:
-        failures += hop
+        walk.failures.extend(hop)
+
+
+async def _expand_node(
+    service: Service,
+    paper_id: str,
+    direction: str,
+    filters: _GraphFilters,
+    room: int,
+) -> tuple[list[_Triple], list[_UpstreamFailure]]:
+    """Expand one node in *direction*.
+
+    Args:
+        service: Injected service.
+        paper_id: The node being expanded.
+        direction: ``citations``, ``references`` or ``both``.
+        filters: Active filters and page size.
+        room: How many more nodes the graph can still hold.
+
+    Returns:
+        The ``(id, node, edge)`` triples found, and each failed expansion.
+    """
+    found: list[_Triple] = []
+    hop: list[_UpstreamFailure] = []
+    # Citations first, as the graph has always listed them.
+    for kind in sorted(_kinds(direction)):
+        if kind == "citations":
+            triples, failure = await _expand_citations(service, paper_id, filters, room)
+        else:
+            triples, failure = await _expand_references(service, paper_id, filters)
+        found += triples
+        if failure:
+            hop.append(failure)
+    return found, hop
 
 
 async def _walk_graph(
@@ -717,45 +758,44 @@ async def _walk_graph(
     Returns:
         The :class:`_Walk` outcome.
     """
-    nodes = dict(seeds)
-    edges: list[dict[str, object]] = []
+    walk = _Walk(
+        nodes=dict(seeds),
+        edges=[],
+        depth_reached=0,
+        truncated=False,
+        failures=[],
+        unknown_seeds=[],
+    )
     queue: deque[tuple[str, int]] = deque((sid, 0) for sid in seeds)
     visited: set[str] = set(seeds)
-    depth_reached = 0
-    failures: list[_UpstreamFailure] = []
-    unknown: list[str] = []
 
     while queue:
         paper_id, current_depth = queue.popleft()
         if current_depth >= depth:
             continue
-        depth_reached = max(depth_reached, current_depth + 1)
+        walk.depth_reached = max(walk.depth_reached, current_depth + 1)
 
-        found: list[_Triple] = []
-        hop: list[_UpstreamFailure] = []
-        if direction in ("citations", "both"):
-            citing, failure = await _expand_citations(
-                service, paper_id, filters, max_nodes - len(nodes)
-            )
-            found += citing
-            hop += [failure] if failure else []
-        if direction in ("references", "both"):
-            cited, failure = await _expand_references(service, paper_id, filters)
-            found += cited
-            hop += [failure] if failure else []
-        lacked = current_depth == 0 and not found
-        _absorb(hop, paper_id, lacked, (failures, unknown))
+        found, hop = await _expand_node(
+            service, paper_id, direction, filters, max_nodes - len(walk.nodes)
+        )
+        lacked = (
+            current_depth == 0
+            and not found
+            and _all_not_found(hop, len(_kinds(direction)))
+        )
+        _absorb(hop, paper_id, lacked, walk)
 
         for pid, node, edge in found:
-            edges.append(edge)
-            if len(nodes) >= max_nodes:
-                return _Walk(nodes, edges, depth_reached, True, failures, unknown)
-            nodes.setdefault(pid, node)
+            walk.edges.append(edge)
+            if len(walk.nodes) >= max_nodes:
+                walk.truncated = True
+                return walk
+            walk.nodes.setdefault(pid, node)
             if pid not in visited:
                 visited.add(pid)
                 queue.append((pid, current_depth + 1))
 
-    return _Walk(nodes, edges, depth_reached, False, failures, unknown)
+    return walk
 
 
 async def _unknown_seeds_answer(
@@ -982,8 +1022,7 @@ async def _neighbours(
     """
     found: list[str] = []
     failures: list[_UpstreamFailure] = []
-    kinds = ("references", "citations") if direction == "both" else (direction,)
-    for kind in kinds:
+    for kind in _kinds(direction):
         ids, failure = await _cached_neighbour_ids(service, paper_id, kind=kind)
         found += ids
         if failure:
@@ -1081,9 +1120,9 @@ async def find_bridge_papers(
 
             neighbours, hop_failures = await _neighbours(service, current_id, direction)
             lacked = current_id == source_id and not neighbours
-            if lacked and _all_not_found(hop_failures):
+            if lacked and _all_not_found(hop_failures, len(_kinds(direction))):
                 return await _not_found(source_id, service)
-            failures += hop_failures
+            failures.extend(hop_failures)
             for neighbour_id in neighbours:
                 if neighbour_id == target_id:
                     records, failure = await _path_records(service, [*path, target_id])

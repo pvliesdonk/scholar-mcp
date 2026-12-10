@@ -306,7 +306,11 @@ async def test_throttle_stops_before_job_record_expires() -> None:
         if record["status"] == "completed":
             break
         await asyncio.sleep(0.01)
-    assert record["result"] == {"error": "rate_limited", "retryable": True}
+    assert record["result"] == {
+        "error": "rate_limited",
+        "source": "s2",
+        "retryable": True,
+    }
     assert attempts > 1
 
 

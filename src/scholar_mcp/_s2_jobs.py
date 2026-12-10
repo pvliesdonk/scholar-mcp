@@ -107,7 +107,7 @@ async def _body(
         try:
             return await coro
         except S2RetryDeadlineExceeded:
-            return {"error": "rate_limited", "retryable": True}
+            return {"error": "rate_limited", "source": "s2", "retryable": True}
     finally:
         S2_RETRY_CONTEXT.reset(token)
 

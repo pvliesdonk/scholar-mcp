@@ -40,6 +40,7 @@ from ._providers import (
     Answered,
     Capability,
     Outcome,
+    Provider,
     Refused,
     Registry,
     Request,
@@ -97,7 +98,7 @@ def input_kind(identifier: str) -> str:
     return parsed[0] if parsed else S2_NATIVE
 
 
-class S2PaperProvider:
+class S2PaperProvider(Provider):
     """Semantic Scholar, as a provider of paper records.
 
     Args:
@@ -220,7 +221,7 @@ def _openalex_status_payload(status: int) -> dict[str, Any]:
     }
 
 
-class OpenAlexPaperProvider:
+class OpenAlexPaperProvider(Provider):
     """OpenAlex, as a provider of paper records.
 
     Args:
@@ -277,13 +278,18 @@ class OpenAlexPaperProvider:
 
 
 def openalex_refusal(
-    exc: OpenAlexRefusedError | httpx.HTTPError, identifier: str
+    exc: OpenAlexRefusedError | httpx.HTTPError,
+    identifier: str,
+    *,
+    log: bool = True,
 ) -> Refused:
     """Read what an OpenAlex lookup raised as OpenAlex's refusal.
 
     Args:
         exc: The refusal, error status or transport error.
         identifier: What the caller passed, for the log.
+        log: Whether to log the error; False when it was already logged
+            for another entry of the same failed request.
 
     Returns:
         The refusal, with the payload the caller reports.
@@ -292,17 +298,19 @@ def openalex_refusal(
         return Refused(OpenAlexPaperProvider.name, openalex_refusal_payload(exc))
     if isinstance(exc, httpx.HTTPStatusError):
         status = exc.response.status_code
-        logger.warning(
-            "openalex_error operation=paper_lookup identifier=%s status=%s",
-            identifier,
-            status,
-        )
+        if log:
+            logger.warning(
+                "openalex_error operation=paper_lookup identifier=%s status=%s",
+                identifier,
+                status,
+            )
         return Refused(OpenAlexPaperProvider.name, _openalex_status_payload(status))
-    logger.warning(
-        "openalex_transport_error operation=paper_lookup identifier=%s detail=%s",
-        identifier,
-        type(exc).__name__,
-    )
+    if log:
+        logger.warning(
+            "openalex_transport_error operation=paper_lookup identifier=%s detail=%s",
+            identifier,
+            type(exc).__name__,
+        )
     return Refused(OpenAlexPaperProvider.name, dict(_OPENALEX_UNREACHABLE))
 
 
@@ -334,17 +342,25 @@ async def lookup_batch(
     s2 = await _s2_batch(service, identifiers, on_s2, set(on_openalex), fields)
     left = [i for i in on_openalex if not isinstance(s2.get(i), Answered)]
     entries = await openalex_batch([identifiers[i] for i in left], fields, service)
+    logged: set[int] = set()
     openalex = {
-        i: _openalex_outcome(entry, identifiers[i])
+        i: _openalex_outcome(entry, identifiers[i], logged)
         for i, entry in zip(left, entries, strict=True)
     }
     return [_route_result(s2.get(i), openalex.get(i)) for i in range(len(kinds))]
 
 
-def _openalex_outcome(entry: BatchEntry, identifier: str) -> Outcome:
-    """Read one :func:`openalex_batch` entry as OpenAlex's outcome."""
+def _openalex_outcome(entry: BatchEntry, identifier: str, logged: set[int]) -> Outcome:
+    """Read one :func:`openalex_batch` entry as OpenAlex's outcome.
+
+    A failed list call ends every entry it carried with the same error, which
+    is logged once, under the first of them; *logged* holds the ids of the
+    errors already logged.
+    """
     if isinstance(entry, OpenAlexRefusedError | httpx.HTTPError):
-        return openalex_refusal(entry, identifier)
+        first = id(entry) not in logged
+        logged.add(id(entry))
+        return openalex_refusal(entry, identifier, log=first)
     if entry is None:
         return Absent(OpenAlexPaperProvider.name)
     return Answered(OpenAlexPaperProvider.name, entry)
