@@ -274,10 +274,10 @@ at 12:52 UTC that day, so it gets the routes in the table, including OpenAlex
 for topical search. **[observed: `GET /rate-limit` with that key,
 2026-12-10]** The key has the free $1 a day (10,000 credits), 30 requests per
 second, and a prepaid balance of about $9.89 (98,930 credits) that expires on
-2027-02-28 and is drawn after the free dollar. The reserve in
-[OpenAlex budget](#openalex-budget) guards the free daily dollar; how much of
-the prepaid balance searches may spend is the operator's choice and is not
-designed here.
+2027-02-28 and is drawn after the free dollar. **[stated]** Prepaid credit
+is there to be spent: funding the key is how an operator buys more OpenAlex
+use, so the server spends it like the free dollar and needs no setting of its
+own (see [OpenAlex budget](#openalex-budget)).
 
 ### The override
 
@@ -302,11 +302,22 @@ OpenAlex record since #923).
 refused one carries only `Retry-After`, and a `reason` in the body for the
 per-second kinds.
 
-**[derived]** The OpenAlex provider records the last remaining count and its
-reset time from each 2xx response. `search`-cost capabilities skip OpenAlex
-when fewer than a reserve of credits remain (proposed: 10% of the day's
-limit), so searches cannot starve the free lookups' neighbours: batch and
-graph calls at 1 credit each.
+**[observed: keyed 200s, 2026-12-10]** A keyed response also carries
+`X-RateLimit-Prepaid-Remaining-Usd` and `X-RateLimit-Onetime-Remaining`, the
+balances drawn after the free dollar.
+
+**[derived]** The OpenAlex provider records, from each 2xx response, the
+spendable total: today's free credits left plus the prepaid balance. It also
+records the reset time. `search`-cost capabilities skip OpenAlex when fewer
+than a reserve of credits remain (proposed: 10% of the free daily limit, so
+1,000 credits on a free key). The reserve keeps searches from starving the
+1-credit batch and graph calls. Because prepaid credit counts towards the
+total, a funded key searches until its prepaid balance is nearly gone, not
+only until the free dollar is spent. **[stated]** That is the intent: an
+operator who funds the key gets more use, with no extra setting. Whether the
+prepaid and one-time headers count the same balance twice is
+**[unverified]**: on 2026-12-10 they read $9.893 and 98,930 credits, which is
+the same amount.
 
 OpenAlex health is kept **per cost class**, not per provider, because its
 refusals are scoped that way. A cooldown set by a `search` call must not
