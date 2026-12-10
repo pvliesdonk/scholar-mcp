@@ -43,10 +43,29 @@ index holds the argument for the direction and order.
   some kinds of it.
 - **[stated]** The direction is a provider registry: each service registers
   its capabilities, and a main, fallback or augmenting source is
-  (auto-)configured per capability. Its design
-  ([#930](https://github.com/pvliesdonk/scholar-mcp/issues/930)) comes before
-  the refinement ([#921](https://github.com/pvliesdonk/scholar-mcp/issues/921))
-  cuts any feature issue.
+  (auto-)configured per capability.
+- **[stated]** The registry is not specific to papers. A provider is an
+  upstream service with capabilities for any record kind, so books, standards
+  and patents can move onto it later without a reshape; only paper
+  capabilities are needed now. Prepaid OpenAlex credit is there to be spent:
+  funding the key is the operator's control.
+- **[evidenced: [Providers](providers.md), approved in
+  [#932](https://github.com/pvliesdonk/scholar-mcp/issues/932)]** The design
+  names the capabilities, the routing rule (skip a throttled provider without
+  a request; ask every provider but the last once) and the automatic routes.
+- **[derived] Order inside #920.** Record parity
+  ([#939](https://github.com/pvliesdonk/scholar-mcp/issues/939)) precedes the
+  PDF tools' move and OpenAlex first, because an OpenAlex-served record
+  without the arXiv id breaks the arXiv PDF route. Registry core
+  ([#940](https://github.com/pvliesdonk/scholar-mcp/issues/940)) keeps S2
+  first and skips it while it cools down. That meets the Done when's first
+  clause for DOIs at the lowest risk, and it tests the routing rule before any
+  default changes. OpenAlex first by default
+  ([#949](https://github.com/pvliesdonk/scholar-mcp/issues/949)) waits on
+  parity, the S2 augmenter and the route override, so no release flips the
+  default without them. OpenAlex budget tracking
+  ([#950](https://github.com/pvliesdonk/scholar-mcp/issues/950)) precedes the
+  search features, because searches are what spend credits.
 
 ### Library access routes
 
@@ -402,6 +421,16 @@ index holds the argument for the direction and order.
   3.6 release-candidate tests found, and defects and small gaps in shipped
   tools found since, among them the EPO server error that reaches the model
   as a generic fault ([#893](https://github.com/pvliesdonk/scholar-mcp/issues/893)).
+- **[derived] [066 lookup-under-throttle](https://github.com/pvliesdonk/scholar-mcp/milestone/32)
+  (minor), [067 openalex-first](https://github.com/pvliesdonk/scholar-mcp/milestone/33)
+  (minor) and [068 paper-search](https://github.com/pvliesdonk/scholar-mcp/milestone/34)
+  (minor):** epic #920. **[stated]** They come ahead of every existing
+  package. **[derived]**
+  `066` meets the Done when's first clause for lookups while leaving S2 first,
+  and gives the S2-only tools an outcome to act on. `067` flips the default to
+  OpenAlex only once parity, the S2 augmenter and the override exist, so no cut
+  ships the flip without them. `068` comes last, because search spends
+  OpenAlex credits and waits on budget tracking.
 - **[stated] [070 chapter-citations-2](https://github.com/pvliesdonk/scholar-mcp/milestone/29)
   (minor):** the books epic's chapter slice. **[derived]** It leads because
   three of its members are citations that come out wrong without notice, and
@@ -484,12 +513,17 @@ backlog; commit it to a package when it should ship in that cut.
 
 - **[derived] What shape does the provider registry take: how capabilities
   are declared, how keys and budgets select the main source, and when a
-  second source augments rather than replaces?** Resolved by design
-  [#930](https://github.com/pvliesdonk/scholar-mcp/issues/930); refinement
-  #921 waits on it. Design page:
-  [Providers](providers.md).
+  second source augments rather than replaces?** Resolved:
+  [Providers](providers.md), approved in
+  [#932](https://github.com/pvliesdonk/scholar-mcp/issues/932).
 
 ## Revisions
+
+- **2026-12-10 — [stated] the generalisation and the prepaid budget;
+  [evidenced] the design; [derived] the order argument:** The provider
+  registry design was approved (#932). Refinement #921 cut the core and
+  advanced layers of #920 into features. References, citing works and authors
+  from OpenAlex stay unfiled, because the Done when does not need them.
 
 - **2026-12-10 — [stated] the direction; [evidenced] the research verdict:**
   Added "Paper lookup beyond Semantic Scholar" for epic #920, widened on
