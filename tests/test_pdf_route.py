@@ -16,11 +16,13 @@ from scholar_mcp._tools_pdf import paper_pdf_stems
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient
 from tests.fixtures.openalex_works import NATURE_DOI, nature_work, nature_work_url
+from tests.fixtures.routes import route
 from tests.test_tools_pdf import pdf_app
 
 PDF_URL = "https://example.org/deep-learning.pdf"
 PDF_BYTES = b"%PDF-1.7 deep learning"
 PAPER_ID = "abc123"
+S2_BASE = "https://api.semanticscholar.org/graph/v1"
 
 
 @pytest.fixture(autouse=True)
@@ -118,3 +120,43 @@ async def test_an_arxiv_record_is_named_by_its_arxiv_id(service: Service) -> Non
     paper: Any = {"paperId": None, "externalIds": {"ArXiv": "1706.03762"}}
     stems = await paper_pdf_stems(service, paper, "ARXIV:1706.03762")
     assert stems == ["ARXIV:1706.03762"]
+
+
+_S2_ANSWER = {"paperId": PAPER_ID, "externalIds": {"DOI": NATURE_DOI}}
+
+
+async def test_s2_names_the_pdf_of_a_record_openalex_served(
+    service: Service, slow_jobs: Jobs
+) -> None:
+    """#977: a copy under S2's id is found when OpenAlex answers the route."""
+    route(service, "paper.lookup=openalex,s2")
+    stored = _store(service, PAPER_ID)
+    with respx.mock(assert_all_called=False) as router:
+        router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=_open_work())
+        )
+        batch = router.post(f"{S2_BASE}/paper/batch").mock(
+            return_value=httpx.Response(200, json=[_S2_ANSWER])
+        )
+        download = router.get(PDF_URL)
+        data = await _fetch(service, slow_jobs, NATURE_DOI)
+    assert batch.call_count == 1
+    assert not download.called
+    assert data == {"path": str(stored), "source": "cache"}
+
+
+async def test_a_held_s2_is_not_asked_to_name_the_pdf(
+    service: Service, slow_jobs: Jobs
+) -> None:
+    """#977: while S2 is held, the record keeps the DOI name, at once."""
+    route(service, "paper.lookup=openalex,s2")
+    service.s2.limiter.cooldown(60)
+    with respx.mock(assert_all_called=False) as router:
+        router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=_open_work())
+        )
+        s2 = router.route(host="api.semanticscholar.org")
+        router.get(PDF_URL).mock(return_value=httpx.Response(200, content=PDF_BYTES))
+        data = await _fetch(service, slow_jobs, NATURE_DOI)
+    assert not s2.called
+    assert Path(data["path"]).name == f"DOI:{NATURE_DOI}".replace("/", "_") + ".pdf"

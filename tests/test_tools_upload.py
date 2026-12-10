@@ -110,6 +110,15 @@ def http_server(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FastMCP:
 
 
 @pytest.fixture
+def http_server_openalex_first(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> FastMCP:
+    """``http_server`` with OpenAlex first on the lookup route."""
+    env = {**_HTTP_ENV, "SCHOLAR_MCP_ROUTES": "paper.lookup=openalex,s2"}
+    return _build(monkeypatch, tmp_path, "http", env)
+
+
+@pytest.fixture
 def pdf_dir(tmp_path: Path) -> Path:
     path = tmp_path / "cache" / "pdfs"
     path.mkdir(parents=True, exist_ok=True)
@@ -418,3 +427,20 @@ async def test_null_paper_id_uses_identifier_stem(
     assert data["paper_id"] == "10.1_a..b"
     assert await _put(http_server, data["url"], b"%PDF-1.7 doi") == 200
     assert (pdf_dir / "10.1_a..b.pdf").exists()
+
+
+async def test_s2_names_the_upload_of_a_record_openalex_served(
+    http_server_openalex_first: FastMCP,
+) -> None:
+    """#977: the upload is named by S2's id, as get_paper would name it."""
+    with respx.mock(assert_all_called=False) as router:
+        router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        router.post(f"{S2_BASE}/paper/batch").mock(
+            return_value=httpx.Response(
+                200, json=[{"paperId": "p1", "externalIds": {"DOI": NATURE_DOI}}]
+            )
+        )
+        data = await _call(http_server_openalex_first, {"identifier": NATURE_DOI})
+    assert data["paper_id"] == "p1"
