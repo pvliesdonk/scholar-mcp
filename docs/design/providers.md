@@ -342,6 +342,14 @@ each provider's health (configured, keyed, cooling down, OpenAlex credits
 left). Every answer names its serving source in `source` (already true for an
 OpenAlex record since #923).
 
+**[evidenced: #947]** Built as the `providers` block
+(`_server_info_providers.py`): `routes` from the running registry, or from
+the configuration before the lifespan runs, and `health` with each
+provider's `keyed`, plus S2's `cooling_down_s` and `failing_s`. "Configured"
+is left out: every registered provider is configured, so the field would
+always read true. OpenAlex's credits wait for the budget tracking of #950,
+which adds them to this block.
+
 ## OpenAlex budget
 
 **[evidenced: openalex-auth]** Every successful OpenAlex response carries
@@ -598,7 +606,8 @@ the thin vertical one that proves the routing rule against #920's Done when.
 6. **The PDF, upload and enrich tools on the `paper.lookup` route**, one slice per
    tool module.
 7. **Override and visibility.** `SCHOLAR_MCP_ROUTES` (#946, built) and the
-   routes and health in `get_server_info`.
+   routes and health in `get_server_info` (#947, built; OpenAlex credits
+   with #950).
 8. **OpenAlex budget.** Header tracking, the reserve, and the per-class
    cooldowns.
 9. **Known-item search** through Crossref and OpenAlex, used by the patent

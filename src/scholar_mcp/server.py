@@ -226,7 +226,12 @@ def make_server(
         # derived per call from the visible tools (#858). ``_sources_block``
         # is late-bound from DOMAIN-WIRING the same way; it returns a
         # coroutine, which pvl-core awaits.
-        extra_blocks={"sources": lambda: _sources_block(mcp)},
+        extra_blocks={
+            "sources": lambda: _sources_block(mcp),
+            # Each capability's route and each provider's health (#947),
+            # late-bound the same way.
+            "providers": lambda: _providers_block(mcp),
+        },
         # DOMAIN-UPSTREAM-END
     )
 
@@ -259,6 +264,7 @@ def make_server(
     # call's keyword list. Keeping the import local is what leaves server.py
     # identical to the template render outside its sentinels (#438).
     from scholar_mcp._s2_client import S2_KEY_STATUS as _s2_key_status
+    from scholar_mcp._server_info_providers import providers_block as _providers_block
     from scholar_mcp._server_info_sources import sources_block as _sources_block
 
     if config.read_only:
