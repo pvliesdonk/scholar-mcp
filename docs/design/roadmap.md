@@ -421,6 +421,16 @@ index holds the argument for the direction and order.
   3.6 release-candidate tests found, and defects and small gaps in shipped
   tools found since, among them the EPO server error that reaches the model
   as a generic fault ([#893](https://github.com/pvliesdonk/scholar-mcp/issues/893)).
+- **[derived] [066 lookup-under-throttle](https://github.com/pvliesdonk/scholar-mcp/milestone/32)
+  (minor), [067 openalex-first](https://github.com/pvliesdonk/scholar-mcp/milestone/33)
+  (minor) and [068 paper-search](https://github.com/pvliesdonk/scholar-mcp/milestone/34)
+  (minor):** epic #920. **[stated]** They come ahead of every existing
+  package. **[derived]**
+  `066` meets the Done when's first clause for lookups while leaving S2 first,
+  and gives the S2-only tools an outcome to act on. `067` flips the default to
+  OpenAlex only once parity, the S2 augmenter and the override exist, so no cut
+  ships the flip without them. `068` comes last, because search spends
+  OpenAlex credits and waits on budget tracking.
 - **[stated] [070 chapter-citations-2](https://github.com/pvliesdonk/scholar-mcp/milestone/29)
   (minor):** the books epic's chapter slice. **[derived]** It leads because
   three of its members are citations that come out wrong without notice, and
