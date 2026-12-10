@@ -357,3 +357,23 @@ async def test_a_pmid_is_looked_up_on_its_own_beside_a_list_call(
     assert listed.call_count == 1
     assert pmid.call_count == 1
     assert [e["source"] for e in data["results"]] == ["openalex"] * 3
+
+
+async def test_s2_server_error_on_the_one_try_is_the_error_openalex_leaves(
+    app: FastMCP,
+) -> None:
+    """S2 failed and OpenAlex lacks the DOIs: S2's error, not not_found."""
+    with respx.mock(assert_all_called=False) as router:
+        s2 = router.post(S2_BATCH).mock(return_value=httpx.Response(503))
+        _list_route(router, [])
+        router.get(url__startswith=f"{OA_BASE}/works/").mock(
+            return_value=httpx.Response(404)
+        )
+        data = await _batch(app, BOTH)
+    assert s2.call_count == 1
+    for entry in data["results"]:
+        assert (entry["error"], entry["status"], entry["retryable"]) == (
+            "upstream_error",
+            503,
+            True,
+        )
