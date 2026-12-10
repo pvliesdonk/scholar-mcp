@@ -142,6 +142,12 @@ call, the budget, and the refusals. What each operation offers is in
   required`]
 - Paid: prepaid usage in $1 steps, drawn after the free $1; annual plans give
   $20, $100 or $200+ a day. [source: pricing] [source: auth]
+- With a key, `GET /rate-limit` costs nothing and returns the daily budget
+  (`daily_budget_usd`, `credits_limit` 10,000), what is used and remaining,
+  prepaid and one-time balances with their expiry, the per-second limits, and
+  the cost of each endpoint class in dollars and credits (`singleton` 0,
+  `list` 1, `search` 10, `semantic` 10, `search_rerank` 20, `content` and
+  `text` 100). [observed: 2026-12-10, keyed]
 
 ### Refusals
 
