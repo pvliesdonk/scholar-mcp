@@ -348,14 +348,17 @@ async def test_s2_unreachable_refuses_only_the_ids_it_alone_resolves(
     assert second["retryable"] is True
 
 
-async def test_ids_only_openalex_takes_never_reach_s2(app: FastMCP) -> None:
+async def test_ids_only_openalex_takes_are_not_looked_up_in_s2(app: FastMCP) -> None:
+    """S2 is asked only to fill the OpenAlex record in (#948), not to find it."""
     with respx.mock(assert_all_called=False) as router:
-        s2 = router.post(S2_BATCH)
+        s2 = router.post(S2_BATCH).mock(return_value=httpx.Response(200, json=[None]))
         router.get(f"{OA_BASE}/works/W2626778328").mock(
             return_value=httpx.Response(200, json=attention_work())
         )
         data = await _batch(app, ["https://openalex.org/W2626778328"])
-    assert not s2.called
+    assert s2.call_count == 1
+    # The default "standard" field set has no TLDR or fields of study.
+    assert s2.calls[0].request.url.params["fields"] == "paperId"
     assert data["results"][0]["paper"]["title"] == "Attention Is All You Need"
 
 

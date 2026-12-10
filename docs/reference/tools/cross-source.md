@@ -22,7 +22,9 @@ Semantic Scholar lacks the paper or cannot answer now; OpenAlex takes a
 DOI, arXiv ID, PMID or PMCID, and alone answers an OpenAlex work ID.
 Each paper entry names its ``source``, ``"s2"`` or
 ``"openalex"``; an OpenAlex paper has the same keys as an S2 one for the
-requested ``fields``, with ``paperId`` null.
+requested ``fields``, with Semantic Scholar's ``paperId`` (and, for
+``full``, ``tldr`` and ``fieldsOfStudy``) when it can supply them, and
+null otherwise.
 Patent numbers (such as ``EP1234567A1``) are auto-detected and resolved via
 the EPO OPS API when configured. ISBNs (prefixed ``ISBN:``) are
 resolved via Open Library.

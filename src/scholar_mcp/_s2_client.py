@@ -26,6 +26,8 @@ from ._rate_limiter import (
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
+    from httpx._client import UseClientDefault
+
     from ._record_types import PaperRecord
 
 logger = logging.getLogger(__name__)
@@ -358,6 +360,10 @@ def format_s2_error(exc: httpx.HTTPStatusError) -> str:
 # The 400 body S2's batch endpoint answers when it knows none of the ids;
 # a batch with at least one known id gets a list with nulls instead (#729).
 _NO_VALID_IDS = "No valid paper ids given"
+
+#: The least time worth sending a request with a deadline: a shorter one
+#: would time out on a healthy S2 and start the failure hold for nothing.
+_MIN_REQUEST_S = 1.0
 
 
 def _key_observer(
@@ -741,7 +747,12 @@ class S2Client:
         return await with_s2_try_once(_call, self._limiter, hold=self._hold)  # type: ignore[no-any-return]
 
     async def batch_resolve(
-        self, ids: list[str], *, fields: str, retry: bool = True
+        self,
+        ids: list[str],
+        *,
+        fields: str,
+        retry: bool = True,
+        deadline: float | None = None,
     ) -> list[PaperRecord | None]:
         """Resolve a batch of paper IDs using the S2 batch endpoint.
 
@@ -750,11 +761,19 @@ class S2Client:
             fields: Comma-separated field names.
             retry: If False, ask once: raise :class:`RateLimitedError` on a
                 429, or without a request while a cooldown holds.
+            deadline: Event-loop time by which S2 must answer. The request
+                times out at it, which counts as S2 not answering; when less
+                than a second is left once the request's turn comes, it is
+                not sent and :class:`TimeoutError` is raised instead, so time
+                spent queueing never counts against S2.
 
         Returns:
             List of paper records (None for unresolved items, preserving order).
             A batch none of whose ids S2 knows gives ``None`` for each: S2
             answers it with a 400 rather than a list of nulls (#729).
+
+        Raises:
+            TimeoutError: When *deadline* left too little time to send.
         """
 
         async def _call() -> list[PaperRecord | None]:
@@ -762,6 +781,7 @@ class S2Client:
                 "/paper/batch",
                 json={"ids": [s2_paper_id(i) for i in ids]},
                 params={"fields": fields},
+                timeout=_time_left(deadline),
             )
             if r.status_code == 400 and _NO_VALID_IDS in r.text:
                 return [None] * len(ids)
@@ -771,6 +791,29 @@ class S2Client:
         if retry:
             return await with_s2_retry(_call, self._limiter, hold=self._hold)  # type: ignore[no-any-return]
         return await with_s2_try_once(_call, self._limiter, hold=self._hold)  # type: ignore[no-any-return]
+
+
+def _time_left(deadline: float | None) -> float | UseClientDefault:
+    """Return the request timeout a *deadline* leaves, or the client default.
+
+    Args:
+        deadline: Event-loop time by which the answer is needed, or None.
+
+    Returns:
+        The seconds left, or the client's own timeout when there is no
+        deadline.
+
+    Raises:
+        TimeoutError: When less than :data:`_MIN_REQUEST_S` is left: a
+            request that short would time out on a healthy S2 and start
+            the failure hold for nothing.
+    """
+    if deadline is None:
+        return httpx.USE_CLIENT_DEFAULT
+    left = deadline - asyncio.get_running_loop().time()
+    if left < _MIN_REQUEST_S:
+        raise TimeoutError
+    return left
 
 
 async def _keepalive_ping(client: S2Client) -> bool:

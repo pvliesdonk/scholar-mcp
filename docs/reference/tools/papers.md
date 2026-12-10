@@ -129,8 +129,9 @@ A DOI, arXiv ID, PMID or PMCID is answered from OpenAlex when Semantic
 Scholar does not hold it, is throttled or fails, without waiting for
 Semantic Scholar; an OpenAlex work ID is answered from OpenAlex. Every record
 names the source that served it in ``source``, ``"s2"`` or
-``"openalex"``; an OpenAlex record has the same shape with a null
-``paperId`` and ``tldr``.
+``"openalex"``; an OpenAlex record has the same shape, with Semantic
+Scholar's ``paperId``, ``tldr`` and ``fieldsOfStudy`` when it can supply
+them, and null otherwise.
 
 Draws on the shared Semantic Scholar rate budget.
 
