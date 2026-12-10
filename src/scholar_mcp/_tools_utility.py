@@ -7,13 +7,13 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
-import httpx
 from fastmcp import FastMCP
 from fastmcp.dependencies import Depends
 from requests.exceptions import HTTPError
 
 from ._book_enrichment import resolve_book_by_isbn
 from ._chapter_parser import hint_to_dict, parse_chapter_hint
+from ._doi_fallback import DOI, identifier_kind
 from ._epo_client import EPO_REPORTED_ERRORS, epo_error_payload, with_epo_retry
 from ._epo_xml import biblio_has_data
 from ._library_copies import LibraryCopies
@@ -22,9 +22,10 @@ from ._openlibrary_client import (
     OpenLibraryUnavailableError,
     openlibrary_unavailable_payload,
 )
-from ._paper_providers import lookup_batch
+from ._paper_providers import PAPER_LOOKUP, input_kind, lookup_batch
 from ._patent_numbers import is_patent_number, normalize
-from ._s2_client import FIELD_SETS, log_s2_error
+from ._providers import Request
+from ._s2_client import FIELD_SETS, PAPER_RECORD_FIELDS
 from ._s2_jobs import register_s2_tool
 from ._server_deps import get_service
 from .domain import Service
@@ -377,8 +378,10 @@ async def enrich_paper(
 ) -> dict[str, Any]:
     """Fetch OpenAlex metadata to supplement Semantic Scholar data.
 
-    Resolves the paper's DOI from S2, then queries OpenAlex for the
-    requested enrichment fields. Results are cached for 30 days.
+    A DOI is used as given. Any other identifier is resolved to its DOI
+    through Semantic Scholar, or through OpenAlex while Semantic Scholar is
+    throttled or lacks the paper. OpenAlex is then queried for the requested
+    enrichment fields. Results are cached for 30 days.
 
     A cached record answers immediately. Should the lookup run long it
     continues in the background and returns a job handle to poll with
@@ -387,32 +390,18 @@ async def enrich_paper(
     Draws on the shared Semantic Scholar rate budget.
 
     Args:
-        identifier: S2 paper ID or DOI (prefix ``DOI:``).
+        identifier: DOI, S2 paper ID, arXiv ID (``ARXIV:``), PubMed ID
+            (``PMID:``), PubMed Central ID (``PMCID:``) or OpenAlex work ID.
         fields: One or more of: affiliations, funders, oa_status, concepts.
         service: Injected service.
 
     Returns:
         A mapping with the requested fields plus ``doi``, or an error mapping.
     """
-    if identifier.startswith("DOI:"):
-        doi: str | None = identifier[4:]
-    else:
-        try:
-            paper = await service.s2.get_paper(identifier, fields="externalIds,paperId")
-        except httpx.HTTPStatusError as exc:
-            # Direct library calls have finite retries outside the MCP job
-            # context. Their exhausted 429 still must not mean "not_found".
-            if exc.response.status_code == 429:
-                log_s2_error(exc)
-                return {
-                    "error": "rate_limited",
-                    "identifier": identifier,
-                    "retryable": True,
-                }
-            log_s2_error(exc)
-            return {"error": "not_found", "identifier": identifier}
-        doi = (paper.get("externalIds") or {}).get("DOI")
-
+    found = await _doi_of(service, identifier)
+    if isinstance(found, dict):
+        return found
+    doi = found
     if not doi:
         return {"error": "no_doi", "identifier": identifier}
 
@@ -427,6 +416,32 @@ async def enrich_paper(
         await service.cache.set_openalex(doi, oa_data)
 
     return {"doi": doi, **_select_enrichment_fields(oa_data, list(fields))}
+
+
+async def _doi_of(service: Service, identifier: str) -> str | dict[str, Any] | None:
+    """Return *identifier*'s DOI, resolving it along the route when needed.
+
+    A DOI in any spelling is read without a request. Anything else is
+    looked up along the ``paper.lookup`` route (#945), so OpenAlex answers
+    while S2 is held.
+
+    Args:
+        service: Domain service, for the registry.
+        identifier: The caller's identifier.
+
+    Returns:
+        The DOI, lower-cased; None when the paper has none; or the route's
+        error payload when no source answered.
+    """
+    parsed = identifier_kind(identifier)
+    if parsed and parsed[0] == DOI:
+        return parsed[1]
+    request = Request(identifier, input_kind(identifier), PAPER_RECORD_FIELDS)
+    result = await service.registry.ask(PAPER_LOOKUP, request)
+    if result.answered is None:
+        return result.error_payload(identifier)
+    doi = (result.answered.record.get("externalIds") or {}).get("DOI")
+    return str(doi).lower() if doi else None
 
 
 # The reference page these tools are listed on (scripts/gen_reference.py).

@@ -473,11 +473,18 @@ identifier along the route, names the upload by the first of
 with `replace=true` drops the PDF and Markdown under every one, so no
 older copy is found in place of the upload.
 
-**[derived]** Each of these moves onto the `paper.lookup` route in its own slice.
-None can move before OpenAlex records carry `externalIds.ArXiv`, which the
+**[evidenced: #945]** `enrich_paper` moved last: a DOI, in any spelling, is
+used as given without a lookup, and any other identifier is resolved along
+the `paper.lookup` route, so an arXiv id, PMID or PMCID reaches its DOI
+through OpenAlex while S2 is held. When no source answers, the route's
+refusal payload is returned (`rate_limited`, `upstream_error`, ...), which
+names the source and keeps `retryable`; an S2 5xx is no longer reported as
+`not_found`. Every consumer in this section is now on the route.
+
+**[derived]** Each of these moved onto the `paper.lookup` route in its own
+slice, after OpenAlex records came to carry `externalIds.ArXiv`, which the
 PDF tools need to find the arXiv copy, and the journal fields, which the
-OpenURL access links carry **[evidenced: `_access_links.py`]**. Until a tool
-moves, it keeps today's S2 path and behaviour.
+OpenURL access links carry **[evidenced: `_access_links.py`]**.
 
 ## Augmentation
 

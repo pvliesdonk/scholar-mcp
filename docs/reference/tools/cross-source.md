@@ -74,8 +74,10 @@ record has no such key.
 
 Fetch OpenAlex metadata to supplement Semantic Scholar data.
 
-Resolves the paper's DOI from S2, then queries OpenAlex for the
-requested enrichment fields. Results are cached for 30 days.
+A DOI is used as given. Any other identifier is resolved to its DOI
+through Semantic Scholar, or through OpenAlex while Semantic Scholar is
+throttled or lacks the paper. OpenAlex is then queried for the requested
+enrichment fields. Results are cached for 30 days.
 
 A cached record answers immediately. Should the lookup run long it
 continues in the background and returns a job handle to poll with
@@ -87,7 +89,7 @@ Draws on the shared Semantic Scholar rate budget.
 
 | Name | Type | Default | Description |
 |---|---|---|---|
-| `identifier` | `string` | required | S2 paper ID or DOI (prefix ``DOI:``). |
+| `identifier` | `string` | required | DOI, S2 paper ID, arXiv ID (``ARXIV:``), PubMed ID (``PMID:``), PubMed Central ID (``PMCID:``) or OpenAlex work ID. |
 | `fields` | `array of affiliations \| funders \| oa_status \| concepts` | required | One or more of: affiliations, funders, `oa_status`, concepts. |
 
 **Returns**
