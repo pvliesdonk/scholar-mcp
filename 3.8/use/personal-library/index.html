@@ -1,0 +1,2805 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="How to point Scholar MCP at a BibTeX file describing documents you obtained yourself, and what the server reports about it.">
+      
+      
+      
+        <link rel="canonical" href="https://pvliesdonk.github.io/scholar-mcp/3.8/use/personal-library/">
+      
+      
+        <link rel="prev" href="../pdf-conversion/">
+      
+      
+        <link rel="next" href="../organise-your-library/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Personal library - scholar-mcp</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
+    
+      <link rel="stylesheet" href="../../stylesheets/config-wizard.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#personal-library" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="scholar-mcp" class="md-header__button md-logo" aria-label="scholar-mcp" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            scholar-mcp
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Personal library
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/pvliesdonk/scholar-mcp" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    pvliesdonk/scholar-mcp
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Overview
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../security-model/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Security model
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../get-started/" class="md-tabs__link">
+          
+  
+  
+  Get started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../deploy/" class="md-tabs__link">
+          
+  
+  
+  Deploy
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../" class="md-tabs__link">
+          
+  
+  
+  Use
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../reference/configuration/" class="md-tabs__link">
+          
+  
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../upgrade/" class="md-tabs__link">
+          
+  
+  
+  Upgrade
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../contribute/" class="md-tabs__link">
+          
+  
+  
+  Contribute
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="scholar-mcp" class="md-nav__button md-logo" aria-label="scholar-mcp" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    scholar-mcp
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/pvliesdonk/scholar-mcp" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    pvliesdonk/scholar-mcp
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Get started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Get started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../get-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../get-started/claude-desktop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Claude Desktop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../get-started/claude-code/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Claude Code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../get-started/http-client/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A remote server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../get-started/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deploy
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Deploy
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../deploy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../deploy/docker/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Docker
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../deploy/systemd/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    systemd and packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../deploy/authentication/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authentication
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../deploy/oidc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OIDC
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../deploy/oidc-providers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OIDC providers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../deploy/reverse-proxy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reverse proxy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../deploy/transfer-links/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Transfer links
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Use
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Use
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../background-jobs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Background jobs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../enrichment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Automatic enrichment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../citation-graphs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Citation graphs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../pdf-conversion/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PDF conversion
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal library
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#set-it-up" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Set it up
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#describe-each-document" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Describe each document
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#find-an-entry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Find an entry
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fetch-a-paper-you-hold" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fetch a paper you hold
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hand-a-document-to-another-machine" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hand a document to another machine
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-what-you-hold" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See what you hold
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#standards-you-hold" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Standards you hold
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Standards you hold">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#previews" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Previews
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#check-what-was-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check what was read
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#give-a-container-read-only-access" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Give a container read-only access
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#keep-a-personal-licence-personal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Keep a personal licence personal
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../organise-your-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Organise your library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../standards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Standards sync
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/configuration-generator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration generator
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_3" id="__nav_6_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tools
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tools
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/tools/papers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Papers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/tools/citation-graph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Citation graph
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/tools/recommendations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Recommendations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/tools/cross-source/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cross source
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/tools/full-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Full text
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/tools/citations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Citations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/tools/patents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Patents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/tools/books/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Books
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/tools/standards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Standards
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/tools/personal-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personal library
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/tools/jobs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Jobs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/tools/server_info/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Server info
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/resources/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Resources
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/prompts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Prompts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Command line
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upgrade
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Upgrade
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../upgrade/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../releases/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contribute
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Contribute
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contribute/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contribute/docs-structure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Documentation structure
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contribute/release-process/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release process
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contribute/template-updates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Template updates
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contribute/repository-protection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repository protection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contribute/integration-branches/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Integration branches
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contribute/served-skills/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Served skills
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#set-it-up" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Set it up
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#describe-each-document" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Describe each document
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#find-an-entry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Find an entry
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fetch-a-paper-you-hold" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fetch a paper you hold
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hand-a-document-to-another-machine" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hand a document to another machine
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-what-you-hold" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See what you hold
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#standards-you-hold" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Standards you hold
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Standards you hold">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#previews" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Previews
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#check-what-was-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check what was read
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#give-a-container-read-only-access" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Give a container read-only access
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#keep-a-personal-licence-personal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Keep a personal licence personal
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="personal-library">Personal library<a class="headerlink" href="#personal-library" title="Permanent link">&para;</a></h1>
+<p>Some documents never come from an open source: a standard you bought, a paywalled paper your library gave you, a vendor report. If you describe them in a BibTeX file, Scholar MCP can read that file and know each document you hold. The documents stay where you keep them; the server never copies, moves or changes them.</p>
+<h2 id="set-it-up">Set it up<a class="headerlink" href="#set-it-up" title="Permanent link">&para;</a></h2>
+<p>Set two variables:</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>What it names</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SCHOLAR_MCP_LIBRARY_BIB</code></td>
+<td>The BibTeX file. Leave it unset and the library is off.</td>
+</tr>
+<tr>
+<td><code>SCHOLAR_MCP_LIBRARY_ROOT</code></td>
+<td>The folder that relative paths in the <code>file</code> fields start from. Leave it unset when they start from the BibTeX file's own folder.</td>
+</tr>
+</tbody>
+</table>
+<p>A relative value starts from the server's working directory, as <code>SCHOLAR_MCP_CACHE_DIR</code> does.</p>
+<p>A library kept in a repository often holds the BibTeX file one folder down and writes each path from the repository's top folder. Set the root to that top folder:</p>
+<div class="highlight"><pre><span></span><code><span class="nv">SCHOLAR_MCP_LIBRARY_BIB</span><span class="o">=</span>/srv/papers/bib/library.bib
+<span class="nv">SCHOLAR_MCP_LIBRARY_ROOT</span><span class="o">=</span>/srv/papers
+</code></pre></div>
+<p>The server does not read the file when it starts. It reads it when a tool first uses the library: <code>search_library</code> (see <a href="#find-an-entry">Find an entry</a>), <code>fetch_paper_pdf</code> or <code>fetch_and_convert</code> (see <a href="#fetch-a-paper-you-hold">Fetch a paper you hold</a>), <code>get_paper</code>, <code>batch_resolve</code> and <code>get_book</code> (see <a href="#see-what-you-hold">See what you hold</a>), or <code>get_standard</code> (see <a href="#standards-you-hold">Standards you hold</a>). After that first read, each use checks the file's modification time and reads the file again when you have changed it, so an edit needs no restart. Whether each document exists is checked at that read too, and the log says what was found (see <a href="#check-what-was-read">Check what was read</a>).</p>
+<p>Before a tool returns a document, it looks at the file once more, so a document you removed is never reported as there, and one you added or turned into a PDF since that read is reported and served without a change to the BibTeX file.</p>
+<h2 id="describe-each-document">Describe each document<a class="headerlink" href="#describe-each-document" title="Permanent link">&para;</a></h2>
+<p><a href="../organise-your-library/">Organise your library for the server</a> says how to keep the file from Zotero or another reference manager so that every document is found and matched. Each entry names its document in a <code>file</code> field. Two forms work:</p>
+<ul>
+<li>A plain path, relative to the root or absolute: <code>file = {docs/smith2020.pdf}</code>. Better BibTeX writes a single attachment this way, and a file name with colons in it, such as <code>Smith: A study: part 2.pdf</code>, still works. When Better BibTeX lists several attachments, separated by <code>;</code>, it puts a backslash before each <code>\</code>, <code>{</code>, <code>}</code>, <code>:</code> and <code>;</code> in a path, and the server reads them back.</li>
+<li>The <code>description:path:type</code> form, which Zotero's own BibTeX export, JabRef and Mendeley write: <code>file = {Full Text:docs/smith2020.pdf:application/pdf}</code> or <code>file = {:docs/smith2020.pdf:PDF}</code>. A <code>\:</code>, <code>\;</code>, <code>\\</code>, <code>\{</code>, <code>\}</code> or <code>\$</code> in the path stands for the character after the backslash. The last part is a MIME type or a type name such as <code>PDF</code>; a type name with a full stop in it, such as <code>custom.type</code>, makes the whole value read as one plain path unless the description is empty.</li>
+</ul>
+<p>When a <code>file</code> field lists several files, separated by <code>;</code>, the first PDF counts.</p>
+<p>From each entry the server keeps the citation key, entry type, title, authors, year, <code>doi</code>, the arXiv identifier (<code>eprint</code> with <code>archivePrefix = {arXiv}</code>, or else a <code>doi</code> of the form <code>10.48550/arXiv.2101.00001</code>, or else a <code>url</code> of the form <code>https://arxiv.org/abs/2101.00001</code>), <code>isbn</code>, <code>number</code>, <code>keywords</code> and <code>url</code>. Identifiers match however they are written. Case does not matter for a DOI or an arXiv identifier, nor does a <code>https://doi.org/</code> or <code>arXiv:</code> prefix, and an arXiv version suffix is ignored, as is a subject class after the identifier (<code>2101.00001 [cs.CR]</code>). An ISBN-10 matches its ISBN-13. When <code>isbn</code> lists several ISBNs, separated by commas, semicolons or spaces, the first valid one counts, and the others don't find the entry. One exception: when the first ISBN has spaces between its groups of digits and another follows it, the second one counts. Put a comma between such ISBNs.</p>
+<h2 id="find-an-entry">Find an entry<a class="headerlink" href="#find-an-entry" title="Permanent link">&para;</a></h2>
+<p><code>search_library</code> finds entries by citation key or by words. A query that is an entry's citation key, in any letter case, returns that entry alone. Otherwise every word of the query has to appear in the entry's title, author names or year, in any letter case and with or without accents: <code>widget 2019</code> finds an entry titled "The Widget Handbook" from 2019, and <code>muller</code> finds one by Müller. Matches come in the order of the BibTeX file, ten by default and at most fifty, and <code>total</code> counts all of them.</p>
+<p>Each result gives the entry's fields, the document's <code>file_path</code> on the server, and whether that file exists and is a PDF. Both are checked at the moment the agent asks, so a document you added or removed since the server read the BibTeX file shows as it is now. To read an entry whose <code>is_pdf</code> is true, the agent passes its <code>file_path</code> to <code>convert_pdf_to_markdown</code>, which needs <code>SCHOLAR_MCP_READ_ONLY=false</code> and <a href="../pdf-conversion/">PDF conversion</a> set up. <code>search_library</code> converts nothing itself, and <code>convert_pdf_to_markdown</code> doesn't check that the file is a PDF: the server tells the agent to pass on only entries whose <code>is_pdf</code> is true. <code>convert_pdf_to_markdown</code> caches a library document's Markdown under the name <code>fetch_and_convert</code> uses, made from its citation key and the document as it is now, so two documents that share a file name keep separate conversions there too, and a document you replace is converted again.</p>
+<p><code>search_library</code> writes nothing, so it works on a read-only server too. Without <code>SCHOLAR_MCP_LIBRARY_BIB</code> it tells the agent the server has no library. When the BibTeX file can't be read, it tells the agent the library needs fixing rather than reporting no match.</p>
+<h2 id="fetch-a-paper-you-hold">Fetch a paper you hold<a class="headerlink" href="#fetch-a-paper-you-hold" title="Permanent link">&para;</a></h2>
+<p><code>fetch_paper_pdf</code> and <code>fetch_and_convert</code> look in the library before they try any network source. Both write to the server's cache, so they're available only with <code>SCHOLAR_MCP_READ_ONLY=false</code>, and <code>fetch_and_convert</code> also needs <a href="../pdf-conversion/">PDF conversion</a> set up. A paper matches an entry when its DOI or arXiv identifier is the entry's. The identifier the agent passes is tried first, in any form the tools accept: <code>DOI:10.1234/abc</code>, <code>10.1234/abc</code>, <code>https://doi.org/10.1234/abc</code>, <code>ARXIV:2101.00001</code>, a bare <code>2101.00001</code> or arXiv's own DOI, <code>10.48550/arXiv.2101.00001</code>. When that doesn't match, as with a Semantic Scholar paper ID, the server asks Semantic Scholar for the paper and tries the DOI and arXiv identifier it reports.</p>
+<p>The order is:</p>
+<ol>
+<li>A PDF of the paper already in the server's cache, downloaded or uploaded earlier.</li>
+<li>Your copy, from the library.</li>
+<li>The open-access sources: Semantic Scholar, arXiv, PubMed Central and Unpaywall.</li>
+</ol>
+<p>Your copy is served in place. The result's <code>path</code> (or <code>pdf_path</code>) is the file the entry names; the server keeps no copy of it. The result says <code>"source": "library"</code> (<code>"pdf_source"</code> for <code>fetch_and_convert</code>) and gives the entry's <code>citekey</code>.</p>
+<p><code>fetch_and_convert</code> caches the Markdown it makes under a name made from the entry's citation key, such as <code>md/library_smith2020_&lt;digest&gt;.md</code> in the cache folder. Two documents that share a file name never share a conversion. The digest also covers the document's path, size and modification time, so a document you replace or edit under the same citation key is converted again instead of being served the old text. The old conversion stays in <code>md/</code> until you delete it.</p>
+<p>A match on the identifier the agent passed works even when Semantic Scholar doesn't know the paper, is throttling requests or can't be reached. The server gives Semantic Scholar one request and a few seconds to answer it. While Semantic Scholar has asked the server to slow down, it skips that request. If no record comes back, the result describes the paper with your entry's own fields under <code>library_entry</code>: citation key, entry type, title, authors, year and identifiers. Otherwise <code>fetch_and_convert</code> returns Semantic Scholar's record under <code>metadata</code>, as it does for any paper.</p>
+<p>The server checks the document again before it serves it. A document you deleted, or overwrote with something that isn't a PDF, since the server last read the BibTeX file is skipped: the tools carry on as if the library didn't hold the paper. The log names it:</p>
+<div class="highlight"><pre><span></span><code>library_copy_unusable citekey=smith2020 path=/srv/papers/docs/smith2020.pdf reason=missing
+</code></pre></div>
+<h2 id="hand-a-document-to-another-machine">Hand a document to another machine<a class="headerlink" href="#hand-a-document-to-another-machine" title="Permanent link">&para;</a></h2>
+<p>The <code>file_path</code> that <code>search_library</code> returns, and the <code>path</code> of a library copy that <code>fetch_paper_pdf</code> returns, name a file on the server. For an agent on another machine, <code>create_download_link</code> turns that path into a one-time download link; see <a href="../pdf-conversion/#download-a-pdf-the-server-holds">Download a PDF the server holds</a>. It serves PDFs under <code>SCHOLAR_MCP_LIBRARY_ROOT</code> (or the BibTeX file's folder when that's unset) and nothing else there: the BibTeX file and any other file beside the documents stay on the server. An entry whose <code>file</code> names a document outside that folder can't be downloaded this way.</p>
+<h2 id="see-what-you-hold">See what you hold<a class="headerlink" href="#see-what-you-hold" title="Permanent link">&para;</a></h2>
+<p><code>get_paper</code>, <code>batch_resolve</code> and <code>get_book</code> mark each record your library holds, so the agent sees that you have a copy before it looks for one. A paper matches an entry by the DOI or arXiv identifier in its record, from Semantic Scholar or, for a DOI Semantic Scholar lacks, from OpenAlex, and a book by its ISBN. A chapter or a paper in proceedings doesn't match the book it appears in, even when it carries the book's ISBN; <a href="../organise-your-library/#an-identifier-that-ties-it-to-a-record">Organise your library</a> says which entries count as parts. The record then carries a <code>library</code> object:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"citekey"</span><span class="p">:</span><span class="w"> </span><span class="s2">"smith2020"</span><span class="p">,</span><span class="w"> </span><span class="nt">"file_exists"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">}</span>
+</code></pre></div>
+<p><code>file_exists</code> is checked when the agent asks, as in <code>search_library</code>. An entry that names no file, or whose document is gone, shows <code>file_exists: false</code>. A record that matches no entry comes back exactly as it would without a library, and the cached record never carries the mark. Whether the document is a PDF is for <code>search_library</code> to say: give it the citation key.</p>
+<p><code>batch_resolve</code> matches papers only when it returns their identifiers: its <code>compact</code> field set leaves them out, so papers resolved with it carry no mark. <code>search_papers</code> and the other tools that list papers carry none either.</p>
+<h2 id="standards-you-hold">Standards you hold<a class="headerlink" href="#standards-you-hold" title="Permanent link">&para;</a></h2>
+<p>A standard you bought, such as an IEC or ISO standard, shows up in <code>get_standard</code> with <code>full_text_available: false</code>, because its publisher offers no free download. Name the standard in the entry's <code>number</code> field and <code>get_standard</code> reports that you hold it:</p>
+<div class="highlight"><pre><span></span><code><span class="nc">@techreport</span><span class="p">{</span><span class="nl">iec99001-2</span><span class="p">,</span>
+<span class="w">  </span><span class="na">title</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s">{Widget Safety, Part 2}</span><span class="p">,</span>
+<span class="w">  </span><span class="na">number</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s">{IEC 99001-2:2019}</span><span class="p">,</span>
+<span class="w">  </span><span class="na">file</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s">{standards/iec99001-2.pdf}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Write the identifier the way <code>get_standard</code> reports the standard, edition year included: <code>IEC 99001-2:2019</code>, <code>ISO/IEC 27001:2022</code>, <code>RFC 9000</code>, <code>NIST SP 800-53 Rev. 5</code>. Letter case, spacing and BibTeX's grouping braces don't matter, so <code>{ISO} 9001:2015</code>, as Zotero's BibLaTeX export writes it, reads as <code>ISO 9001:2015</code>. The usual variants of an identifier match too: <code>rfc9000</code> matches <code>RFC 9000</code>, and <code>IEC/ISO 27001:2022</code> matches <code>ISO/IEC 27001:2022</code>. A technical report, technical specification, PAS, profile (<code>ISP</code>), guide or other deliverable keeps its type, and a joint publication its second body, as in <code>ISO/IEC TR 99020:2014</code>, <code>ISO/TS 99022-1:2019</code>, <code>IEC SRD 99028-4:2020</code> or <code>ISO/SAE 99023:2021</code>; the catalogue's other spelling of a type, such as <code>IEC/TR</code> for <code>IEC TR</code>, matches too. The title is never read, and an entry without <code>number</code> never attaches to a standard. The <code>number</code> has to be the identifier and nothing else; brackets or a full stop around it don't matter. A <code>number</code> that isn't a standard identifier, such as a journal's issue number, is ignored here, and so is one with other words or designations before or after the identifier, such as <code>see RFC 9000</code> or <code>NEN-EN-IEC 99001-2:2019</code>. When <code>get_standard</code> looks up a standard, the log names each entry it ignored for such additions, so you can correct its <code>number</code>:</p>
+<div class="highlight"><pre><span></span><code>library_number_not_whole citekey=sprocket2015
+</code></pre></div>
+<p>The edition counts:</p>
+<ul>
+<li>An ISO or IEC number without its year, such as <code>ISO 9001</code>, attaches to nothing. Add the year of the edition you hold.</li>
+<li>A copy of one edition never attaches to another: <code>IEC 99004:2006</code> and <code>IEC 99004:2015</code> are different records.</li>
+<li>A number with an amendment, corrigendum or version after it, such as <code>IEC 99004:2006+AMD1:2015</code>, <code>IEEE Std 1588-2008/Cor 1-2010</code> or <code>ETSI EN 303 645 V2.1.1</code>, attaches to nothing, and a standard whose own identifier carries such a suffix gets no copy from the library. A base edition's copy is never offered as an amendment's text. To attach a copy to the base record, write the base identifier, <code>IEC 99004:2006</code> or <code>ETSI EN 303 645</code>.</li>
+<li>A national adoption whose text is the international standard's attaches to the international record when <code>number</code> names the international standard. Keep the adoption's own designation in the entry's <code>note</code>:</li>
+</ul>
+<div class="highlight"><pre><span></span><code><span class="nc">@techreport</span><span class="p">{</span><span class="nl">adoption99001-2</span><span class="p">,</span>
+<span class="w">  </span><span class="na">title</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s">{Widget Safety, Part 2}</span><span class="p">,</span>
+<span class="w">  </span><span class="na">number</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s">{IEC 99001-2:2019}</span><span class="p">,</span>
+<span class="w">  </span><span class="na">note</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s">{National adoption of IEC 99001-2:2019, identical text.}</span><span class="p">,</span>
+<span class="w">  </span><span class="na">file</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s">{standards/national-99001-2.pdf}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>The record then carries a <code>library</code> object, as a paper does:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"citekey"</span><span class="p">:</span><span class="w"> </span><span class="s2">"iec99001-2"</span><span class="p">,</span><span class="w"> </span><span class="nt">"file_exists"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">}</span>
+</code></pre></div>
+<p>and <code>full_text_available</code> is <code>true</code> when the document is a PDF the server can read. The cached record never carries either. With <code>fetch_full_text=true</code>, and <a href="../pdf-conversion/">PDF conversion</a> set up, <code>get_standard</code> converts your copy rather than downloading anything, even when the publisher offers a download. The Markdown is cached under the name <code>convert_pdf_to_markdown</code> and <code>fetch_and_convert</code> use, made from the entry's citation key and the document as it is now, so an unchanged document is converted once across the three tools. When you put the bought standard in place of a preview and drop the <code>preview</code> keyword, under the same citation key, the new document is converted rather than served the preview's text. If the document has gone or is no longer a PDF, the log says <code>library_copy_unusable</code> and <code>get_standard</code> carries on as if you held no copy. A conversion that fails returns the record with the reason in <code>full_text_error</code>.</p>
+<h3 id="previews">Previews<a class="headerlink" href="#previews" title="Permanent link">&para;</a></h3>
+<p>A preview, such as the first pages a publisher gives away, is not the standard's text. Mark its entry with the keyword <code>preview</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="nc">@techreport</span><span class="p">{</span><span class="nl">iec99002-preview</span><span class="p">,</span>
+<span class="w">  </span><span class="na">title</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s">{Gadget Interfaces}</span><span class="p">,</span>
+<span class="w">  </span><span class="na">number</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s">{IEC 99002:2020}</span><span class="p">,</span>
+<span class="w">  </span><span class="na">keywords</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s">{preview}</span><span class="p">,</span>
+<span class="w">  </span><span class="na">file</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s">{standards/iec99002-preview.pdf}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><code>preview</code> has to be one whole keyword, in any letter case; a keyword such as <code>previews of things</code> doesn't count. The record then says <code>"preview": true</code> in its <code>library</code> object, keeps <code>full_text_available</code> as the publisher has it, and <code>fetch_full_text=true</code> never converts the preview.</p>
+<p>When several entries name one standard, the first entry in the BibTeX file that isn't a preview is the one reported and converted; a preview is reported only when every matching entry is one. <code>search_standards</code> and <code>resolve_standard_identifier</code> don't mark records; ask <code>get_standard</code>.</p>
+<h2 id="check-what-was-read">Check what was read<a class="headerlink" href="#check-what-was-read" title="Permanent link">&para;</a></h2>
+<p>Each time the server reads the file, its log says what it found. One line per document the file names that is missing:</p>
+<div class="highlight"><pre><span></span><code>library_file_missing citekey=doe2021 path=/srv/papers/docs/doe2021.pdf
+</code></pre></div>
+<p>A document the server's user cannot reach, because its folder or the file itself is closed to that user, gets a line of its own. The rest of the library still loads:</p>
+<div class="highlight"><pre><span></span><code>library_file_unreadable citekey=roe2022 path=/srv/papers/private/roe2022.pdf error=PermissionError
+</code></pre></div>
+<p>Then one summary:</p>
+<div class="highlight"><pre><span></span><code>library_loaded bib=/srv/papers/bib/library.bib entries=212 files_missing=1 files_not_pdf=0 entries_without_file=0 blocks_failed=0 duplicate_citekeys=0 duplicate_fields=0
+</code></pre></div>
+<ul>
+<li><code>files_missing</code> counts both kinds above: documents that are absent and documents the server cannot reach.</li>
+<li><code>files_not_pdf</code> counts documents the server could read that carry no PDF marker (<code>%PDF-</code>) in their first KiB.</li>
+<li><code>blocks_failed</code> counts entries the parser could not read; a warning before the summary gives the line each one starts on.</li>
+<li><code>duplicate_citekeys</code> counts entries that reuse an earlier citation key. The first entry keeps the key; the later one is skipped.</li>
+<li><code>duplicate_fields</code> counts entries that give a field twice. They are kept with the first value of the field, as BibTeX keeps them.</li>
+</ul>
+<p>If the file is missing or cannot be read, the library is empty, the log says <code>library_unreadable</code> (or <code>library_unparseable</code> when the file was read but could not be parsed), and the rest of the server works as before. Fix the file and the next use reads it.</p>
+<h2 id="give-a-container-read-only-access">Give a container read-only access<a class="headerlink" href="#give-a-container-read-only-access" title="Permanent link">&para;</a></h2>
+<p>A container sees only what you mount into it. Mount the library's folder read-only, so nothing in the container can change your documents, and point the variables at the path inside the container. <a href="../../deploy/docker/#a-personal-library">Docker</a> shows the mount, and the config wizard writes it when you give it the library folder as the library root.</p>
+<h2 id="keep-a-personal-licence-personal">Keep a personal licence personal<a class="headerlink" href="#keep-a-personal-licence-personal" title="Permanent link">&para;</a></h2>
+<p>A document licensed to you alone, such as a standard bought for one reader, belongs on a server only you use. Every caller of a server works with the same library, so on a server several people share, your copy is theirs too. Where download links are on, it also reaches whoever a caller hands a link to. The <a href="../../security-model/">security model</a> says who can reach the server.</p>
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "search.highlight", "content.code.copy", "content.tabs.link"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../javascripts/config-wizard/wizard.js" type="module"></script>
+      
+    
+  </body>
+</html>
