@@ -668,26 +668,31 @@ class _Walk:
     unknown_seeds: list[str]
 
 
+def _all_not_found(failures: list[_UpstreamFailure]) -> bool:
+    """Whether every request for a paper's neighbours answered 404."""
+    return bool(failures) and all(f.status == 404 for f in failures)
+
+
 def _absorb(
-    failure: _UpstreamFailure,
+    hop: list[_UpstreamFailure],
     paper_id: str,
-    depth: int,
+    lacked: bool,
     walk_failures: tuple[list[_UpstreamFailure], list[str]],
 ) -> None:
-    """Record a failed expansion: a seed's own 404 says S2 lacks the seed.
+    """Record one node's failed expansions, or the seed S2 says it lacks.
 
     Args:
-        failure: The expansion's upstream failure.
+        hop: The node's failed expansions.
         paper_id: The node being expanded.
-        depth: Its depth; seeds are at 0.
+        lacked: Whether the node is a seed that found nothing, so a 404 on
+            every expansion says S2 lacks it.
         walk_failures: The walk's failures and its unknown seeds, in place.
     """
     failures, unknown = walk_failures
-    if depth == 0 and failure.status == 404:
-        if paper_id not in unknown:
-            unknown.append(paper_id)
+    if lacked and _all_not_found(hop):
+        unknown.append(paper_id)
     else:
-        failures.append(failure)
+        failures += hop
 
 
 async def _walk_graph(
@@ -727,18 +732,19 @@ async def _walk_graph(
         depth_reached = max(depth_reached, current_depth + 1)
 
         found: list[_Triple] = []
+        hop: list[_UpstreamFailure] = []
         if direction in ("citations", "both"):
             citing, failure = await _expand_citations(
                 service, paper_id, filters, max_nodes - len(nodes)
             )
             found += citing
-            if failure:
-                _absorb(failure, paper_id, current_depth, (failures, unknown))
+            hop += [failure] if failure else []
         if direction in ("references", "both"):
             cited, failure = await _expand_references(service, paper_id, filters)
             found += cited
-            if failure:
-                _absorb(failure, paper_id, current_depth, (failures, unknown))
+            hop += [failure] if failure else []
+        lacked = current_depth == 0 and not found
+        _absorb(hop, paper_id, lacked, (failures, unknown))
 
         for pid, node, edge in found:
             edges.append(edge)
@@ -1021,11 +1027,6 @@ async def _path_records(
                 await service.cache.set_paper(paper["paperId"], paper)
                 records[pid] = dict(paper)
     return [records[pid] or {"paperId": pid} for pid in path], failure
-
-
-def _all_not_found(failures: list[_UpstreamFailure]) -> bool:
-    """Whether every request for a paper's neighbours answered 404."""
-    return bool(failures) and all(f.status == 404 for f in failures)
 
 
 async def find_bridge_papers(

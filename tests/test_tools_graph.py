@@ -2696,3 +2696,29 @@ async def test_citation_graph_seed_lacked_both_ways_is_listed_once(
             )
     data = json.loads(result.content[0].text)
     assert data == {"error": "not_found", "identifier": NATURE_DOI}
+
+
+async def test_seed_answering_one_direction_is_walked_not_dropped(
+    mcp: FastMCP,
+) -> None:
+    """A 404 one way and edges the other way is a partial walk, not absence."""
+    with respx.mock(assert_all_called=False) as router:
+        router.post(f"{S2_BASE}/paper/batch").mock(
+            return_value=httpx.Response(200, json=[{"paperId": "p1"}])
+        )
+        router.get(f"{S2_BASE}/paper/p1/citations").mock(
+            return_value=httpx.Response(404)
+        )
+        router.get(f"{S2_BASE}/paper/p1/references").mock(
+            return_value=httpx.Response(
+                200, json={"data": [{"citedPaper": {"paperId": "r1", "title": "R"}}]}
+            )
+        )
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "get_citation_graph", {"seed_ids": ["p1"], "direction": "both"}
+            )
+    data = json.loads(result.content[0].text)
+    assert [n["id"] for n in data["nodes"]] == ["p1", "r1"]
+    assert "not_found" not in data
+    assert data["stats"]["partial"] is True
