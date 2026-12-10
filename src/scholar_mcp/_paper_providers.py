@@ -40,6 +40,7 @@ from ._providers import (
     Answered,
     Capability,
     Outcome,
+    Provider,
     Refused,
     Registry,
     Request,
@@ -97,7 +98,7 @@ def input_kind(identifier: str) -> str:
     return parsed[0] if parsed else S2_NATIVE
 
 
-class S2PaperProvider:
+class S2PaperProvider(Provider):
     """Semantic Scholar, as a provider of paper records.
 
     Args:
@@ -220,7 +221,7 @@ def _openalex_status_payload(status: int) -> dict[str, Any]:
     }
 
 
-class OpenAlexPaperProvider:
+class OpenAlexPaperProvider(Provider):
     """OpenAlex, as a provider of paper records.
 
     Args:
@@ -253,7 +254,7 @@ class OpenAlexPaperProvider:
         capability: Capability,  # noqa: ARG002  # one capability so far
         request: Request,
         *,
-        last: bool,  # noqa: ARG002  # NOSONAR: the protocol's; OpenAlex is asked once
+        last: bool,  # noqa: ARG002  # one request either way, never a retry
     ) -> Outcome:
         """Look the identifier up in OpenAlex, through the shared cache.
 
