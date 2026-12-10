@@ -83,6 +83,14 @@ class RateLimiter:
         """
         return self._cooldown_until > asyncio.get_running_loop().time()
 
+    def cooldown_remaining(self) -> float:
+        """Return the seconds left in the shared cooldown, or 0 when none holds.
+
+        Returns:
+            How long a request started now would wait for the cooldown.
+        """
+        return max(0.0, self._cooldown_until - asyncio.get_running_loop().time())
+
     def cooldown(self, seconds: float) -> None:
         """Hold later requests after a throttle, without shortening an active hold.
 

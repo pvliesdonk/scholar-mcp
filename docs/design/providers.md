@@ -1,11 +1,11 @@
 # Providers: a registry of upstream sources and their capabilities
 
-Status: **proposal, awaiting the account holder's approval** (design task
+Status: **approved in #932, being built** (design task
 [#930](https://github.com/pvliesdonk/scholar-mcp/issues/930), for epic
 [#920](https://github.com/pvliesdonk/scholar-mcp/issues/920) and its
 refinement [#921](https://github.com/pvliesdonk/scholar-mcp/issues/921)).
-Nothing here is built. Refinement cuts feature issues from the slices at the
-end once the decisions below are settled.
+Slices 1 and 2 are built (#939, #940); the [slices](#slices-for-refinement)
+say which. The rest describes the design, not the code.
 
 The registry is not specific to papers. A provider is an upstream service,
 and it declares capabilities for any kind of record it serves: papers, books,
@@ -231,6 +231,15 @@ beside them.
 4. The last provider is asked as tools ask today. For S2 that means the
    retry ladder and, through `register_s2_tool`, deferral of the running body
    to a job.
+
+**[evidenced: `_providers.py`, #940]** As built, step 2 never skips the
+last provider: a route of one provider must keep today's behaviour, waiting
+included, or an identifier only S2 resolves would answer `rate_limited` at
+once during every cooldown. The paper record cache is read before the route
+is asked, so a cached S2 record answers while S2 is skipped. A provider asked
+once runs outside the tool's S2 retry context, so a cooldown another request
+starts meanwhile cannot defer the call. A 5xx or a connection failure
+refuses without starting the shared cooldown; only a 429 starts it.
 
 Step 4 keeps today's behaviour for every S2-only capability, because S2 is
 then the only and last provider. Step 3 is what #920's Done when needs: with
@@ -491,7 +500,8 @@ the thin vertical one that proves the routing rule against #920's Done when.
    `publicationTypes` (mapping in the
    [OpenAlex works reference](reference/openalex-works.md)).
    No routing changes.
-2. **Registry core and DOI lookup.** The registry, the provider protocol and
+2. **Registry core and DOI lookup** (#940, built: `_providers.py`,
+   `_paper_providers.py`, `Service.registry`). The registry, the provider protocol and
    the outcome types, written for any record kind. Provider declarations for
    `s2` and `openalex` with their `paper.*` capabilities, the routing rule,
    and `get_paper` for a DOI routed through it:

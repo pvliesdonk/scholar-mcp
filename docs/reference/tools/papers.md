@@ -125,9 +125,11 @@ hand) holds the paper, matched by its DOI or arXiv ID, the record also
 carries ``library``: the entry's ``citekey`` plus a ``file_exists`` flag
 checked when the call is made.
 
-A DOI Semantic Scholar does not hold is looked up in OpenAlex; its record
-comes back in the same shape with ``source: "openalex"`` and a null
-``paperId``.
+A DOI is answered from OpenAlex when Semantic Scholar does not hold it,
+is throttled or fails, without waiting for Semantic Scholar. Every record
+names the source that served it in ``source``, ``"s2"`` or
+``"openalex"``; an OpenAlex record has the same shape with a null
+``paperId`` and ``tldr``.
 
 Draws on the shared Semantic Scholar rate budget.
 
@@ -139,12 +141,12 @@ Draws on the shared Semantic Scholar rate budget.
 
 **Returns**
 
-A mapping with full paper metadata, or
-``{"error": "not_found", "identifier": "..."}`` if not found. A DOI
-Semantic Scholar does not hold returns OpenAlex's record with
-``source: "openalex"`` and a null ``paperId``; when OpenAlex refused
-that lookup, ``{"error": "rate_limited" | "openalex_unavailable",
-"retryable": ..., "identifier": "..."}``. The
+A mapping with full paper metadata and ``source``, or
+``{"error": "not_found", "identifier": "..."}`` when no source holds
+the paper. When a source that may hold it could not answer, the
+error is that source's: ``rate_limited`` (with ``retryable: true``
+and, when known, ``retry_after_s``), ``upstream_error`` or
+``openalex_unavailable``, with ``identifier``. The
 mapping also carries ``access_links``, labelled routes to the paper
 that the server itself never opens, when the paper has the
 identifiers a configured route needs. By default that is the

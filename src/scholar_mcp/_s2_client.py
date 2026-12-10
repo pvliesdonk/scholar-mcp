@@ -290,6 +290,29 @@ def _s2_outcome(status: int) -> tuple[str, bool, str]:
     return "upstream_error", False, _REJECTED_DETAIL
 
 
+def s2_status_payload(status: int) -> dict[str, Any]:
+    """Build the caller-facing payload for an S2 HTTP status, without logging.
+
+    The provider registry uses it for an S2 it skipped while S2 cooled down
+    (a throttle it did not have to ask about), so that answer reads like the
+    429 S2 would have sent.
+
+    Args:
+        status: The HTTP status S2 answered, or would have.
+
+    Returns:
+        The mapping :func:`s2_error_payload` returns for *status*.
+    """
+    error, retryable, detail = _s2_outcome(status)
+    return {
+        "error": error,
+        "source": "s2",
+        "status": status,
+        "retryable": retryable,
+        "detail": detail,
+    }
+
+
 def s2_error_payload(exc: httpx.HTTPStatusError) -> dict[str, Any]:
     """Log an S2 upstream HTTP error and build the caller-facing payload.
 
@@ -312,15 +335,7 @@ def s2_error_payload(exc: httpx.HTTPStatusError) -> dict[str, Any]:
         "detail": <what to do next>}``.
     """
     log_s2_error(exc)
-    status = exc.response.status_code
-    error, retryable, detail = _s2_outcome(status)
-    return {
-        "error": error,
-        "source": "s2",
-        "status": status,
-        "retryable": retryable,
-        "detail": detail,
-    }
+    return s2_status_payload(exc.response.status_code)
 
 
 def format_s2_error(exc: httpx.HTTPStatusError) -> str:

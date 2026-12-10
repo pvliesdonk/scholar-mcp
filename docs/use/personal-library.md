@@ -76,7 +76,7 @@ The `file_path` that `search_library` returns, and the `path` of a library copy 
 
 ## See what you hold
 
-`get_paper`, `batch_resolve` and `get_book` mark each record your library holds, so the agent sees that you have a copy before it looks for one. A paper matches an entry by the DOI or arXiv identifier in its record, from Semantic Scholar or, for a DOI Semantic Scholar lacks, from OpenAlex, and a book by its ISBN. A chapter or a paper in proceedings doesn't match the book it appears in, even when it carries the book's ISBN; [Organise your library](organise-your-library.md#an-identifier-that-ties-it-to-a-record) says which entries count as parts. The record then carries a `library` object:
+`get_paper`, `batch_resolve` and `get_book` mark each record your library holds, so the agent sees that you have a copy before it looks for one. A paper matches an entry by the DOI or arXiv identifier in its record, from Semantic Scholar or, for a DOI Semantic Scholar lacks or cannot answer at the moment, from OpenAlex, and a book by its ISBN. A chapter or a paper in proceedings doesn't match the book it appears in, even when it carries the book's ISBN; [Organise your library](organise-your-library.md#an-identifier-that-ties-it-to-a-record) says which entries count as parts. The record then carries a `library` object:
 
 ```json
 {"citekey": "smith2020", "file_exists": true}
