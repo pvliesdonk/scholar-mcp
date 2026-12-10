@@ -486,7 +486,8 @@ backlog; commit it to a package when it should ship in that cut.
   are declared, how keys and budgets select the main source, and when a
   second source augments rather than replaces?** Resolved by design
   [#930](https://github.com/pvliesdonk/scholar-mcp/issues/930); refinement
-  #921 waits on it.
+  #921 waits on it. The proposal, awaiting approval, is
+  [Paper providers](paper-providers.md).
 
 ## Revisions
 
