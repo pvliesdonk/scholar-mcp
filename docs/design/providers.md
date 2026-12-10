@@ -451,6 +451,22 @@ before doing their own work:
   `service.s2.batch_resolve`, and #923 gave them OpenAlex for the DOIs S2
   lacks. Slice 5 (#942) moved both onto the route.
 
+**[evidenced: #943]** `fetch_paper_pdf` and `fetch_and_convert` moved:
+`_locate_paper_pdf` asks the `paper.lookup` route, so OpenAlex resolves a
+paper while S2 is held, and its open-access URL is tried first as
+`openalex_oa`. One paper keeps one cached PDF whichever source served the
+record (`paper_pdf_stems`): the file is stored under S2's `paperId` when the
+record or the alias table knows it, else under the record's lower-cased DOI,
+else its arXiv id, else the caller's identifier, and every one of these is
+probed before downloading. The alias table has no TTL and records every
+identifier S2 resolved, so a file named by `paperId` is found from an
+OpenAlex record whenever S2 once resolved the same DOI or arXiv id. One
+case stays open: a file stored under a `paperId` that was asked for by S2's
+own id only, and later looked up by DOI while S2 is held. That call
+downloads again under the DOI name, or, for an uploaded closed-access PDF,
+reports no PDF until S2 answers again. The library-held path still resolves
+the record through S2 alone (`_bounded_record`).
+
 **[derived]** Each of these moves onto the `paper.lookup` route in its own slice.
 None can move before OpenAlex records carry `externalIds.ArXiv`, which the
 PDF tools need to find the arXiv copy, and the journal fields, which the
