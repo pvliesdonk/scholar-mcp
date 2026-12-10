@@ -36,6 +36,7 @@ from tests.conftest import PlainClient, tasks_server
 from tests.fixtures.conversions import converted
 from tests.fixtures.jobs import config_of
 from tests.fixtures.library import BIB_TEXT, PDF_BYTES, write_library
+from tests.fixtures.routes import s2_first
 from tests.test_tools_pdf import DOCLING_BASE, S2_BASE, pdf_app
 
 if TYPE_CHECKING:
@@ -438,6 +439,7 @@ async def test_document_gone_since_load_falls_through_and_logs_once(
     The caller's identifier and the record's DOI name the same entry, and
     its document is checked once, so the operator reads one warning.
     """
+    s2_first(library_service)
     assert library_service.library is not None
     library_service.library.index()
     (library_base / "docs" / "smith2020.pdf").unlink()

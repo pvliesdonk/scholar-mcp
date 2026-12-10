@@ -419,7 +419,7 @@ for `s2_key_forbidden` on real tool calls.
 | `SCHOLAR_MCP_CACHE_DIR` | `/data/scholar-mcp` | No | Directory for the SQLite cache database (cache.db) and downloaded PDFs (pdfs/, md/). |
 | `SCHOLAR_MCP_CONTACT_EMAIL` | (none) | No | Contact email for the OpenAlex polite pool (improves rate limits). Also enables Unpaywall lookups as a PDF fallback source, and lets Open Library requests run at about 1.7 per second instead of 0.9. |
 | `SCHOLAR_MCP_OPENALEX_API_KEY` | (none) | No | OpenAlex API key, sent as a Bearer token to OpenAlex only. Optional. Without a key, OpenAlex allows a smaller daily budget and fewer requests per second. Create one at https://openalex.org/settings/api-key. |
-| `SCHOLAR_MCP_ROUTES` | (none) | No | Which sources answer each capability you name, in order: `capability=provider,provider` entries separated by semicolons, such as `paper.lookup=s2,openalex`. A named route replaces the automatic one; the rest stay automatic. Capabilities: `paper.lookup` and `paper.lookup.batch`; providers: `s2` and `openalex`. The server refuses to start on a name it does not know, or on a provider that does not serve the capability. |
+| `SCHOLAR_MCP_ROUTES` | (none) | No | Which sources answer each capability you name, in order: `capability=provider,provider` entries separated by semicolons, such as `paper.lookup=s2,openalex`. A named route replaces the automatic one; the rest stay automatic. Automatically, OpenAlex answers first, or Semantic Scholar when it has a key and OpenAlex has none. Capabilities: `paper.lookup` and `paper.lookup.batch`; providers: `s2` and `openalex`. The server refuses to start on a name it does not know, or on a provider that does not serve the capability. |
 
 ### Standards
 

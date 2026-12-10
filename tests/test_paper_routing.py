@@ -1,5 +1,9 @@
 """get_paper through the provider registry while S2 is throttled or failing (#940).
 
+Each test is about how a route moves on from S2, so the module pins S2
+first, the order before #949; the default order is tested in
+``test_openalex_first.py``.
+
 Every tool-level test calls through :class:`PlainClient`, which does not
 negotiate tasks, so a deferral would come back as a job handle the test can
 see; under an ordinary client it would be hidden in a native task.
@@ -41,6 +45,7 @@ from tests.fixtures.openalex_works import (
     nature_work,
     nature_work_url,
 )
+from tests.fixtures.routes import s2_first
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 S2_DOI_URL = f"{S2_BASE}/paper/DOI:{NATURE_DOI}"
@@ -49,6 +54,8 @@ IDENTIFIER = f"DOI:{NATURE_DOI}"
 
 @pytest.fixture
 def app(service: Service, slow_jobs: Jobs) -> FastMCP:
+    s2_first(service)
+
     @asynccontextmanager
     async def lifespan(app: FastMCP) -> AsyncIterator[dict[str, Any]]:  # noqa: ARG001
         yield {"service": service}

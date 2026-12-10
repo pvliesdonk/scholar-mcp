@@ -305,6 +305,19 @@ could afford **[evidenced: openalex-auth]**. A keyed S2 still throttles
 **[evidenced: #920, production 429s on 2026-12-09]**, so OpenAlex stays second
 and step 2 skips S2 while it cools down.
 
+**[evidenced: #949]** Built as `default_paper_routes` in
+`_paper_providers.py`, which the registry, the configuration check and
+`get_server_info` all read, so the route reported before the server runs is
+the one it runs with. A key counts as set when its variable is not empty
+(`env` reads an empty value as unset).
+`get_paper` still reads the S2 paper cache before it asks the route
+(`_cached_paper`), so a paper S2 served once is answered from that cache,
+`source: "s2"`, with no request to either source; OpenAlex first changes
+only who answers a paper neither cache holds. **[evidenced: #979]** The S2
+augmenter does not cache what it fetched, so a repeated lookup of an
+OpenAlex-served paper asks S2 for its three fields again, once per call,
+while S2 is not held.
+
 **[evidenced: `docker inspect ai-scholar-mcp`, variable names only,
 2026-12-10]** Production sets `SCHOLAR_MCP_OPENALEX_API_KEY` since its restart
 at 12:52 UTC that day, so it gets the routes in the table, including OpenAlex
@@ -639,10 +652,12 @@ the thin vertical one that proves the routing rule against #920's Done when.
    with a 400; a list call it rejects with any other 4xx sends its DOIs to
    singletons too.
 6. **The PDF, upload and enrich tools on the `paper.lookup` route**, one slice per
-   tool module.
+   tool module (#943, #944, #945, built), with the S2 augmenter run on their
+   record (#977, built).
 7. **Override and visibility.** `SCHOLAR_MCP_ROUTES` (#946, built) and the
    routes and health in `get_server_info` (#947, built; OpenAlex credits
-   with #950).
+   with #950). The OpenAlex-first default (#949, built:
+   `default_paper_routes`) lands after them and after slices 1, 3 and 6.
 8. **OpenAlex budget.** Header tracking, the reserve, and the per-class
    cooldowns.
 9. **Known-item search** through Crossref and OpenAlex, used by the patent

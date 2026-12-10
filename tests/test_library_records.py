@@ -30,6 +30,7 @@ from scholar_mcp._tools_search import register_search_tools
 from scholar_mcp._tools_utility import register_utility_tools
 from tests.conftest import tasks_server
 from tests.fixtures.library import write_library
+from tests.fixtures.routes import s2_first
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -341,6 +342,7 @@ async def test_batch_resolve_compact_records_carry_no_marker(
     library_service: Service, slow_jobs: Jobs
 ) -> None:
     """The compact field set has no ``externalIds``, so nothing can match."""
+    s2_first(library_service)
     compact = {"paperId": "smith1", "title": _SMITH["title"]}
     with respx.mock:
         respx.post(f"{S2_BASE}/paper/batch").mock(

@@ -35,6 +35,7 @@ from tests.fixtures.openalex_works import (
     nature_work,
     nature_work_url,
 )
+from tests.fixtures.routes import s2_first
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 
@@ -349,8 +350,9 @@ async def test_get_paper_returns_full_metadata(
     assert data["paperId"] == "abc123"
 
 
-async def test_get_paper_falls_back_to_openalex(mcp: FastMCP) -> None:
+async def test_get_paper_falls_back_to_openalex(mcp: FastMCP, service: Service) -> None:
     """#486: a DOI S2 does not hold returns OpenAlex's record."""
+    s2_first(service)
     with respx.mock(assert_all_called=False) as router:
         router.get(f"{S2_BASE}/paper/DOI:{NATURE_DOI}").mock(
             return_value=httpx.Response(404)
@@ -429,6 +431,7 @@ async def test_get_paper_resolves_an_arxiv_doi_s2_does_not_hold(
     S2's record for BERT holds the ACL DOI, so ``/paper/10.48550/...`` is a
     404 there; only the ``ARXIV:`` route is mocked here.
     """
+    s2_first(service)
     respx_mock.get("/paper/ARXIV:1810.04805").mock(
         return_value=httpx.Response(
             200,
@@ -516,9 +519,9 @@ async def test_openalex_record_access_links_carry_journal_details(
     """#939: an OpenAlex-served record fills the OpenURL like an S2 one."""
     service.config = dataclasses.replace(service.config, access_links=_ACCESS_LINKS)
     with respx.mock(assert_all_called=False) as router:
-        # s2_paper_id asks S2 for arXiv's DOI as ARXIV:<id>.
-        router.get(f"{S2_BASE}/paper/ARXIV:1706.03762").mock(
-            return_value=httpx.Response(404)
+        # The S2 augmenter asks for the record's DOI; S2 lacks it here.
+        router.post(f"{S2_BASE}/paper/batch").mock(
+            return_value=httpx.Response(200, json=[None])
         )
         router.get(attention_work_url()).mock(
             return_value=httpx.Response(200, json=attention_work())
@@ -646,6 +649,7 @@ async def test_get_paper_alias_caching(
     respx_mock: respx.MockRouter, mcp: FastMCP, service: Service
 ) -> None:
     """get_paper stores alias when identifier differs from paperId."""
+    s2_first(service)
     respx_mock.get("/paper/ARXIV:2401.00001").mock(
         return_value=httpx.Response(
             200,

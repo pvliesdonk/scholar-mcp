@@ -212,7 +212,9 @@ async def test_a_pdf_fetched_by_s2_id_is_found_by_doi_while_s2_is_held(
         router.get(nature_work_url()).mock(
             return_value=httpx.Response(200, json=_open_work())
         )
+        s2 = router.route(host="api.semanticscholar.org")
         download = router.get(PDF_URL)
         second = await _fetch(service, slow_jobs, NATURE_DOI)
+    assert not s2.called
     assert not download.called
     assert second == {"path": first["path"], "source": "cache"}
