@@ -229,6 +229,11 @@ def _observe(
         hold.answered()
 
 
+def _is_throttle(exc: httpx.HTTPError) -> bool:
+    """Return whether *exc* is S2's 429."""
+    return isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429
+
+
 _S2_MAX_RETRIES = 3
 """Attempts after the first failure when retrying a 429."""
 
@@ -281,8 +286,8 @@ async def with_s2_retry(
         started = asyncio.get_running_loop().time()
         try:
             result = await coro_func()
-        except httpx.HTTPStatusError as exc:
-            if exc.response.status_code != 429:
+        except httpx.HTTPError as exc:
+            if not _is_throttle(exc):
                 _observe(limiter, hold, started, exc)
                 raise
             if hold is not None:
@@ -290,9 +295,6 @@ async def with_s2_retry(
             if _back_off(limiter, context, attempt, retries, delay_base):
                 raise
             attempt += 1
-        except httpx.TransportError as exc:
-            _observe(limiter, hold, started, exc)
-            raise
         else:
             _observe(limiter, hold, started)
             return result
