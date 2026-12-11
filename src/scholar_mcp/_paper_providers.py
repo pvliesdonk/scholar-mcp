@@ -58,6 +58,8 @@ from ._s2_augmenter import augment_from_s2
 from ._s2_client import FIELD_SETS, s2_error_payload, s2_status_payload
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from ._protocols import CacheProtocol
     from ._record_types import PaperRecord
     from .domain import Service
@@ -75,6 +77,22 @@ PAPER_KNOWN_ITEM = "paper.search.known_item"
 
 #: Input kind of a title or citation string.
 TITLE = "title"
+
+#: Ranking papers by relevance to free text, as ``search_papers`` does (#952).
+PAPER_TOPICAL = "paper.search.topical"
+
+#: Input kind of a search every provider on the topical route can run.
+QUERY = "query"
+
+#: Input kind of a search only S2 can run: it filters by venue or field of
+#: study, which OpenAlex is not asked to match, or reads past
+#: :data:`OPENALEX_SEARCH_WINDOW`.
+QUERY_S2_ONLY = "query.s2"
+
+#: How deep into a ranking OpenAlex is asked to read: one request of up to
+#: 100 works, OpenAlex's largest documented page, cut to the page the caller
+#: asked for.
+OPENALEX_SEARCH_WINDOW = 100
 
 #: Input kind of an identifier only S2 resolves (its own id, ``ACM:``,
 #: ``CorpusId:`` ...); the kinds OpenAlex also takes come from
@@ -106,7 +124,8 @@ def default_paper_routes(
     A known-item search asks S2 first only with a key, then CrossRef, which
     spends no credits, then OpenAlex only with a key, because a keyless
     OpenAlex budget holds about a hundred searches a day for every client
-    on the address.
+    on the address. A topical search asks S2, then OpenAlex only with a
+    key, for the same reason.
 
     Returns:
         Each paper capability with its order.
@@ -117,6 +136,7 @@ def default_paper_routes(
         PAPER_LOOKUP: order,
         PAPER_LOOKUP_BATCH: order,
         PAPER_KNOWN_ITEM: known_item,
+        PAPER_TOPICAL: ("s2",) + ("openalex",) * openalex_keyed,
     }
 
 
@@ -172,6 +192,9 @@ class S2PaperProvider(Provider):
             cost="list",
         ),
         Capability("paper", "search.known_item", frozenset({TITLE}), cost="list"),
+        Capability(
+            "paper", "search.topical", frozenset({QUERY, QUERY_S2_ONLY}), cost="list"
+        ),
     )
 
     #: Asked as the last provider, S2 waits out a throttle and may defer.
@@ -214,11 +237,13 @@ class S2PaperProvider(Provider):
         """Look the paper up in S2, through the paper cache, or match a title.
 
         Args:
-            capability: The capability asked: a lookup, or a known-item
-                search, which is asked once wherever S2 stands.
+            capability: The capability asked: a lookup, a topical search,
+                or a known-item search, which is asked once wherever S2
+                stands.
             request: What is asked.
-            last: Whether S2 ends the route. Only then may a lookup retry a
-                throttle and so defer the calling tool to a job.
+            last: Whether S2 ends the route. Only then may a lookup or a
+                topical search retry a throttle and so defer the calling
+                tool to a job.
 
         Returns:
             The outcome of the lookup.
@@ -226,6 +251,8 @@ class S2PaperProvider(Provider):
         s2, cache = self._service.s2, self._service.cache
         if capability.operation == "search.known_item":
             return await self._match_title(request)
+        if capability.operation == "search.topical":
+            return await self._search(request, last=last)
         if last:
             return await self._resolve(cache, s2.get_paper, request.identifier)
         # A try-once never waits out a cooldown, so it never signals the
@@ -245,6 +272,51 @@ class S2PaperProvider(Provider):
                 type(exc).__name__,
             )
             return Refused(self.name, _unasked(503))
+
+    async def _search(self, request: Request, *, last: bool) -> Outcome:
+        """Search S2 by relevance; wait out a throttle only as the last provider.
+
+        Args:
+            request: The query, the field set and ``options``: ``limit``,
+                ``offset``, and optionally ``year_start``, ``year_end``,
+                ``fields_of_study``, ``venue`` and ``min_citations``.
+            last: Whether S2 ends the route. Only then may it retry a
+                throttle and so defer the calling tool to a job.
+
+        Returns:
+            S2's page, with ``source``. An empty page is an answer: S2 ran
+            the search and nothing matched.
+        """
+        s2, options = self._service.s2, request.options
+        try:
+            page = await s2.search_papers(
+                request.identifier,
+                fields=request.fields,
+                limit=options["limit"],
+                offset=options["offset"],
+                year=s2_year_range(options.get("year_start"), options.get("year_end")),
+                fieldsOfStudy=options.get("fields_of_study"),
+                venue=options.get("venue"),
+                minCitationCount=options.get("min_citations"),
+                retry=last,
+            )
+        except RateLimitedError as exc:
+            # Only a try-once raises this: the retrying path waits instead.
+            payload = s2_status_payload(429) if exc.__cause__ else _unasked(429)
+            return Refused(self.name, payload, s2.limiter.cooldown_remaining())
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 404:
+                return Absent(self.name)
+            return Refused(self.name, s2_error_payload(exc))
+        except httpx.TransportError as exc:
+            if last:
+                raise
+            logger.warning(
+                "s2_transport_error operation=topical_search detail=%s",
+                type(exc).__name__,
+            )
+            return Refused(self.name, _unasked(503))
+        return Answered(self.name, {**page, "source": self.name})
 
     async def _match_title(self, request: Request) -> Outcome:
         """Match a title with ``/paper/search/match``, asked once, never waiting.
@@ -284,6 +356,78 @@ class S2PaperProvider(Provider):
                 return Absent(self.name)
             return Refused(self.name, s2_error_payload(exc))
         return Answered(self.name, dict(paper))
+
+
+def topical_kind(options: Mapping[str, Any]) -> str:
+    """Return the input kind of a topical search with these options.
+
+    Args:
+        options: The search's options: ``limit`` and ``offset``, and
+            optionally ``venue`` and ``fields_of_study``.
+
+    Returns:
+        :data:`QUERY_S2_ONLY` for a venue or field-of-study filter, or a page
+        past :data:`OPENALEX_SEARCH_WINDOW`; else :data:`QUERY`.
+    """
+    if options.get("venue") or options.get("fields_of_study"):
+        return QUERY_S2_ONLY
+    if options["offset"] + options["limit"] > OPENALEX_SEARCH_WINDOW:
+        return QUERY_S2_ONLY
+    return QUERY
+
+
+def s2_year_range(start: int | None, end: int | None) -> str | None:
+    """Build S2's ``year`` filter from two optional bounds.
+
+    Args:
+        start: Earliest publication year, inclusive.
+        end: Latest publication year, inclusive.
+
+    Returns:
+        ``"2020-2024"``, ``"2020-"`` or ``"-2024"``, or None without either.
+    """
+    if start is None and end is None:
+        return None
+    return f"{'' if start is None else start}-{'' if end is None else end}"
+
+
+def with_external_ids(fields: str) -> str:
+    """Return *fields* with ``externalIds`` added when it lacks it.
+
+    Args:
+        fields: Comma-separated S2 field names.
+
+    Returns:
+        The field names, ``externalIds`` among them.
+    """
+    return fields if "externalIds" in fields.split(",") else f"{fields},externalIds"
+
+
+def openalex_search_filter(options: Mapping[str, Any]) -> str | None:
+    """Spell a search's year and citation bounds as an OpenAlex ``filter``.
+
+    Years become a ``publication_year`` range or bound and a positive
+    minimum citation count a ``cited_by_count:>`` bound, the forms recorded
+    in ``docs/design/reference/openalex-search-and-graph.md``.
+
+    Args:
+        options: The search's options; ``year_start``, ``year_end`` and
+            ``min_citations`` are read, each optional.
+
+    Returns:
+        The comma-joined filter, or None when the search has no bound.
+    """
+    parts = []
+    start, end = options.get("year_start"), options.get("year_end")
+    if start is not None and end is not None:
+        parts.append(f"publication_year:{start}-{end}")
+    elif start is not None:
+        parts.append(f"publication_year:>{start - 1}")
+    elif end is not None:
+        parts.append(f"publication_year:<{end + 1}")
+    if (least := options.get("min_citations") or 0) > 0:
+        parts.append(f"cited_by_count:>{least - 1}")
+    return ",".join(parts) or None
 
 
 _OPENALEX_UNREACHABLE: dict[str, Any] = {
@@ -359,6 +503,7 @@ class OpenAlexPaperProvider(Provider):
             cost="list",
         ),
         Capability("paper", "search.known_item", frozenset({TITLE}), cost="search"),
+        Capability("paper", "search.topical", frozenset({QUERY}), cost="search"),
     )
 
     def __init__(self, service: Service) -> None:
@@ -366,6 +511,40 @@ class OpenAlexPaperProvider(Provider):
 
     #: OpenAlex is asked once whatever its position; it never waits.
     waits = False
+
+    async def _search(self, request: Request) -> dict[str, Any]:
+        """Run a relevance search in OpenAlex; return the page in S2's shape.
+
+        One request of ``offset + limit`` works, cut to the page asked for;
+        the route keeps ``offset + limit`` within
+        :data:`OPENALEX_SEARCH_WINDOW`.
+
+        Args:
+            request: The query, the field set and ``options``.
+
+        Returns:
+            ``total`` (OpenAlex's count), ``data`` and ``source``. Each paper
+            keeps ``externalIds``, its DOI and OpenAlex id among them,
+            because it has no S2 ``paperId`` to be looked up by.
+        """
+        options = request.options
+        offset, limit = options["offset"], options["limit"]
+        params: dict[str, Any] = {
+            "search": request.identifier,
+            "per_page": max(1, offset + limit),
+        }
+        if filters := openalex_search_filter(options):
+            params["filter"] = filters
+        answer = await self._service.openalex.search_works(params)
+        fields = with_external_ids(request.fields)
+        return {
+            "total": answer["meta"]["count"],
+            "data": [
+                work_to_paper(work, fields)
+                for work in answer["results"][offset : offset + limit]
+            ],
+            "source": self.name,
+        }
 
     def unavailable(self, capability: Capability) -> Refused | None:
         """Refuse without a request while the budget holds *capability*'s class.
@@ -396,18 +575,22 @@ class OpenAlexPaperProvider(Provider):
         *,
         last: bool,  # noqa: ARG002  # one request either way, never a retry
     ) -> Outcome:
-        """Look the identifier up in OpenAlex, through the shared cache, or match a title.
+        """Look the identifier up in OpenAlex, through the shared cache, or search.
 
         Args:
-            capability: The capability asked: a lookup or a known-item search.
+            capability: The capability asked: a lookup, a known-item search
+                or a topical search.
             request: What is asked.
             last: Unused: OpenAlex is asked once whatever its position.
 
         Returns:
             The outcome of the lookup.
         """
+        record: dict[str, Any] | None
         try:
-            if capability.operation == "search.known_item":
+            if capability.operation == "search.topical":
+                record = await self._search(request)
+            elif capability.operation == "search.known_item":
                 work = await self._service.openalex.search_title(request.identifier)
                 record = (
                     None

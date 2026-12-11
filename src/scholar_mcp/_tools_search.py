@@ -16,7 +16,13 @@ from fastmcp.dependencies import Depends
 
 from ._access_links import build_access_links, parse_access_link_templates
 from ._library_copies import mark_record
-from ._paper_providers import PAPER_LOOKUP, input_kind
+from ._paper_providers import (
+    PAPER_LOOKUP,
+    PAPER_TOPICAL,
+    input_kind,
+    s2_year_range,
+    topical_kind,
+)
 from ._providers import Request
 from ._s2_augmenter import augment_from_s2
 from ._s2_client import (
@@ -70,24 +76,6 @@ def _long_query_hint(query: str, total: int) -> str | None:
         f"{found}. Each added term narrows the match, so call search_papers "
         f"again with 3 to 5 distinctive keywords {then}."
     )
-
-
-def _year_range(year_start: int | None, year_end: int | None) -> str | None:
-    """Build Semantic Scholar's ``year`` filter from two optional bounds.
-
-    Args:
-        year_start: Earliest publication year, inclusive.
-        year_end: Latest publication year, inclusive.
-
-    Returns:
-        ``"2020-2024"``, ``"2020-"`` or ``"-2024"``, or ``None`` when neither
-        bound is given.
-    """
-    if year_start is None and year_end is None:
-        return None
-    start = "" if year_start is None else str(year_start)
-    end = "" if year_end is None else str(year_end)
-    return f"{start}-{end}"
 
 
 # Bulk search answers with up to this many papers per request, whatever
@@ -229,7 +217,7 @@ async def search_papers(
     min_citations: int | None = None,
     service: Service = Depends(get_service),
 ) -> dict[str, Any]:
-    """Search Semantic Scholar for papers matching a query, ranked by relevance.
+    """Search for papers matching a query, ranked by relevance.
 
     Use search_papers_bulk for the most-cited or the newest papers on a topic.
 
@@ -239,7 +227,10 @@ async def search_papers(
     Answers directly in normal use. Should the call run long it continues in
     the background and returns a job handle to poll with ``get_job_result``.
 
-    Draws on the shared Semantic Scholar rate budget.
+    Draws on the shared Semantic Scholar rate budget. While Semantic Scholar
+    is throttled, OpenAlex may answer instead; ``source`` names which did.
+    An OpenAlex paper has no ``paperId``: look it up by the DOI in its
+    ``externalIds``.
 
     Args:
         query: A few distinctive keywords, such as ``SBOM completeness
@@ -257,27 +248,29 @@ async def search_papers(
         service: Injected service.
 
     Returns:
-        A mapping with ``data`` (list of papers) and ``total``. A query of six
-        or more terms that matched fewer than ten papers also carries
-        ``hint``, advice to retry with fewer keywords.
+        A mapping with ``data`` (list of papers), ``total`` and ``source``,
+        ``s2`` or ``openalex``. A Semantic Scholar query of six or more terms
+        that matched fewer than ten papers also carries ``hint``, advice to
+        retry with fewer keywords. When neither source could answer, an
+        error mapping instead, with ``retry_after_s`` when a throttle says
+        how long it holds.
     """
-    fos = ",".join(fields_of_study) if fields_of_study else None
-
-    try:
-        result = await service.s2.search_papers(
-            query,
-            fields=FIELD_SETS[fields],
-            limit=clamp_limit(limit, SEARCH_LIMIT_MAX),
-            offset=offset,
-            year=_year_range(year_start, year_end),
-            fieldsOfStudy=fos,
-            venue=venue,
-            minCitationCount=min_citations,
-        )
-    except httpx.HTTPStatusError as exc:
-        if exc.response.status_code == 404:
-            return {"error": "not_found", "identifier": query}
-        return s2_error_payload(exc)
+    options = {
+        "limit": clamp_limit(limit, SEARCH_LIMIT_MAX),
+        "offset": max(0, offset),
+        "year_start": year_start,
+        "year_end": year_end,
+        "fields_of_study": ",".join(fields_of_study) if fields_of_study else None,
+        "venue": venue,
+        "min_citations": min_citations,
+    }
+    request = Request(query, topical_kind(options), FIELD_SETS[fields], options)
+    routed = await service.registry.ask(PAPER_TOPICAL, request)
+    if routed.answered is None:
+        return routed.error_payload(query)
+    result = routed.answered.record
+    if result.get("source") != "s2":
+        return result
     total = result.get("total")
     hint = _long_query_hint(
         query, total if isinstance(total, int) else len(result.get("data") or [])
@@ -348,7 +341,7 @@ async def search_papers_bulk(
             fields=FIELD_SETS[fields],
             sort=_BULK_SORTS[sort],
             token=token,
-            year=_year_range(year_start, year_end),
+            year=s2_year_range(year_start, year_end),
             min_citation_count=min_citations,
         )
     except httpx.HTTPStatusError as exc:

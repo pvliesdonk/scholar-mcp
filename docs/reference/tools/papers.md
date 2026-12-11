@@ -15,7 +15,7 @@ kind: reference
 
 **Search Papers.** Read-only. Reaches outside the server.
 
-Search Semantic Scholar for papers matching a query, ranked by relevance.
+Search for papers matching a query, ranked by relevance.
 
 Use `search_papers_bulk` for the most-cited or the newest papers on a topic.
 
@@ -25,7 +25,10 @@ a larger ``limit`` is capped at 100, so page further with ``offset``.
 Answers directly in normal use. Should the call run long it continues in
 the background and returns a job handle to poll with ``get_job_result``.
 
-Draws on the shared Semantic Scholar rate budget.
+Draws on the shared Semantic Scholar rate budget. While Semantic Scholar
+is throttled, OpenAlex may answer instead; ``source`` names which did.
+An OpenAlex paper has no ``paperId``: look it up by the DOI in its
+``externalIds``.
 
 **Parameters**
 
@@ -43,9 +46,12 @@ Draws on the shared Semantic Scholar rate budget.
 
 **Returns**
 
-A mapping with ``data`` (list of papers) and ``total``. A query of six
-or more terms that matched fewer than ten papers also carries
-``hint``, advice to retry with fewer keywords.
+A mapping with ``data`` (list of papers), ``total`` and ``source``,
+``s2`` or ``openalex``. A Semantic Scholar query of six or more terms
+that matched fewer than ten papers also carries ``hint``, advice to
+retry with fewer keywords. When neither source could answer, an
+error mapping instead, with ``retry_after_s`` when a throttle says
+how long it holds.
 
 <!-- DOMAIN-EXAMPLE-search_papers-START -->
 **Field sets:**
