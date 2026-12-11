@@ -417,6 +417,7 @@ async def lookup_batch(
     Returns:
         One route result per identifier, in order.
     """
+    held = _held_batch_providers(service)
     routes = [
         [
             provider.name
@@ -434,7 +435,12 @@ async def lookup_batch(
             i for i, route in enumerate(routes) if name in route and i not in answered
         ]
         if name == S2PaperProvider.name:
-            later = {i for i in positions if routes[i][-1] != name}
+            # S2 waits for an entry no provider after it can answer now (#989).
+            later = {
+                i
+                for i in positions
+                if any(p not in held for p in routes[i][routes[i].index(name) + 1 :])
+            }
             found = await _s2_batch(service, identifiers, positions, later, fields)
         else:
             found = await _openalex_batch(service, identifiers, positions, fields)
@@ -446,6 +452,22 @@ async def lookup_batch(
     ]
     await augment_from_s2(results, fields, service)
     return results
+
+
+def _held_batch_providers(service: Service) -> set[str]:
+    """Name the batch route's providers that never wait and cannot answer now.
+
+    Args:
+        service: The service whose registry holds the route.
+
+    Returns:
+        The names; S2, which waits, is never among them.
+    """
+    return {
+        provider.name
+        for provider, capability in service.registry.route(PAPER_LOOKUP_BATCH, DOI)
+        if not provider.waits and provider.unavailable(capability) is not None
+    }
 
 
 async def _openalex_batch(

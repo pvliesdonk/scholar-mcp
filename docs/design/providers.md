@@ -240,7 +240,9 @@ its search class while its free lookups stay open. A route ending in a held
 OpenAlex, as the search routes do, then asks S2 as the last provider, with
 the retry ladder and deferral, rather than asking S2 once and ending
 `rate_limited` on its first 429. When no provider can answer now or wait,
-the route's own last provider is asked.
+the route's own last provider is asked. `lookup_batch` follows the same
+rule per entry: S2 waits for an entry when no provider after it in the
+route can answer now (`_held_batch_providers`).
 
 **[evidenced: `_providers.py`, #940]** As built, step 2 never skips the
 last provider: a route of one provider must keep today's behaviour, waiting
