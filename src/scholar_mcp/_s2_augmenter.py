@@ -8,7 +8,9 @@ skipped while S2 cools down or is held after a failure, it asks once without
 retrying, a request left unanswered starts S2's failure hold while time
 spent queueing for the shared rate limit never does, and it runs outside the tool's S2 retry context, so a throttle
 never turns the call into a background job. The completed record is not
-cached: the paper cache holds S2's own records only.
+cached, because the paper cache holds S2's own records only; what S2 answered
+for each DOI is cached on its own (``s2_augment``), so a repeated lookup asks
+S2 again only once that entry expires (#979).
 
 See ``docs/design/providers.md``, "Augmentation".
 """
@@ -109,6 +111,7 @@ async def augment_from_s2(
         return
     # An S2 that could not answer gives an empty list, which fills nothing.
     answers = await _ask_s2(misses, wanted, service)
+    await _remember(misses, answers, wanted, service)
     for doi, s2_record in zip(misses, answers, strict=False):
         if s2_record:
             _fill(by_doi[doi], s2_record, wanted)
@@ -117,7 +120,11 @@ async def augment_from_s2(
 async def _fill_from_cache(
     by_doi: dict[str, list[dict[str, Any]]], wanted: list[str], service: Service
 ) -> list[str]:
-    """Fill the records whose S2 record is cached; return the other DOIs."""
+    """Fill the records S2 has answered for before; return the other DOIs.
+
+    S2's own record in the paper cache answers first, then what S2 answered
+    this augmenter (``s2_augment``) when that covers every wanted field.
+    """
     misses: list[str] = []
     for doi, records in by_doi.items():
         identifier = f"DOI:{doi}"
@@ -126,9 +133,31 @@ async def _fill_from_cache(
         )
         if cached:
             _fill(records, cached, wanted)
+            continue
+        answered = await service.cache.get_s2_augment(doi)
+        if answered is not None and set(wanted) <= answered["fields"].keys():
+            _fill(records, answered["fields"], wanted)
         else:
             misses.append(doi)
     return misses
+
+
+async def _remember(
+    dois: list[str],
+    answers: list[PaperRecord | None],
+    wanted: list[str],
+    service: Service,
+) -> None:
+    """Cache what S2 answered for each DOI it answered, a null included."""
+    entries = {
+        doi: {
+            "found": s2_record is not None,
+            "fields": {f: (s2_record or {}).get(f) for f in wanted},
+        }
+        for doi, s2_record in zip(dois, answers, strict=False)
+    }
+    if entries:
+        await service.cache.set_s2_augments(entries)
 
 
 async def _ask_s2(

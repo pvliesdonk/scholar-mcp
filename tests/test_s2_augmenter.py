@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import Any
+from unittest.mock import patch
 
 import httpx
 import pytest
@@ -213,3 +215,105 @@ def test_absent_is_recorded_as_consulted() -> None:
 
     result = _route_result(Absent("s2"), Answered("openalex", {}))
     assert result.consulted == ("s2",)
+
+
+async def _augment_twice(
+    service: Service, answer: list[Any], *, between: float = 0.0
+) -> tuple[RouteResult, int]:
+    """Augment the same DOI twice, *between* seconds apart; S2's request count."""
+    first, second = _openalex_route(), _openalex_route()
+    with respx.mock() as router:
+        batch = router.post(S2_BATCH).mock(
+            return_value=httpx.Response(200, json=answer)
+        )
+        await augment_from_s2([first], PAPER_RECORD_FIELDS, service)
+        if between:
+            now = time.time()
+            with patch("scholar_mcp._cache.time.time", return_value=now + between):
+                await augment_from_s2([second], PAPER_RECORD_FIELDS, service)
+        else:
+            await augment_from_s2([second], PAPER_RECORD_FIELDS, service)
+    return second, batch.call_count
+
+
+async def test_a_repeated_lookup_is_filled_from_s2s_cached_answer(
+    service: Service,
+) -> None:
+    """#979: S2 is asked once for a DOI, not once per lookup."""
+    second, requests = await _augment_twice(service, [S2_RECORD])
+    assert requests == 1
+    assert _record(second)["paperId"] == "abc123"
+    assert _record(second)["tldr"]["text"] == "Deep learning, reviewed."
+    assert _record(second)["fieldsOfStudy"] == ["Computer Science"]
+
+
+async def test_a_doi_s2_lacks_is_not_asked_again_within_a_week(
+    service: Service,
+) -> None:
+    second, requests = await _augment_twice(service, [None], between=6 * 86400)
+    assert requests == 1
+    assert _record(second)["paperId"] is None
+
+
+@pytest.mark.parametrize(
+    ("answer", "between"),
+    [([None], 8 * 86400), ([S2_RECORD], 31 * 86400)],
+    ids=["absent-after-a-week", "found-after-a-month"],
+)
+async def test_s2s_cached_answer_expires(
+    service: Service, answer: list[Any], between: float
+) -> None:
+    _, requests = await _augment_twice(service, answer, between=between)
+    assert requests == 2
+
+
+async def test_an_answer_for_fewer_fields_asks_again(service: Service) -> None:
+    await service.cache.set_s2_augments(
+        {DOI: {"found": True, "fields": {"paperId": "abc123"}}}
+    )
+    route = _openalex_route()
+    with respx.mock() as router:
+        batch = router.post(S2_BATCH).mock(
+            return_value=httpx.Response(200, json=[S2_RECORD])
+        )
+        await augment_from_s2([route], PAPER_RECORD_FIELDS, service)
+    assert batch.call_count == 1
+    assert _record(route)["tldr"]["text"] == "Deep learning, reviewed."
+
+
+async def test_s2s_cached_answer_fills_while_s2_is_held(service: Service) -> None:
+    fields = {field: S2_RECORD[field] for field in _s2_augmenter.AUGMENTED_FIELDS}
+    await service.cache.set_s2_augments({DOI: {"found": True, "fields": fields}})
+    service.s2.limiter.cooldown(60)
+    route = _openalex_route()
+    with respx.mock(assert_all_called=False) as router:
+        batch = router.post(S2_BATCH)
+        await augment_from_s2([route], PAPER_RECORD_FIELDS, service)
+    assert not batch.called
+    assert _record(route)["paperId"] == "abc123"
+
+
+async def test_an_s2_that_refuses_leaves_nothing_cached(service: Service) -> None:
+    route = _openalex_route()
+    with respx.mock() as router:
+        router.post(S2_BATCH).mock(return_value=httpx.Response(503))
+        await augment_from_s2([route], PAPER_RECORD_FIELDS, service)
+    assert await service.cache.get_s2_augment(DOI) is None
+
+
+async def test_every_doi_s2_answered_in_a_call_is_cached(service: Service) -> None:
+    routes = [_openalex_route(DOI), _openalex_route("10.1/b")]
+    with respx.mock() as router:
+        router.post(S2_BATCH).mock(
+            return_value=httpx.Response(200, json=[S2_RECORD, None])
+        )
+        await augment_from_s2(routes, PAPER_RECORD_FIELDS, service)
+    found = await service.cache.get_s2_augment(DOI)
+    absent = await service.cache.get_s2_augment("10.1/b")
+    assert found is not None
+    assert found["found"] is True
+    assert found["fields"]["paperId"] == "abc123"
+    assert absent == {
+        "found": False,
+        "fields": {"paperId": None, "tldr": None, "fieldsOfStudy": None},
+    }

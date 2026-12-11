@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import time
+from collections.abc import Mapping
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -103,6 +104,8 @@ _CITATION_TTL = 7 * 86400  # 7 days
 _REFERENCE_TTL = 7 * 86400  # 7 days
 _AUTHOR_TTL = 30 * 86400  # 30 days
 _OPENALEX_TTL = 30 * 86400  # 30 days
+_S2_AUGMENT_TTL = 30 * 86400  # 30 days, as for the S2 record it stands in for
+_S2_AUGMENT_ABSENT_TTL = 7 * 86400  # 7 days: S2 may index the paper soon
 _PATENT_TTL = 90 * 86400  # 90 days
 _PATENT_CLAIMS_TTL = 180 * 86400  # 180 days
 _PATENT_DESC_TTL = 180 * 86400  # 180 days
@@ -227,6 +230,13 @@ CREATE TABLE IF NOT EXISTS openalex (
     cached_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_openalex_cached_at ON openalex (cached_at);
+
+CREATE TABLE IF NOT EXISTS s2_augment (
+    doi       TEXT PRIMARY KEY,
+    data      TEXT NOT NULL,
+    cached_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_s2_augment_cached_at ON s2_augment (cached_at);
 
 CREATE TABLE IF NOT EXISTS id_aliases (
     raw_id      TEXT PRIMARY KEY,
@@ -738,6 +748,7 @@ _TTL_TABLES = (
     "refs",
     "authors",
     "openalex",
+    "s2_augment",
     "patents",
     "patent_claims",
     "patent_descriptions",
@@ -1021,6 +1032,49 @@ class ScholarCache:
             await db.execute(
                 "INSERT OR REPLACE INTO openalex (doi, data, cached_at) VALUES (?, ?, ?)",
                 (doi, json.dumps(data), time.time()),
+            )
+
+    async def get_s2_augment(self, doi: str) -> dict[str, Any] | None:
+        """Return what S2 answered the augmenter for a DOI, or None if missing/stale.
+
+        Args:
+            doi: Lower-cased DOI, without the ``DOI:`` prefix.
+
+        Returns:
+            ``{"found": bool, "fields": {...}}``: whether S2 knew the DOI and
+            the fields it was asked for with S2's values. None when nothing
+            is cached, or the entry is past its TTL: 30 days when S2 knew
+            the DOI, 7 days when it did not.
+        """
+        db = _require_open(self._db)
+        async with db.execute(
+            "SELECT data, cached_at FROM s2_augment WHERE doi = ?", (doi,)
+        ) as cur:
+            row = await cur.fetchone()
+        if row is None:
+            return None
+        entry: dict[str, Any] = json.loads(row[0])
+        ttl = _S2_AUGMENT_TTL if entry.get("found") else _S2_AUGMENT_ABSENT_TTL
+        if time.time() - row[1] > ttl:
+            return None
+        return entry
+
+    async def set_s2_augments(self, entries: Mapping[str, dict[str, Any]]) -> None:
+        """Cache what S2 answered the augmenter, for many DOIs in one commit.
+
+        Args:
+            entries: Per lower-cased DOI, without the ``DOI:`` prefix, the
+                entry :meth:`get_s2_augment` returns: ``found``, whether S2
+                knew the DOI, and ``fields``, each field asked for with S2's
+                value (None when S2 has none, or did not know the DOI).
+        """
+        now = time.time()
+        rows = [(doi, json.dumps(entry), now) for doi, entry in entries.items()]
+        async with self._writing() as db:
+            await db.executemany(
+                "INSERT OR REPLACE INTO s2_augment (doi, data, cached_at) "
+                "VALUES (?, ?, ?)",
+                rows,
             )
 
     # ------------------------------------------------------------------
@@ -1999,8 +2053,8 @@ class ScholarCache:
         """Return row counts and file size for all TTL tables.
 
         Returns:
-            Dict with keys: papers, citations, refs, authors, openalex,
-            db_size_bytes.
+            One row count per TTL table, keyed by table name, plus
+            ``db_size_bytes``.
         """
         db = _require_open(self._db)
         counts: dict[str, int] = {}
