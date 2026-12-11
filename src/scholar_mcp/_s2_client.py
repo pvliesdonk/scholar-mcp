@@ -26,6 +26,8 @@ from ._rate_limiter import (
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
+    # httpx exports the USE_CLIENT_DEFAULT sentinel but not its type, which
+    # _time_left returns; typing-only, so no runtime import of a private module.
     from httpx._client import UseClientDefault
 
     from ._record_types import PaperRecord

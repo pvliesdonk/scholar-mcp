@@ -469,8 +469,8 @@ before doing their own work:
 paper while S2 is held, and its open-access URL is tried first as
 `openalex_oa`. One paper keeps one cached PDF whichever source served the
 record (`paper_pdf_stems`): the file is stored under S2's `paperId` when the
-record or the alias table knows it, else under the record's lower-cased DOI,
-else its arXiv id, else the caller's identifier, and every one of these is
+record or the alias table knows it, else under its DOI with the `DOI:`
+prefix and the DOI lower-cased (`DOI:10.1038_nature14539.pdf`), else its arXiv id, else the caller's identifier, and every one of these is
 probed before downloading. The alias table has no TTL and records every
 identifier S2 resolved, so a file named by `paperId` is found from an
 OpenAlex record whenever S2 once resolved the same DOI or arXiv id.
