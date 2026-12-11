@@ -167,6 +167,11 @@ class Registry:
         self._providers = {p.name: p for p in providers}
         self._routes = {name: tuple(order) for name, order in routes.items()}
 
+    @property
+    def routes(self) -> dict[str, tuple[str, ...]]:
+        """Each capability's provider names, in order."""
+        return dict(self._routes)
+
     def order(self, name: str) -> tuple[str, ...]:
         """Return the provider names of *name*'s route, in order.
 
