@@ -313,10 +313,10 @@ the one it runs with. A key counts as set when its variable is not empty
 `get_paper` still reads the S2 paper cache before it asks the route
 (`_cached_paper`), so a paper S2 served once is answered from that cache,
 `source: "s2"`, with no request to either source; OpenAlex first changes
-only who answers a paper neither cache holds. **[evidenced: #979]** The S2
-augmenter does not cache what it fetched, so a repeated lookup of an
-OpenAlex-served paper asks S2 for its three fields again, once per call,
-while S2 is not held.
+only who answers a paper neither cache holds. **[evidenced: #979]** What S2
+answered the augmenter is cached by DOI (`s2_augment`), so a repeated lookup
+of an OpenAlex-served paper asks S2 for its three fields once until that entry
+expires, not once per call.
 
 **[evidenced: `docker inspect ai-scholar-mcp`, variable names only,
 2026-12-10]** Production sets `SCHOLAR_MCP_OPENALEX_API_KEY` since its restart
@@ -544,11 +544,18 @@ OpenURL access links carry **[evidenced: `_access_links.py`]**.
     sent, and one that comes past the bound is abandoned without a hold.
     A busy but healthy S2 is therefore never held as failing;
   - the completed record is not written to the paper cache, which holds S2's
-    own records only.
+    own records only. What S2 answered for each DOI goes to its own table,
+    `s2_augment`, keyed by the lower-cased DOI: the fields asked for with S2's
+    values, and whether S2 knew the DOI (#979). It is read after the paper
+    cache, also while S2 is held, and answers only when it holds every field
+    the call wants. An entry for a DOI S2 knew lasts 30 days, as `papers`
+    does; one for a DOI S2 did not know lasts 7, so a paper S2 indexes later
+    is picked up within a week. A request that S2 refuses, or that times out,
+    caches nothing.
 
   When S2 is skipped, refuses or lacks the paper, the record keeps `tldr`,
   `fieldsOfStudy` and `paperId` null and is returned. The cost: while S2 is
-  healthy, an uncached OpenAlex-served lookup still spends one S2 request.
+  healthy, the first OpenAlex-served lookup of a DOI still spends one S2 request.
   That is the same S2 request an S2-first route would make, but it happens
   after the answer is in hand, so S2 delays the answer by its bound at most.
 

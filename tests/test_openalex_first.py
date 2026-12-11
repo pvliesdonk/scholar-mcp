@@ -123,3 +123,22 @@ async def test_a_cached_s2_record_answers_before_the_route(
     assert not s2.called
     assert data["source"] == "s2"
     assert data["tldr"] == _S2_FILL["tldr"]
+
+
+async def test_a_repeated_lookup_asks_s2_once(app: FastMCP) -> None:
+    """#979: the second lookup is filled from S2's cached answer."""
+    with respx.mock(assert_all_called=False) as router:
+        _mock_enrichment(router)
+        openalex = router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        batch = router.post(f"{S2_BASE}/paper/batch").mock(
+            return_value=httpx.Response(200, json=[_S2_FILL])
+        )
+        await _get_paper(app, f"DOI:{NATURE_DOI}")
+        data = await _get_paper(app, f"DOI:{NATURE_DOI}")
+    assert openalex.call_count == 1
+    assert batch.call_count == 1
+    assert data["source"] == "openalex"
+    assert data["paperId"] == PAPER_ID
+    assert data["tldr"] == _S2_FILL["tldr"]
