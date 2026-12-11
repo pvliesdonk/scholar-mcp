@@ -137,7 +137,7 @@ differ on both.
 | `paper.lookup` | OpenAlex id | no | yes, free | no | none (new input) |
 | `paper.lookup.batch` | DOI, arXiv, PMID, PMCID, OpenAlex id | yes, `/paper/batch` | yes, up to 100 DOIs for 1 credit, the other kinds one at a time | yes, list call at 1/s public | `batch_resolve`, `generate_citations` |
 | `paper.search.known_item` | title or citation string | yes, `/paper/search/match` | yes, `search.title`, 10 credits | yes, `query.bibliographic`, list call | patent NPL resolution (`_npl_titles.py`) |
-| `paper.search.filtered` | author, venue, year, count, sort; no text | yes, bulk search | yes, filter call, 1 credit | yes, list call | `search_papers_bulk` |
+| `paper.search.filtered` | query matched in title and abstract; year, count, sort | yes, bulk search | yes, `search.title_and_abstract`, 10 credits (#953; a filter call without text costs 1) | yes, list call | `search_papers_bulk` |
 | `paper.search.topical` | free text, relevance | yes | yes, 10 credits | weak (token match) | `search_papers` |
 | `paper.references` | paper | yes | yes, `referenced_works`, 1 credit to resolve | deposited only, minority with DOI | `get_references` |
 | `paper.citing` | paper | yes | yes, `filter=cites:`, 1 credit per 100 | no (members only) | `get_citations` |
@@ -302,7 +302,7 @@ Health only skips providers (step 2), it does not reorder them.
 | `paper.lookup` (S2-only kinds) | `s2` | no other provider accepts them |
 | `paper.lookup.batch` | `openalex`, `s2` | 1 credit per 100 DOIs; S2 `/paper/batch` takes the rest; Crossref's list pool is 1/s public |
 | `paper.search.known_item` | `s2` if keyed, `crossref`, `openalex` if keyed | Crossref costs no credits; OpenAlex spends 10 |
-| `paper.search.filtered` | `s2`, `openalex` | S2 bulk search already serves the tool; OpenAlex date sort returned future-dated works [evidenced: openalex-search-and-graph §2] |
+| `paper.search.filtered` | `s2`, `openalex` if keyed | S2 bulk search already serves the tool; the tool's query makes an OpenAlex listing a 10-credit search, so keyless it would spend the shared budget as fast as topical search (#953); OpenAlex date sort returned future-dated works, so it is bounded by `to_publication_date` [evidenced: openalex-search-and-graph §2] |
 | `paper.search.topical` | `s2`, `openalex` if keyed | a keyless OpenAlex budget is about 100 searches a day, shared [evidenced: openalex-auth] |
 | `paper.references`, `paper.citing` | `s2`, `openalex` | S2 first keeps `paperId` chaining for the graph tools; OpenAlex serves papers S2 lacks |
 | `paper.author` | `s2`, `openalex` | as above |
@@ -708,6 +708,15 @@ the thin vertical one that proves the routing rule against #920's Done when.
     documented `per_page` maximum), is input kind `query.s2`, which only S2
     serves, so S2 is the last provider and waits. An empty S2 page is an
     answer, not absence, so a search with no hits spends no credits.
+    Filtered is built too (#953: `paper.search.filtered`, S2's bulk search,
+    then OpenAlex's `_list`). OpenAlex runs `search.title_and_abstract`,
+    which matches where S2's bulk search does, sorted by `cited_by_count` or
+    `publication_date` and bounded by `to_publication_date:<today>`, which
+    keeps the future-dated works out of a date sort. It costs 10 credits, not
+    the 1 of a filter-only call, because the query is a search. A `token`, a
+    page past the window, or S2-only query syntax (`|`, `*`, `~`, `+`, a
+    leading `-`) or OpenAlex operator words (`AND`, `OR`, `NOT`) make the
+    input kind `query.s2`.
 11. **References and citing works** from OpenAlex for papers S2 lacks
     (two slices).
 12. **Authors** from OpenAlex.

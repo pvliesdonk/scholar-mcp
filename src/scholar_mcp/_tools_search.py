@@ -17,10 +17,11 @@ from fastmcp.dependencies import Depends
 from ._access_links import build_access_links, parse_access_link_templates
 from ._library_copies import mark_record
 from ._paper_providers import (
+    PAPER_FILTERED,
     PAPER_LOOKUP,
     PAPER_TOPICAL,
+    filtered_kind,
     input_kind,
-    s2_year_range,
     topical_kind,
 )
 from ._providers import Request
@@ -86,12 +87,6 @@ BULK_PAGE_SIZE = 1000
 # Characters of bulk query syntax: a query using any of them was shaped on
 # purpose, so _bulk_phrase_hint leaves it alone.
 _BULK_OPERATORS = frozenset('"|()*~')
-
-_BULK_SORTS = {
-    "citations": "citationCount:desc",
-    "newest": "publicationDate:desc",
-    "none": None,
-}
 
 
 def _bulk_phrase_hint(query: str) -> str | None:
@@ -304,7 +299,10 @@ async def search_papers_bulk(
     the background and returns a job handle to poll with ``get_job_result``.
 
     Draws on the shared Semantic Scholar rate budget, one request per call
-    however many papers it returns.
+    however many papers it returns. While Semantic Scholar is throttled,
+    OpenAlex may answer from its first 100 matches instead; ``source`` names
+    which did. An OpenAlex paper has no ``paperId``: look it up by the DOI
+    in its ``externalIds``.
 
     Args:
         query: Words that must all appear in the title or abstract, such as
@@ -328,25 +326,35 @@ async def search_papers_bulk(
         service: Injected service.
 
     Returns:
-        A mapping with ``data`` (papers) and ``total``, Semantic Scholar's
-        estimate of the papers matched. ``next_offset`` is present while the
-        current 1,000 matches hold more papers, with ``token`` when those
-        matches were read with one; at their end, ``token`` alone names the
-        next 1,000. A first call with an unquoted query of several words and
+        A mapping with ``data`` (papers), ``total``, the source's estimate of
+        the papers matched, and ``source``, ``s2`` or ``openalex``.
+        ``next_offset`` is present while the current 1,000 matches hold more
+        papers, with ``token`` when those matches were read with one; at
+        their end, ``token`` alone names the next 1,000. An OpenAlex answer
+        reads no further than its first 100 matches and carries no
+        ``token``. A first call with an unquoted query of several words and
         no query syntax also carries ``hint``, advice to quote the concept.
+        When neither source could answer, an error mapping instead, with
+        ``retry_after_s`` when a throttle says how long it holds.
     """
-    try:
-        result = await service.s2.search_papers_bulk(
-            query,
-            fields=FIELD_SETS[fields],
-            sort=_BULK_SORTS[sort],
-            token=token,
-            year=s2_year_range(year_start, year_end),
-            min_citation_count=min_citations,
-        )
-    except httpx.HTTPStatusError as exc:
-        return s2_error_payload(exc)
-    page = _bulk_page(result, clamp_limit(limit, BULK_PAGE_SIZE), offset, token)
+    limit, offset = clamp_limit(limit, BULK_PAGE_SIZE), max(0, offset)
+    options: dict[str, Any] = {
+        "sort": sort,
+        "limit": limit,
+        "offset": offset,
+        "token": token,
+        "year_start": year_start,
+        "year_end": year_end,
+        "min_citations": min_citations,
+    }
+    request = Request(query, filtered_kind(query, options), FIELD_SETS[fields], options)
+    routed = await service.registry.ask(PAPER_FILTERED, request)
+    if routed.answered is None:
+        return routed.error_payload(query)
+    page = routed.answered.record
+    if page.get("source") == "s2":
+        page = _bulk_page(page, limit, offset, token)
+        page["source"] = "s2"
     # A token or an offset continues a query the first page already hinted.
     hint = None if token or offset else _bulk_phrase_hint(query)
     return {**page, "hint": hint} if hint else page

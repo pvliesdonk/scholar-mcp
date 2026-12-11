@@ -22,7 +22,7 @@ While Semantic Scholar is throttled, an OpenAlex record comes back with `paperId
 
 A source that is throttled is skipped without a request while another source can answer. When the source at the end of a route is OpenAlex and its budget holds the lookup back, the source before it answers the lookup instead, waiting out a Semantic Scholar throttle as a lookup only Semantic Scholar serves does, rather than the call ending `rate_limited` at once.
 
-To change the order, or to leave a source out, set `SCHOLAR_MCP_ROUTES` to one or more `capability=provider,provider` entries separated by semicolons. `paper.lookup` is the route for one paper, as `get_paper` looks it up, and `paper.lookup.batch` the route for many, as `batch_resolve` and `generate_citations` look them up. `paper.search.known_item` is the route that matches a cited title to a paper, as `get_patent` does for a citation without a DOI, and `paper.search.topical` the route of a relevance search, as `search_papers` runs it. The providers are `s2`, `openalex` and `crossref`; `crossref` serves only `paper.search.known_item`.
+To change the order, or to leave a source out, set `SCHOLAR_MCP_ROUTES` to one or more `capability=provider,provider` entries separated by semicolons. `paper.lookup` is the route for one paper, as `get_paper` looks it up, and `paper.lookup.batch` the route for many, as `batch_resolve` and `generate_citations` look them up. `paper.search.known_item` is the route that matches a cited title to a paper, as `get_patent` does for a citation without a DOI, `paper.search.topical` the route of a relevance search, as `search_papers` runs it, and `paper.search.filtered` the route of a listing by citations or date, as `search_papers_bulk` runs it. The providers are `s2`, `openalex` and `crossref`; `crossref` serves only `paper.search.known_item`.
 
 A title match asks Semantic Scholar first when it has a key, then CrossRef, which spends no credits, then OpenAlex when it has a key, at ten credits a title. Each source is asked once: a throttled one is skipped, so a title is matched even while Semantic Scholar is throttled. The match is unconfirmed whichever source made it, and its `source` names that source. To ask Semantic Scholar first, as earlier releases did:
 
@@ -31,6 +31,17 @@ SCHOLAR_MCP_ROUTES="paper.lookup=s2,openalex;paper.lookup.batch=s2,openalex"
 ```
 
 A relevance search asks Semantic Scholar, then OpenAlex when it has a key, at ten credits a search. OpenAlex answers only while Semantic Scholar is throttled or failing, so a result is marked `source: "s2"` in normal use and `source: "openalex"` otherwise. An OpenAlex result has no Semantic Scholar `paperId`; each paper carries its DOI and OpenAlex ID in `externalIds`, which `get_paper` accepts. A search OpenAlex is not asked to run waits for Semantic Scholar instead: one filtered by `venue` or `fields_of_study`, and a page that reaches past the first 100 results. Without an OpenAlex key, a relevance search waits for Semantic Scholar as before. The long-query `hint` comes only with a Semantic Scholar result, because it describes how Semantic Scholar matches a query.
+
+`search_papers_bulk` follows the same route rule on `paper.search.filtered`, at ten credits a listing. OpenAlex looks for the query in titles and abstracts, as Semantic Scholar does. Works it dates after today are left out. It reads no further than its first 100 matches and returns no `token`.
+
+Some listings always wait for Semantic Scholar:
+
+- a call with a `token`
+- a page beyond the first 100 matches
+- a query with `|`, `*`, `~` or `+`, or with a word starting with `-`
+- a query with the words `AND`, `OR` or `NOT`, which OpenAlex reads as operators
+
+Quoted phrases and parentheses go to either source.
 
 Each route you name replaces the automatic one; the others stay as they are. An identifier only Semantic Scholar resolves, such as its own paper ID, is found only on a route that includes `s2`. The server refuses to start when the value names a capability or provider it does not know.
 

@@ -71,6 +71,10 @@ search_papers wants a few distinctive keywords, not a question:
   search_papers_bulk (below).
   Remember what a filter excluded when you report a result.
 - Search for a recent survey of the topic early.
+- While Semantic Scholar is throttled, either search may answer from
+  OpenAlex: the result carries `"source": "openalex"` and its papers a null
+  `paperId`. Pass a paper's DOI from `externalIds` to get_paper before
+  following its citations.
 
 ### Most cited, newest, or many papers
 
