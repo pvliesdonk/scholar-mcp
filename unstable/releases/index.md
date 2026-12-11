@@ -2,6 +2,7 @@
 
 Each minor release series gets one page here telling its story: what changed, why it matters, and how to adopt it. Patch releases add a versioned section to their series page, so a series stays one linkable document. The commit-level record lives in the repository's `CHANGELOG.md`; each GitHub release links back to its page here. A page's Upgrading section answers three questions on fixed lines, **Clients**, **State** and **Security posture**; the [Upgrade](https://pvliesdonk.github.io/scholar-mcp/unstable/upgrade/index.md) page says what each answers.
 
+- [3.9](https://pvliesdonk.github.io/scholar-mcp/unstable/releases/3.9/index.md)
 - [3.8](https://pvliesdonk.github.io/scholar-mcp/unstable/releases/3.8/index.md)
 - [3.7](https://pvliesdonk.github.io/scholar-mcp/unstable/releases/3.7/index.md)
 - [3.6](https://pvliesdonk.github.io/scholar-mcp/unstable/releases/3.6/index.md)
