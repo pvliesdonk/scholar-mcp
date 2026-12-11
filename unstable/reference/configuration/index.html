@@ -3571,7 +3571,7 @@ for <code>s2_key_forbidden</code> on real tool calls.</p>
 <td><code>SCHOLAR_MCP_ROUTES</code></td>
 <td>(none)</td>
 <td>No</td>
-<td>Which sources answer each capability you name, in order: <code>capability=provider,provider</code> entries separated by semicolons, such as <code>paper.lookup=s2,openalex</code>. A named route replaces the automatic one; the rest stay automatic. Automatically, OpenAlex answers first, or Semantic Scholar when it has a key and OpenAlex has none. Capabilities: <code>paper.lookup</code> and <code>paper.lookup.batch</code>; providers: <code>s2</code> and <code>openalex</code>. The server refuses to start on a name it does not know, or on a provider that does not serve the capability.</td>
+<td>Which sources answer each capability you name, in order: <code>capability=provider,provider</code> entries separated by semicolons, such as <code>paper.lookup=s2,openalex</code>. A named route replaces the automatic one; the rest stay automatic. Automatically, OpenAlex answers a lookup first, or Semantic Scholar when it has a key and OpenAlex has none; a title match asks Semantic Scholar if it has a key, then CrossRef, then OpenAlex if it has a key; a search asks Semantic Scholar, then OpenAlex if it has a key. Capabilities: <code>paper.lookup</code>, <code>paper.lookup.batch</code>, <code>paper.search.known_item</code>, <code>paper.search.topical</code> and <code>paper.search.filtered</code>; providers: <code>s2</code>, <code>openalex</code> and <code>crossref</code>, which serves only <code>paper.search.known_item</code>. The server refuses to start on a name it does not know, or on a provider that does not serve the capability.</td>
 </tr>
 </tbody>
 </table>

@@ -1215,6 +1215,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="An OpenAlex API key">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-scholar-mcp-spends-the-budget" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How scholar-mcp spends the budget
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2475,6 +2492,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="An OpenAlex API key">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-scholar-mcp-spends-the-budget" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How scholar-mcp spends the budget
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2519,9 +2553,21 @@
 <h2 id="choosing-which-source-answers">Choosing which source answers<a class="headerlink" href="#choosing-which-source-answers" title="Permanent link">&para;</a></h2>
 <p>OpenAlex answers a paper lookup first, and Semantic Scholar answers what it cannot, such as a Semantic Scholar paper ID or a paper OpenAlex lacks. Looking up one paper by identifier costs OpenAlex nothing, with a key or without one; a batch of DOIs costs one credit for each hundred. The one exception is a deployment with a Semantic Scholar key and no OpenAlex key, where Semantic Scholar goes first. A paper Semantic Scholar served before is answered from its cache, marked <code>source: "s2"</code>, without asking either source.</p>
 <p>While Semantic Scholar is throttled, an OpenAlex record comes back with <code>paperId</code>, <code>tldr</code> and <code>fieldsOfStudy</code> null; see <a href="#semantic-scholar-fields-on-an-openalex-record">Semantic Scholar fields on an OpenAlex record</a>.</p>
-<p>To change the order, or to leave a source out, set <code>SCHOLAR_MCP_ROUTES</code> to one or more <code>capability=provider,provider</code> entries separated by semicolons. <code>paper.lookup</code> is the route for one paper, as <code>get_paper</code> looks it up, and <code>paper.lookup.batch</code> the route for many, as <code>batch_resolve</code> and <code>generate_citations</code> look them up. The providers are <code>s2</code> and <code>openalex</code>. To ask Semantic Scholar first, as earlier releases did:</p>
+<p>A source that is throttled is skipped without a request while another source can answer. When the source at the end of a route is OpenAlex and its budget holds the lookup back, the source before it answers the lookup instead, waiting out a Semantic Scholar throttle as a lookup only Semantic Scholar serves does, rather than the call ending <code>rate_limited</code> at once.</p>
+<p>To change the order, or to leave a source out, set <code>SCHOLAR_MCP_ROUTES</code> to one or more <code>capability=provider,provider</code> entries separated by semicolons. <code>paper.lookup</code> is the route for one paper, as <code>get_paper</code> looks it up, and <code>paper.lookup.batch</code> the route for many, as <code>batch_resolve</code> and <code>generate_citations</code> look them up. <code>paper.search.known_item</code> is the route that matches a cited title to a paper, as <code>get_patent</code> does for a citation without a DOI, <code>paper.search.topical</code> the route of a relevance search, as <code>search_papers</code> runs it, and <code>paper.search.filtered</code> the route of a listing by citations or date, as <code>search_papers_bulk</code> runs it. The providers are <code>s2</code>, <code>openalex</code> and <code>crossref</code>; <code>crossref</code> serves only <code>paper.search.known_item</code>.</p>
+<p>A title match asks Semantic Scholar first when it has a key, then CrossRef, which spends no credits, then OpenAlex when it has a key, at ten credits a title. Each source is asked once: a throttled one is skipped, so a title is matched even while Semantic Scholar is throttled. The match is unconfirmed whichever source made it, and its <code>source</code> names that source. To ask Semantic Scholar first, as earlier releases did:</p>
 <div class="highlight"><pre><span></span><code><span class="nv">SCHOLAR_MCP_ROUTES</span><span class="o">=</span><span class="s2">"paper.lookup=s2,openalex;paper.lookup.batch=s2,openalex"</span>
 </code></pre></div>
+<p>A relevance search asks Semantic Scholar, then OpenAlex when it has a key, at ten credits a search. OpenAlex answers only while Semantic Scholar is throttled or failing, so a result is marked <code>source: "s2"</code> in normal use and <code>source: "openalex"</code> otherwise. An OpenAlex result has no Semantic Scholar <code>paperId</code>; each paper carries its DOI and OpenAlex ID in <code>externalIds</code>, which <code>get_paper</code> accepts. A search OpenAlex is not asked to run waits for Semantic Scholar instead: one filtered by <code>venue</code> or <code>fields_of_study</code>, and a page that reaches past the first 100 results. Without an OpenAlex key, a relevance search waits for Semantic Scholar as before. The long-query <code>hint</code> comes only with a Semantic Scholar result, because it describes how Semantic Scholar matches a query.</p>
+<p><code>search_papers_bulk</code> follows the same route rule on <code>paper.search.filtered</code>, at ten credits a listing. OpenAlex looks for the query in titles and abstracts, as Semantic Scholar does. Works it dates after today are left out. It reads no further than its first 100 matches and returns no <code>token</code>.</p>
+<p>Some listings always wait for Semantic Scholar:</p>
+<ul>
+<li>a call with a <code>token</code></li>
+<li>a page beyond the first 100 matches</li>
+<li>a query with <code>|</code>, <code>*</code>, <code>~</code> or <code>+</code>, or with a word starting with <code>-</code></li>
+<li>a query with the words <code>AND</code>, <code>OR</code> or <code>NOT</code>, which OpenAlex reads as operators</li>
+</ul>
+<p>Quoted phrases and parentheses go to either source.</p>
 <p>Each route you name replaces the automatic one; the others stay as they are. An identifier only Semantic Scholar resolves, such as its own paper ID, is found only on a route that includes <code>s2</code>. The server refuses to start when the value names a capability or provider it does not know.</p>
 <h2 id="books-cited-as-papers">Books cited as papers<a class="headerlink" href="#books-cited-as-papers" title="Permanent link">&para;</a></h2>
 <p>When <code>get_paper</code>, <code>get_citations</code>, <code>get_references</code> or <code>get_citation_graph</code> returns a paper whose <code>externalIds.ISBN</code> is present and not empty, Open Library metadata is fetched and attached to the record as <code>book_metadata</code>:</p>
@@ -2629,6 +2675,15 @@
 <li>Set <code>SCHOLAR_MCP_OPENALEX_API_KEY</code> to the key and restart the server.</li>
 </ol>
 <p>scholar-mcp sends the key to OpenAlex only, in an <code>Authorization</code> header, so it never appears in a URL or a request log.</p>
+<h3 id="how-scholar-mcp-spends-the-budget">How scholar-mcp spends the budget<a class="headerlink" href="#how-scholar-mcp-spends-the-budget" title="Permanent link">&para;</a></h3>
+<p>OpenAlex reports with each answer how many credits are left today, and with a key how much prepaid balance follows them. scholar-mcp counts both as one budget, so funding the key buys more use with no setting to change. <code>get_server_info</code> shows what is left under <code>providers.health.openalex</code>.</p>
+<p>When OpenAlex refuses a request, scholar-mcp holds back only the kind of call the refusal covers, until OpenAlex's wait is over:</p>
+<ul>
+<li>A refusal of a search limit holds back searches only.</li>
+<li>A spent daily budget holds back list and search calls until the budget resets at midnight UTC. Lookups of one work cost nothing, so they go on.</li>
+<li>Too many requests a second holds back every call for the second or so OpenAlex asks for.</li>
+</ul>
+<p>A held-back call is answered <code>rate_limited</code> with <code>retryable: true</code> and <code>retry_after_s</code>, without a request to OpenAlex. Searches also stop while less than a tenth of the daily credits remain, so they cannot spend what batch lookups need.</p>
 <h2 id="when-a-source-doesnt-answer">When a source doesn't answer<a class="headerlink" href="#when-a-source-doesnt-answer" title="Permanent link">&para;</a></h2>
 <p>Enrichment is best effort. If a source is unreachable or has no data, the record comes back without that layer. At most 10 enrichment requests run at once in each phase.</p>
 <p><code>enrich_paper</code> needs the paper's DOI. A DOI is used as given; any other identifier is looked up first, along the same route as <code>get_paper</code>. When no source can look the paper up, <code>enrich_paper</code> answers with that source's error, such as <code>rate_limited</code> with <code>retryable: true</code>, never with <code>not_found</code>.</p>

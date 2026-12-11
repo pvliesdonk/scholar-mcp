@@ -2454,13 +2454,16 @@
 
 <h2 id="search_papers"><code>search_papers</code><a class="headerlink" href="#search_papers" title="Permanent link">&para;</a></h2>
 <p><strong>Search Papers.</strong> Read-only. Reaches outside the server.</p>
-<p>Search Semantic Scholar for papers matching a query, ranked by relevance.</p>
+<p>Search for papers matching a query, ranked by relevance.</p>
 <p>Use <code>search_papers_bulk</code> for the most-cited or the newest papers on a topic.</p>
 <p>Usually completes in a few seconds. Returns at most 100 papers per call;
 a larger <code>limit</code> is capped at 100, so page further with <code>offset</code>.</p>
 <p>Answers directly in normal use. Should the call run long it continues in
 the background and returns a job handle to poll with <code>get_job_result</code>.</p>
-<p>Draws on the shared Semantic Scholar rate budget.</p>
+<p>Draws on the shared Semantic Scholar rate budget. While Semantic Scholar
+is throttled, OpenAlex may answer instead; <code>source</code> names which did.
+An OpenAlex paper has no <code>paperId</code>: look it up by the DOI in its
+<code>externalIds</code>.</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>
@@ -2529,9 +2532,12 @@ the background and returns a job handle to poll with <code>get_job_result</code>
 </tbody>
 </table>
 <p><strong>Returns</strong></p>
-<p>A mapping with <code>data</code> (list of papers) and <code>total</code>. A query of six
-or more terms that matched fewer than ten papers also carries
-<code>hint</code>, advice to retry with fewer keywords.</p>
+<p>A mapping with <code>data</code> (list of papers), <code>total</code> and <code>source</code>,
+<code>s2</code> or <code>openalex</code>. A Semantic Scholar query of six or more terms
+that matched fewer than ten papers also carries <code>hint</code>, advice to
+retry with fewer keywords. When neither source could answer, an
+error mapping instead, with <code>retry_after_s</code> when a throttle says
+how long it holds.</p>
 <!-- DOMAIN-EXAMPLE-search_papers-START -->
 <p><strong>Field sets:</strong></p>
 <ul>
@@ -2553,7 +2559,10 @@ several words as a phrase to keep the papers on topic.</p>
 <p>Answers directly in normal use. Should the call run long it continues in
 the background and returns a job handle to poll with <code>get_job_result</code>.</p>
 <p>Draws on the shared Semantic Scholar rate budget, one request per call
-however many papers it returns.</p>
+however many papers it returns. While Semantic Scholar is throttled,
+OpenAlex may answer from its first 100 matches instead; <code>source</code> names
+which did. An OpenAlex paper has no <code>paperId</code>: look it up by the DOI
+in its <code>externalIds</code>.</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>
@@ -2622,12 +2631,16 @@ however many papers it returns.</p>
 </tbody>
 </table>
 <p><strong>Returns</strong></p>
-<p>A mapping with <code>data</code> (papers) and <code>total</code>, Semantic Scholar's
-estimate of the papers matched. <code>next_offset</code> is present while the
-current 1,000 matches hold more papers, with <code>token</code> when those
-matches were read with one; at their end, <code>token</code> alone names the
-next 1,000. A first call with an unquoted query of several words and
-no query syntax also carries <code>hint</code>, advice to quote the concept.</p>
+<p>A mapping with <code>data</code> (papers), <code>total</code>, the source's estimate of
+the papers matched, and <code>source</code>, <code>s2</code> or <code>openalex</code>.
+<code>next_offset</code> is present while the current 1,000 matches hold more
+papers, with <code>token</code> when those matches were read with one; at
+their end, <code>token</code> alone names the next 1,000. An OpenAlex answer
+reads no further than its first 100 matches and carries no
+<code>token</code>. A first call with an unquoted query of several words and
+no query syntax also carries <code>hint</code>, advice to quote the concept.
+When neither source could answer, an error mapping instead, with
+<code>retry_after_s</code> when a throttle says how long it holds.</p>
 <!-- DOMAIN-EXAMPLE-search_papers_bulk-START -->
 <p><strong>Example:</strong> the ten most-cited papers on software bills of materials since
 2020, with the concept quoted so every word does not match on its own:</p>

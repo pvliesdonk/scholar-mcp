@@ -4,7 +4,7 @@
 
 **Search Papers.** Read-only. Reaches outside the server.
 
-Search Semantic Scholar for papers matching a query, ranked by relevance.
+Search for papers matching a query, ranked by relevance.
 
 Use `search_papers_bulk` for the most-cited or the newest papers on a topic.
 
@@ -12,7 +12,7 @@ Usually completes in a few seconds. Returns at most 100 papers per call; a large
 
 Answers directly in normal use. Should the call run long it continues in the background and returns a job handle to poll with `get_job_result`.
 
-Draws on the shared Semantic Scholar rate budget.
+Draws on the shared Semantic Scholar rate budget. While Semantic Scholar is throttled, OpenAlex may answer instead; `source` names which did. An OpenAlex paper has no `paperId`: look it up by the DOI in its `externalIds`.
 
 **Parameters**
 
@@ -30,7 +30,7 @@ Draws on the shared Semantic Scholar rate budget.
 
 **Returns**
 
-A mapping with `data` (list of papers) and `total`. A query of six or more terms that matched fewer than ten papers also carries `hint`, advice to retry with fewer keywords.
+A mapping with `data` (list of papers), `total` and `source`, `s2` or `openalex`. A Semantic Scholar query of six or more terms that matched fewer than ten papers also carries `hint`, advice to retry with fewer keywords. When neither source could answer, an error mapping instead, with `retry_after_s` when a throttle says how long it holds.
 
 **Field sets:**
 
@@ -50,7 +50,7 @@ Returns at most 1,000 papers per call; a larger `limit` is capped at 1000, so re
 
 Answers directly in normal use. Should the call run long it continues in the background and returns a job handle to poll with `get_job_result`.
 
-Draws on the shared Semantic Scholar rate budget, one request per call however many papers it returns.
+Draws on the shared Semantic Scholar rate budget, one request per call however many papers it returns. While Semantic Scholar is throttled, OpenAlex may answer from its first 100 matches instead; `source` names which did. An OpenAlex paper has no `paperId`: look it up by the DOI in its `externalIds`.
 
 **Parameters**
 
@@ -68,7 +68,7 @@ Draws on the shared Semantic Scholar rate budget, one request per call however m
 
 **Returns**
 
-A mapping with `data` (papers) and `total`, Semantic Scholar's estimate of the papers matched. `next_offset` is present while the current 1,000 matches hold more papers, with `token` when those matches were read with one; at their end, `token` alone names the next 1,000. A first call with an unquoted query of several words and no query syntax also carries `hint`, advice to quote the concept.
+A mapping with `data` (papers), `total`, the source's estimate of the papers matched, and `source`, `s2` or `openalex`. `next_offset` is present while the current 1,000 matches hold more papers, with `token` when those matches were read with one; at their end, `token` alone names the next 1,000. An OpenAlex answer reads no further than its first 100 matches and carries no `token`. A first call with an unquoted query of several words and no query syntax also carries `hint`, advice to quote the concept. When neither source could answer, an error mapping instead, with `retry_after_s` when a throttle says how long it holds.
 
 **Example:** the ten most-cited papers on software bills of materials since 2020, with the concept quoted so every word does not match on its own:
 
