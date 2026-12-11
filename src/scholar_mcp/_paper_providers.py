@@ -403,8 +403,9 @@ async def lookup_batch(
     providers of the route that take its kind, in route order. Each provider
     answers the entries still open in as few requests as it allows: S2 in one
     ``/paper/batch`` request, OpenAlex in list calls
-    (:func:`openalex_batch`). When S2 is the last provider of an entry, the
-    request waits on S2 and can defer the calling tool to a job, as a single
+    (:func:`openalex_batch`). When no provider after S2 in an entry's route
+    can answer now (S2 is its last provider, or OpenAlex's budget holds the
+    batch), the request waits on S2 and can defer the calling tool to a job, as a single
     lookup would; the other entries ride in the same request, which costs
     the call no time. Otherwise S2 is skipped while it is held and asked
     once without waiting.
