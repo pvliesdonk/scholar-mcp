@@ -211,6 +211,7 @@ existing pages cover the work object's fields
   `search.semantic` cannot be combined with another search parameter; only one
   of `search`, `search.exact`, `search.semantic` per request. [source:
   searching] [source: quickref] [source: semantic]
+- `search.title` is answered as a parameter and matches titles: `search.title=Xception Deep learning with depthwise separable convolutions&per_page=1` returned the CVPR 2017 paper first (3 matches) at `x-ratelimit-cost-usd: 0.001`, a 10-credit search. [observed: 2026-12-11, keyless, one request]
 - The filter spelling `field.search:` (`title.search`, `fulltext.search`,
   `default.search`) still works but is documented as deprecated in favour of
   the `search` parameter; `default.search` is a deprecated alias of

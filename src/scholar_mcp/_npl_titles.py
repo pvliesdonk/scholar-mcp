@@ -2,11 +2,16 @@
 
 Two routes beyond the DOI. An arXiv identifier in the citation text is exact
 and joins the DOI batch. Otherwise the title is guessed from the text and
-looked up with Semantic Scholar's title match, whose single best hit is
-returned as an unconfirmed ``candidate``: the endpoint always answers with
-its closest title, so a generic title such as "Deep learning" matches an
-unrelated paper of that name. How the endpoint behaves is in
-``docs/design/reference/semantic-scholar-api.md``; the choices are in
+looked up along the ``paper.search.known_item`` route (#951): Semantic
+Scholar's title match where the deployment has an S2 key, then CrossRef's
+``query.bibliographic``, then OpenAlex's ``search.title`` where it has an
+OpenAlex key. A source that is throttled is skipped, so a throttled S2 no
+longer leaves the titles unmatched. The single best hit is returned as an
+unconfirmed ``candidate``: each source always answers with its closest
+title, so a generic title such as "Deep learning" matches an unrelated paper
+of that name. How the sources behave is in
+``docs/design/reference/semantic-scholar-api.md`` and
+``docs/design/reference/crossref-search-and-limits.md``; the choices are in
 ``docs/design/patent-npl-resolution.md``.
 """
 
@@ -16,12 +21,11 @@ import logging
 import re
 from typing import TYPE_CHECKING, Any
 
-from ._rate_limiter import RateLimitedError
-from ._s2_client import FIELD_SETS
-
 if TYPE_CHECKING:
-    from ._record_types import PaperRecord
-    from ._s2_client import S2Client
+    from collections.abc import Awaitable, Callable
+
+    from ._providers import RouteResult
+
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +73,7 @@ _MIN_OVERLAP = 0.8
 _MIN_TITLE_WORDS = 3
 # A preprint and its publication can be a year apart.
 _YEAR_TOLERANCE = 1
-# Title lookups spend the S2 budget every client of this server shares.
+# Title lookups spend the rate budgets every client of this server shares.
 MAX_TITLE_MATCHES = 10
 
 
@@ -196,11 +200,11 @@ def _significant_words(text: str) -> set[str]:
     return {w for w in words if w not in _STOPWORDS and not w.isdigit()}
 
 
-def _plausible(candidate: PaperRecord, title: str, raw: str) -> bool:
+def _plausible(candidate: dict[str, Any], title: str, raw: str) -> bool:
     """Check a title-match hit against the citation it should match.
 
     Args:
-        candidate: The paper Semantic Scholar matched.
+        candidate: The paper a source matched.
         title: The guessed title.
         raw: The raw citation string.
 
@@ -238,19 +242,21 @@ def _wants_title_match(entry: dict[str, Any]) -> bool:
 
 
 async def attach_title_candidates(
-    entries: list[dict[str, Any]], s2: S2Client, patent_id: str
+    entries: list[dict[str, Any]],
+    match: Callable[[str], Awaitable[RouteResult]],
+    patent_id: str,
 ) -> None:
     """Attach an unconfirmed title-match candidate to unidentified NPL entries.
 
     A plausible hit is added as ``candidate`` with ``confidence:
-    "unconfirmed"`` and ``match: "title"``, never as ``paper``. Lookups run
-    one at a time, at most :data:`MAX_TITLE_MATCHES` per call, and stop at
-    the first rate limit or failure, leaving the remaining entries as they
-    are.
+    "unconfirmed"`` and ``match: "title"``, never as ``paper``; its
+    ``source`` names the source that matched it. Lookups run one at a time,
+    at most :data:`MAX_TITLE_MATCHES` per call, and stop once no source on
+    the route could answer, leaving the remaining entries as they are.
 
     Args:
         entries: Resolved NPL entries, changed in place.
-        s2: Semantic Scholar client.
+        match: Looks a title up along the known-item route.
         patent_id: Patent the references are cited by, for the log.
     """
     pending = [e for e in entries if _wants_title_match(e)]
@@ -264,16 +270,26 @@ async def attach_title_candidates(
             return
         looked_up += 1
         try:
-            candidate = await s2.match_title(title, fields=FIELD_SETS["compact"])
-        except RateLimitedError:
-            logger.info("npl_title_match_rate_limited patent=%s", patent_id)
-            return
+            result = await match(title)
         except Exception:
-            # Best-effort like the DOI batch: a failing S2 leaves the
-            # remaining references as they are rather than failing the call.
+            # Best-effort like the DOI batch: a source failing in a way its
+            # provider does not read leaves the remaining references as they
+            # are rather than failing the call.
             logger.warning("npl_title_match_failed patent=%s", patent_id, exc_info=True)
             return
-        if candidate is not None and _plausible(candidate, title, entry["raw"]):
+        if result.answered is None:
+            if len(result.refusals) == len(result.consulted):
+                # Every source refused or was held: the next title would fare
+                # no better, so the rest are left as they are.
+                logger.info(
+                    "npl_title_match_unavailable patent=%s error=%s",
+                    patent_id,
+                    result.error_payload(title).get("error"),
+                )
+                return
+            continue
+        candidate = result.answered.record
+        if _plausible(candidate, title, entry["raw"]):
             entry["candidate"] = candidate
             entry["confidence"] = "unconfirmed"
             entry["match"] = "title"

@@ -93,7 +93,10 @@ follow [CrossRef book-chapter fields](reference/crossref-book-chapter-fields.md)
   client calls: 5 requests a second, concurrency 1
   ([reference](reference/crossref-book-chapter-fields.md#title-queries-for-chapters-without-a-doi);
   list queries are limited to 1 a second and would need their own
-  limiter). The delay is a constant, not read from the
+  limiter). Since #951 the client also sends `query.bibliographic` title
+  queries, spaced 1 s apart by their own `list_limiter`; that spacing is
+  waited out before the lock is taken, so a DOI lookup is not held behind
+  it, and the lock still keeps one request of either kind in flight. The delay is a constant, not read from the
   `x-rate-limit-*` headers: the headers differ per endpoint shape, the
   single-work values were observed directly, and adapting to them would
   add parsing for no request the client makes today. The same pacing

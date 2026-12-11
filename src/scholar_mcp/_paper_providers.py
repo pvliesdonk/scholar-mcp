@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
+from ._crossref_client import crossref_work_to_paper
 from ._doi_fallback import (
     ARXIV,
     DOI,
@@ -33,7 +34,11 @@ from ._doi_fallback import (
     openalex_batch,
     openalex_lookup,
 )
-from ._openalex_client import OpenAlexRefusedError, openalex_refusal_payload
+from ._openalex_client import (
+    OpenAlexRefusedError,
+    openalex_refusal_payload,
+    work_to_paper,
+)
 from ._paper_cache import PaperFetcher, resolve_paper
 from ._providers import (
     Absent,
@@ -50,7 +55,7 @@ from ._providers import (
 )
 from ._rate_limiter import RateLimitedError
 from ._s2_augmenter import augment_from_s2
-from ._s2_client import s2_error_payload, s2_status_payload
+from ._s2_client import FIELD_SETS, s2_error_payload, s2_status_payload
 
 if TYPE_CHECKING:
     from ._protocols import CacheProtocol
@@ -64,6 +69,12 @@ PAPER_LOOKUP = "paper.lookup"
 #: A batch of lookups, answered by :func:`lookup_batch` with as few requests
 #: as each provider allows rather than through :meth:`Registry.ask`.
 PAPER_LOOKUP_BATCH = "paper.lookup.batch"
+
+#: Finding the one paper a title or citation names (#951).
+PAPER_KNOWN_ITEM = "paper.search.known_item"
+
+#: Input kind of a title or citation string.
+TITLE = "title"
 
 #: Input kind of an identifier only S2 resolves (its own id, ``ACM:``,
 #: ``CorpusId:`` ...); the kinds OpenAlex also takes come from
@@ -92,11 +103,21 @@ def default_paper_routes(
         s2_keyed: Whether the deployment has a Semantic Scholar key.
         openalex_keyed: Whether the deployment has an OpenAlex key.
 
+    A known-item search asks S2 first only with a key, then CrossRef, which
+    spends no credits, then OpenAlex only with a key, because a keyless
+    OpenAlex budget holds about a hundred searches a day for every client
+    on the address.
+
     Returns:
-        ``paper.lookup`` and ``paper.lookup.batch``, each with its order.
+        Each paper capability with its order.
     """
     order = S2_FIRST if s2_keyed and not openalex_keyed else OPENALEX_FIRST
-    return {PAPER_LOOKUP: order, PAPER_LOOKUP_BATCH: order}
+    known_item = ("s2",) * s2_keyed + ("crossref",) + ("openalex",) * openalex_keyed
+    return {
+        PAPER_LOOKUP: order,
+        PAPER_LOOKUP_BATCH: order,
+        PAPER_KNOWN_ITEM: known_item,
+    }
 
 
 def _unasked(status_class: int) -> dict[str, Any]:
@@ -150,6 +171,7 @@ class S2PaperProvider(Provider):
             frozenset({DOI, ARXIV, PMID, PMCID, S2_NATIVE}),
             cost="list",
         ),
+        Capability("paper", "search.known_item", frozenset({TITLE}), cost="list"),
     )
 
     #: Asked as the last provider, S2 waits out a throttle and may defer.
@@ -184,23 +206,26 @@ class S2PaperProvider(Provider):
 
     async def call(
         self,
-        capability: Capability,  # noqa: ARG002  # lookup_batch serves the batch one
+        capability: Capability,
         request: Request,
         *,
         last: bool,
     ) -> Outcome:
-        """Look the paper up in S2, through the paper cache.
+        """Look the paper up in S2, through the paper cache, or match a title.
 
         Args:
-            capability: The capability asked.
+            capability: The capability asked: a lookup, or a known-item
+                search, which is asked once wherever S2 stands.
             request: What is asked.
-            last: Whether S2 ends the route. Only then may it retry a throttle
-                and so defer the calling tool to a job.
+            last: Whether S2 ends the route. Only then may a lookup retry a
+                throttle and so defer the calling tool to a job.
 
         Returns:
             The outcome of the lookup.
         """
         s2, cache = self._service.s2, self._service.cache
+        if capability.operation == "search.known_item":
+            return await self._match_title(request)
         if last:
             return await self._resolve(cache, s2.get_paper, request.identifier)
         # A try-once never waits out a cooldown, so it never signals the
@@ -220,6 +245,33 @@ class S2PaperProvider(Provider):
                 type(exc).__name__,
             )
             return Refused(self.name, _unasked(503))
+
+    async def _match_title(self, request: Request) -> Outcome:
+        """Match a title with ``/paper/search/match``, asked once, never waiting.
+
+        Args:
+            request: The title, and the field set to shape the hit to.
+
+        Returns:
+            S2's closest title, or absence when it found none.
+        """
+        s2 = self._service.s2
+        try:
+            paper = await s2.match_title(request.identifier, fields=request.fields)
+        except RateLimitedError as exc:
+            payload = s2_status_payload(429) if exc.__cause__ else _unasked(429)
+            return Refused(self.name, payload, s2.limiter.cooldown_remaining())
+        except httpx.HTTPStatusError as exc:
+            return Refused(self.name, s2_error_payload(exc))
+        except httpx.TransportError as exc:
+            logger.warning(
+                "s2_transport_error operation=title_match detail=%s",
+                type(exc).__name__,
+            )
+            return Refused(self.name, _unasked(503))
+        if paper is None:
+            return Absent(self.name)
+        return Answered(self.name, {**paper, "source": self.name})
 
     async def _resolve(
         self, cache: CacheProtocol, fetch: PaperFetcher, identifier: str
@@ -241,6 +293,17 @@ _OPENALEX_UNREACHABLE: dict[str, Any] = {
     "retryable": True,
     "detail": (
         "OpenAlex could not be reached; the request was fine, so retry this call later."
+    ),
+}
+
+
+_OPENALEX_UNREADABLE: dict[str, Any] = {
+    "error": "upstream_error",
+    "source": "openalex",
+    "status": None,
+    "retryable": True,
+    "detail": (
+        "OpenAlex answered in a form the server could not read; retry this call later."
     ),
 }
 
@@ -295,6 +358,7 @@ class OpenAlexPaperProvider(Provider):
             frozenset({DOI, ARXIV, PMID, PMCID, OPENALEX}),
             cost="list",
         ),
+        Capability("paper", "search.known_item", frozenset({TITLE}), cost="search"),
     )
 
     def __init__(self, service: Service) -> None:
@@ -327,15 +391,15 @@ class OpenAlexPaperProvider(Provider):
 
     async def call(
         self,
-        capability: Capability,  # noqa: ARG002  # lookup_batch serves the batch one
+        capability: Capability,
         request: Request,
         *,
         last: bool,  # noqa: ARG002  # one request either way, never a retry
     ) -> Outcome:
-        """Look the identifier up in OpenAlex, through the shared cache.
+        """Look the identifier up in OpenAlex, through the shared cache, or match a title.
 
         Args:
-            capability: The capability asked.
+            capability: The capability asked: a lookup or a known-item search.
             request: What is asked.
             last: Unused: OpenAlex is asked once whatever its position.
 
@@ -343,14 +407,135 @@ class OpenAlexPaperProvider(Provider):
             The outcome of the lookup.
         """
         try:
-            record = await openalex_lookup(
-                request.identifier, request.fields, self._service
-            )
+            if capability.operation == "search.known_item":
+                work = await self._service.openalex.search_title(request.identifier)
+                record = (
+                    None
+                    if work is None
+                    else {**work_to_paper(work, request.fields), "source": self.name}
+                )
+            else:
+                record = await openalex_lookup(
+                    request.identifier, request.fields, self._service
+                )
         except (OpenAlexRefusedError, httpx.HTTPError) as exc:
-            return openalex_refusal(exc, request.identifier)
+            return openalex_refusal(
+                exc, request.identifier, operation=capability.operation
+            )
+        except (KeyError, ValueError) as exc:
+            logger.warning(
+                "openalex_unreadable operation=%s detail=%s",
+                capability.operation,
+                type(exc).__name__,
+            )
+            return Refused(self.name, dict(_OPENALEX_UNREADABLE))
         if record is None:
             return Absent(self.name)
         return Answered(self.name, record)
+
+
+_CROSSREF_THROTTLED: dict[str, Any] = {
+    "error": "rate_limited",
+    "source": "crossref",
+    "status": 429,
+    "retryable": True,
+}
+
+
+def _crossref_failure(exc: Exception) -> dict[str, Any]:
+    """Return CrossRef's refusal payload for an error status or a failed request.
+
+    A lost connection or an unreadable answer has no status and may pass.
+    """
+    status = (
+        exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+    )
+    return {
+        "error": "upstream_error",
+        "source": "crossref",
+        "status": status,
+        "retryable": status is None or status >= 500,
+    }
+
+
+class CrossrefPaperProvider(Provider):
+    """CrossRef, as a provider of known-item search (#951).
+
+    It spends no credits, only its public pool's one query a second, so a
+    known-item route asks it before OpenAlex.
+
+    Args:
+        service: The service whose CrossRef client it uses.
+    """
+
+    name = "crossref"
+    capabilities: tuple[Capability, ...] = (
+        Capability("paper", "search.known_item", frozenset({TITLE}), cost="list"),
+    )
+    #: Asked once whatever its position; a throttle is not waited out.
+    waits = False
+
+    def __init__(self, service: Service) -> None:
+        self._service = service
+
+    def unavailable(
+        self,
+        capability: Capability,  # noqa: ARG002  # one capability, one pool
+    ) -> Refused | None:
+        """Refuse without a request while CrossRef's queries cool down.
+
+        Args:
+            capability: The capability asked.
+
+        Returns:
+            A throttle refusal with its remaining seconds, or None.
+        """
+        limiter = self._service.crossref.list_limiter
+        if not limiter.cooling_down():
+            return None
+        return Refused(
+            self.name,
+            {**_CROSSREF_THROTTLED, "status": None},
+            limiter.cooldown_remaining(),
+        )
+
+    async def call(
+        self,
+        capability: Capability,  # noqa: ARG002  # known-item search only
+        request: Request,
+        *,
+        last: bool,  # noqa: ARG002  # one request either way
+    ) -> Outcome:
+        """Ask CrossRef's ``query.bibliographic`` for the title, once.
+
+        Args:
+            capability: The capability asked.
+            request: The title, and the field set to shape the hit to.
+            last: Unused: CrossRef is asked once whatever its position.
+
+        Returns:
+            CrossRef's first work, or absence when it found none.
+        """
+        crossref = self._service.crossref
+        try:
+            work = await crossref.match_bibliographic(request.identifier)
+        except RateLimitedError as exc:
+            # Unchained, the cooldown refused it and CrossRef was not asked.
+            status = 429 if exc.__cause__ else None
+            return Refused(
+                self.name,
+                {**_CROSSREF_THROTTLED, "status": status},
+                crossref.list_limiter.cooldown_remaining(),
+            )
+        except (httpx.HTTPError, KeyError, ValueError) as exc:
+            logger.warning(
+                "crossref_error operation=title_match detail=%s", type(exc).__name__
+            )
+            return Refused(self.name, _crossref_failure(exc))
+        if work is None:
+            return Absent(self.name)
+        record = crossref_work_to_paper(work, request.fields)
+        return Answered(self.name, {**record, "source": self.name})
 
 
 def openalex_refusal(
@@ -358,6 +543,7 @@ def openalex_refusal(
     identifier: str,
     *,
     log: bool = True,
+    operation: str = "paper_lookup",
 ) -> Refused:
     """Read what an OpenAlex lookup raised as OpenAlex's refusal.
 
@@ -366,6 +552,7 @@ def openalex_refusal(
         identifier: What the caller passed, for the log.
         log: Whether to log the error; False when it was already logged
             for another entry of the same failed request.
+        operation: What OpenAlex was asked, for the log.
 
     Returns:
         The refusal, with the payload the caller reports.
@@ -380,14 +567,16 @@ def openalex_refusal(
         status = exc.response.status_code
         if log:
             logger.warning(
-                "openalex_error operation=paper_lookup identifier=%s status=%s",
+                "openalex_error operation=%s identifier=%s status=%s",
+                operation,
                 identifier,
                 status,
             )
         return Refused(OpenAlexPaperProvider.name, _openalex_status_payload(status))
     if log:
         logger.warning(
-            "openalex_transport_error operation=paper_lookup identifier=%s detail=%s",
+            "openalex_transport_error operation=%s identifier=%s detail=%s",
+            operation,
             identifier,
             type(exc).__name__,
         )
@@ -616,6 +805,32 @@ def _s2_batch_refusal(
     return Refused(S2PaperProvider.name, _unasked(503))
 
 
+#: A known-item hit's fields: the DOI keeps a CrossRef or OpenAlex hit,
+#: which has no S2 ``paperId``, something a caller can look up.
+_KNOWN_ITEM_FIELDS = FIELD_SETS["compact"] + ",externalIds"
+
+
+async def match_known_item(service: Service, title: str) -> RouteResult:
+    """Find the one paper *title* names, along the known-item route (#951).
+
+    Each source on the route is asked once, never waiting: a throttled one
+    is skipped, and the first that answers serves. Its hit is the closest
+    title it has, a candidate the caller still checks.
+
+    Args:
+        service: The service whose registry holds the route.
+        title: A title or citation string.
+
+    Returns:
+        The route's result; an answer is shaped to the ``compact`` field set
+        plus ``externalIds``, so a hit without an S2 ``paperId`` still names
+        its DOI, and names its ``source``.
+    """
+    return await service.registry.ask(
+        PAPER_KNOWN_ITEM, Request(title, TITLE, _KNOWN_ITEM_FIELDS)
+    )
+
+
 def paper_registry(service: Service) -> Registry:
     """Build the registry of paper providers for *service*.
 
@@ -628,7 +843,11 @@ def paper_registry(service: Service) -> Registry:
     """
     config = service.config
     return Registry(
-        [S2PaperProvider(service), OpenAlexPaperProvider(service)],
+        [
+            S2PaperProvider(service),
+            OpenAlexPaperProvider(service),
+            CrossrefPaperProvider(service),
+        ],
         paper_routes(
             config.routes,
             s2_keyed=config.s2_api_key is not None,
@@ -661,7 +880,11 @@ def paper_routes(
         routes,
         {
             provider.name: provider.capabilities
-            for provider in (S2PaperProvider, OpenAlexPaperProvider)
+            for provider in (
+                S2PaperProvider,
+                OpenAlexPaperProvider,
+                CrossrefPaperProvider,
+            )
         },
     )
     automatic = default_paper_routes(s2_keyed=s2_keyed, openalex_keyed=openalex_keyed)

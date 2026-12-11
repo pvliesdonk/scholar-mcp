@@ -23,11 +23,14 @@ from ._s2_client import FIELD_SETS
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Sequence
 
+    from ._providers import RouteResult
     from ._record_types import BookRecord, PaperRecord
     from ._s2_client import S2Client
 
     # Looks a book up by ISBN; None when no record is found.
     BookResolver = Callable[[str], Awaitable[BookRecord | None]]
+    # Looks a title up along the known-item route.
+    TitleMatcher = Callable[[str], Awaitable[RouteResult]]
 
 logger = logging.getLogger(__name__)
 
@@ -240,19 +243,23 @@ async def resolve_npl_refs(
     s2: S2Client | None,
     resolve_book: BookResolver | None,
     patent_id: str,
+    match_title: TitleMatcher | None = None,
 ) -> list[dict[str, Any]]:
     """Resolve a patent's NPL references, each on a best-effort basis.
 
     In order: a DOI or arXiv ID to a Semantic Scholar paper, an ISBN to a
     book (or, for a paper cited as part of a volume, to that volume as
     ``chapter_info.parent_book``), then an unconfirmed title-match candidate
-    for what is left.
+    for what is left, from the first source on the known-item route that
+    answers.
 
     Args:
         npl_refs: The raw NPL references from EPO, each with ``raw``.
         s2: Semantic Scholar client; without it no paper is looked up.
         resolve_book: ISBN lookup; without it no book is looked up.
         patent_id: Patent the references are cited by, for the logs.
+        match_title: Looks a title up along the known-item route; without
+            it, no title is matched.
 
     Returns:
         One entry per reference, in order.
@@ -271,6 +278,6 @@ async def resolve_npl_refs(
     if resolve_book is not None:
         await _attach_npl_books(entries, resolve_book, patent_id)
         await _attach_npl_parent_books(entries, resolve_book)
-    if s2 is not None:
-        await attach_title_candidates(entries, s2, patent_id)
+    if match_title is not None:
+        await attach_title_candidates(entries, match_title, patent_id)
     return entries

@@ -22,8 +22,10 @@ from scholar_mcp._npl_titles import (
     extract_arxiv_id,
     guess_title,
 )
-from scholar_mcp._rate_limiter import RateLimitedError
+from scholar_mcp._paper_providers import match_known_item
+from scholar_mcp._providers import Answered, Refused, RouteResult
 from scholar_mcp._s2_client import S2Client
+from tests.fixtures.routes import route
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 
@@ -99,10 +101,26 @@ def test_guess_title(raw: str, expected: str | None) -> None:
     assert guess_title(raw) == expected
 
 
-def _s2(**match: Any) -> AsyncMock:
-    s2 = AsyncMock()
-    s2.match_title = AsyncMock(**match)
-    return s2
+def _match(*results: RouteResult) -> AsyncMock:
+    """A known-item matcher answering *results* in turn, the last one after."""
+    match = AsyncMock()
+    match.side_effect = lambda _title: results[min(match.await_count, len(results)) - 1]
+    return match
+
+
+def _found(record: dict[str, Any], source: str = "s2") -> RouteResult:
+    return RouteResult(Answered(source, record), ())
+
+
+_NONE_HOLD_IT = RouteResult(None, (), ("s2", "crossref"))
+_ALL_REFUSED = RouteResult(
+    None,
+    (
+        Refused("s2", {"error": "rate_limited"}, 5.0),
+        Refused("crossref", {"error": "rate_limited"}, 1.0),
+    ),
+    ("s2", "crossref"),
+)
 
 
 _XCEPTION = {
@@ -114,7 +132,7 @@ _XCEPTION = {
 
 async def test_plausible_match_becomes_an_unconfirmed_candidate() -> None:
     entries: list[dict[str, Any]] = [{"raw": _GERMAN, "confidence": None}]
-    await attach_title_candidates(entries, _s2(return_value=_XCEPTION), "EP.1.A1")
+    await attach_title_candidates(entries, _match(_found(_XCEPTION)), "EP.1.A1")
     assert entries[0]["candidate"] == _XCEPTION
     assert entries[0]["confidence"] == "unconfirmed"
     assert entries[0]["match"] == "title"
@@ -132,7 +150,7 @@ async def test_plausible_match_becomes_an_unconfirmed_candidate() -> None:
 )
 async def test_implausible_match_is_dropped(candidate: dict[str, Any]) -> None:
     entries: list[dict[str, Any]] = [{"raw": _GERMAN, "confidence": None}]
-    await attach_title_candidates(entries, _s2(return_value=candidate), "EP.1.A1")
+    await attach_title_candidates(entries, _match(_found(candidate)), "EP.1.A1")
     assert "candidate" not in entries[0]
     assert entries[0]["confidence"] is None
 
@@ -146,40 +164,55 @@ async def test_identified_and_web_references_are_not_looked_up() -> None:
         {"raw": _WIKI},
         {"raw": _GERMAN + " https://example.org/paper"},
     ]
-    s2 = _s2(return_value=_XCEPTION)
-    await attach_title_candidates(entries, s2, "EP.1.A1")
-    s2.match_title.assert_not_called()
+    match = _match(_found(_XCEPTION))
+    await attach_title_candidates(entries, match, "EP.1.A1")
+    match.assert_not_called()
 
 
 async def test_lookups_are_capped(caplog: pytest.LogCaptureFixture) -> None:
     entries: list[dict[str, Any]] = [
         {"raw": _GERMAN} for _ in range(MAX_TITLE_MATCHES + 3)
     ]
-    s2 = _s2(return_value=None)
+    match = _match(_NONE_HOLD_IT)
     with caplog.at_level(logging.INFO):
-        await attach_title_candidates(entries, s2, "EP.1.A1")
-    assert s2.match_title.await_count == MAX_TITLE_MATCHES
+        await attach_title_candidates(entries, match, "EP.1.A1")
+    assert match.await_count == MAX_TITLE_MATCHES
     assert "npl_title_match_capped patent=EP.1.A1" in caplog.messages
 
 
-@pytest.mark.parametrize(
-    ("error", "event"),
-    [
-        (RateLimitedError(), "npl_title_match_rate_limited"),
-        (httpx.ConnectError("down"), "npl_title_match_failed"),
-    ],
-    ids=["rate-limited", "failed"],
-)
-async def test_lookups_stop_at_the_first_failure(
-    error: Exception, event: str, caplog: pytest.LogCaptureFixture
+async def test_lookups_stop_once_no_source_can_answer(
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     entries: list[dict[str, Any]] = [{"raw": _GERMAN}, {"raw": _SHORT}]
-    s2 = _s2(side_effect=error)
+    match = _match(_ALL_REFUSED)
     with caplog.at_level(logging.INFO):
-        await attach_title_candidates(entries, s2, "EP.1.A1")
-    assert s2.match_title.await_count == 1
+        await attach_title_candidates(entries, match, "EP.1.A1")
+    assert match.await_count == 1
     assert all("candidate" not in e for e in entries)
-    assert any(m.startswith(event) for m in caplog.messages)
+    assert (
+        "npl_title_match_unavailable patent=EP.1.A1 error=rate_limited"
+        in caplog.messages
+    )
+
+
+async def test_an_unexpected_failure_leaves_the_rest_unresolved(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    entries: list[dict[str, Any]] = [{"raw": _GERMAN}, {"raw": _SHORT}]
+    match = AsyncMock(side_effect=RuntimeError("boom"))
+    await attach_title_candidates(entries, match, "EP.1.A1")
+    assert match.await_count == 1
+    assert all("candidate" not in e for e in entries)
+    assert "npl_title_match_failed patent=EP.1.A1" in caplog.messages
+
+
+async def test_a_title_no_source_holds_moves_on_to_the_next() -> None:
+    entries: list[dict[str, Any]] = [{"raw": _SHORT}, {"raw": _GERMAN}]
+    match = _match(_NONE_HOLD_IT, _found(_XCEPTION, "crossref"))
+    await attach_title_candidates(entries, match, "EP.1.A1")
+    assert match.await_count == 2
+    assert "candidate" not in entries[0]
+    assert entries[1]["candidate"] == _XCEPTION
 
 
 @pytest.fixture
@@ -239,6 +272,7 @@ async def test_citations_resolve_arxiv_ids_and_attach_candidates(service: Any) -
     )
     service.s2.batch_resolve = AsyncMock(return_value=[{"paperId": "mn"}])
     service.s2.match_title = AsyncMock(return_value=_XCEPTION)
+    route(service, "paper.search.known_item=s2")
 
     result = await _fetch_patent_sections(
         doc=DocdbNumber("DE", "102025108780", "A1"),
@@ -246,13 +280,14 @@ async def test_citations_resolve_arxiv_ids_and_attach_candidates(service: Any) -
         epo=epo,
         cache=service.cache,
         s2=service.s2,
+        match_title=lambda title: match_known_item(service, title),
     )
 
     mobilenet, xception = result["citations"]["npl_refs"]
     assert service.s2.batch_resolve.await_args.args[0] == ["ARXIV:1704.04861"]
     assert mobilenet["paper"] == {"paperId": "mn"}
     assert mobilenet["confidence"] == "high"
-    assert xception["candidate"] == _XCEPTION
+    assert xception["candidate"] == {**_XCEPTION, "source": "s2"}
     assert xception["confidence"] == "unconfirmed"
 
 
@@ -261,7 +296,7 @@ async def test_match_without_a_year_to_compare_is_kept() -> None:
     raw = "- CHOLLET, François: Xception: Deep learning with depthwise separable convolutions."
     entries: list[dict[str, Any]] = [{"raw": raw, "confidence": None}]
     candidate = {k: v for k, v in _XCEPTION.items() if k != "year"}
-    await attach_title_candidates(entries, _s2(return_value=candidate), "EP.1.A1")
+    await attach_title_candidates(entries, _match(_found(candidate)), "EP.1.A1")
     assert entries[0]["candidate"] == candidate
 
 

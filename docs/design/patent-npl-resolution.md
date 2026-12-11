@@ -107,14 +107,23 @@ wins over an arXiv identifier.
 ## Candidates by title (#59)
 
 A reference left with no `paper`, `book`, `isbn` or `doi` gets its title
-guessed and sent to Semantic Scholar's title match. The endpoint always
+guessed and looked up along the `paper.search.known_item` route (#951,
+[providers](providers.md)): Semantic Scholar's title match where the
+deployment has an S2 key, then CrossRef's `query.bibliographic`, then
+OpenAlex's `search.title` (10 credits) where it has an OpenAlex key. Each
+source is asked once and never waited on; a throttled one is skipped, and
+one that finds nothing passes the title to the next. Each source always
 answers with its closest title, and a generic one matches an unrelated paper
 of the same name
 ([Semantic Scholar API behaviour](reference/semantic-scholar-api.md), "Title
-match"). A hit is therefore never `paper`:
+match"); CrossRef may rank a re-deposited copy above the original
+([CrossRef search and limits](reference/crossref-search-and-limits.md)). A
+hit is therefore never `paper`:
 
 - It is added as `candidate`, with `confidence: "unconfirmed"` and
-  `match: "title"`. Agents read that as a lead to check, and an agent that
+  `match: "title"`; the candidate's `source` names who matched it. A
+  CrossRef or OpenAlex candidate has a null `paperId`, so every candidate
+  carries `externalIds`, whose DOI an agent passes to `get_paper`. Agents read that as a lead to check, and an agent that
   reads only `paper` never cites a guess.
 - The title is the quoted one when the citation quotes it, else the text
   after the author list (`AUTHORS: Title.`), else after a bracketed year
@@ -126,10 +135,14 @@ match"). A hit is therefore never `paper`:
   it is unbounded and undocumented.
 - References that look like web pages (a URL, "Wikipedia") are not looked
   up.
-- Lookups run one at a time and spend the Semantic Scholar budget every
-  client of this server shares, so there are at most ten per call. They stop
-  at the first rate limit (INFO) or failure (WARNING), leaving the rest
-  unresolved; the call itself never fails on them.
+- Lookups run one at a time and spend rate budgets every client of this
+  server shares, so there are at most ten per call. They stop once no source
+  on the route could answer a title, every one refused or held
+  (`npl_title_match_unavailable`, INFO), leaving the rest unresolved; the
+  call itself never fails on them.
+- The plausibility check runs on the one hit the route serves. A hit that
+  fails it is dropped rather than passed to the next source, so a title
+  costs at most one answered search.
 
 Title search for books stays out: nothing in a citation string reliably
 marks one as a book, so a cited book without an ISBN stays unresolved.

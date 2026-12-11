@@ -283,6 +283,34 @@ class OpenAlexClient:
         r.raise_for_status()
         return r.json()["results"]  # type: ignore[no-any-return]  # httpx returns Any
 
+    async def search_title(self, title: str) -> dict[str, Any] | None:
+        """Return the work OpenAlex ranks first for *title* (a 10-credit search).
+
+        Uses the ``search.title`` parameter, which matches titles only; the
+        top hit is a candidate, not an identification. The budget holds it
+        back under the search reserve (#950).
+
+        Args:
+            title: The title to look up.
+
+        Returns:
+            The first work, or None when OpenAlex finds none.
+
+        Raises:
+            OpenAlexRefusedError: OpenAlex rejected the key (403) or throttled
+                the request (429), or the budget held it back.
+            httpx.HTTPStatusError: OpenAlex answered with another error status.
+        """
+        r = await self._get(
+            "/works",
+            "search",
+            f"title_search:{len(title)}",
+            params={"search.title": title, "per_page": 1},
+        )
+        r.raise_for_status()
+        results = r.json()["results"]
+        return results[0] if results else None
+
 
 # URI prefixes OpenAlex puts on the external IDs it lists under ``ids``.
 _ID_PREFIXES = (
