@@ -12,22 +12,22 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
-import httpx
 from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
 from fastmcp_pvl_core import TransferSinkError
 
-from ._paper_cache import resolve_paper
-from ._s2_client import s2_error_payload
+from ._paper_providers import PAPER_LOOKUP, input_kind
+from ._providers import Request
+from ._s2_client import PAPER_RECORD_FIELDS
 from ._s2_jobs import register_s2_tool
 from ._server_deps import get_service
 from ._tools_pdf import (
     _PDF_HEADER,
     _cached_pdf_is_valid,
-    _paper_pdf_stem,
     _write_pdf_cache,
+    paper_pdf_stems,
 )
 from .domain import Service
 from .tools import jobs_for
@@ -37,6 +37,8 @@ if TYPE_CHECKING:
 
     from fastmcp import FastMCP
     from fastmcp_pvl_core import TransferLinks
+
+    from ._record_types import PaperRecord
 
 UPLOAD_TOOL = "create_upload_link"
 # The reference page the tool is listed on (scripts/gen_reference.py).
@@ -107,20 +109,68 @@ def _drop_cached(cache_dir: Path, stem: str) -> None:
         (cache_dir / "md" / name).unlink(missing_ok=True)
 
 
-async def _paper_stem(service: Service, identifier: str) -> str | dict[str, Any]:
-    """Resolve *identifier* to its cache stem, or an upstream-error payload."""
-    try:
-        paper = await resolve_paper(service.cache, service.s2.get_paper, identifier)
-    except httpx.HTTPStatusError as exc:
-        if exc.response.status_code == 404:
+async def _paper_stems(service: Service, identifier: str) -> list[str] | dict[str, Any]:
+    """Resolve *identifier* to its cache stems, or an upstream-error payload.
+
+    The paper is resolved along the ``paper.lookup`` route, so OpenAlex
+    answers a DOI, arXiv ID, PMID or PMCID while S2 is held (#944). The
+    stems are :func:`~scholar_mcp._tools_pdf.paper_pdf_stems`: the first
+    names the upload, and each is where a stored copy may be.
+    """
+    request = Request(identifier, input_kind(identifier), PAPER_RECORD_FIELDS)
+    result = await service.registry.ask(PAPER_LOOKUP, request)
+    if result.answered is None:
+        payload = result.error_payload(identifier)
+        if payload["error"] == "not_found":
             raise ToolError(
                 f"No paper found for identifier '{identifier}'. Check it with "
                 "get_paper, or call create_upload_link without an identifier "
                 "to convert the PDF on its own.",
                 log_level=logging.INFO,
-            ) from None
-        return s2_error_payload(exc)
-    return _paper_pdf_stem(paper, identifier)
+            )
+        return payload
+    paper = cast("PaperRecord", result.answered.record)
+    return await paper_pdf_stems(service, paper, identifier)
+
+
+async def _stored(cache_dir: Path, stems: list[str]) -> bool:
+    """Return whether a valid PDF is stored under any of *stems*."""
+    for stem in stems:
+        if await asyncio.to_thread(
+            _cached_pdf_is_valid, cache_dir / "pdfs" / f"{stem}.pdf"
+        ):
+            return True
+    return False
+
+
+async def _make_room(
+    cache_dir: Path, identifier: str, stems: list[str], *, replace: bool
+) -> None:
+    """Clear the paper's stored copy for an upload, or refuse one that exists.
+
+    Args:
+        cache_dir: The server's cache directory.
+        identifier: The caller's identifier, quoted in the refusal.
+        stems: Every name the paper's copy may be stored under.
+        replace: Drop the stored PDF and Markdown under every stem.
+
+    Raises:
+        ToolError: A copy is stored and *replace* is false.
+    """
+    if replace:
+        # Every name the paper's copy may be stored under, so no older
+        # copy is found in place of the upload.
+        for name in stems:
+            await asyncio.to_thread(_drop_cached, cache_dir, name)
+        logger.info("pdf_upload_replace paper_id=%s", stems[0])
+    elif await _stored(cache_dir, stems):
+        raise ToolError(
+            f"A PDF for '{identifier}' is already stored. Call "
+            "fetch_and_convert with this identifier to read it, or call "
+            "create_upload_link with replace=true if it is the wrong "
+            "document.",
+            log_level=logging.INFO,
+        )
 
 
 def register_upload_tool(mcp: FastMCP, links: TransferLinks) -> None:
@@ -158,7 +208,8 @@ def register_upload_tool(mcp: FastMCP, links: TransferLinks) -> None:
         removed at once.
 
         With an identifier, resolving it draws on the shared Semantic Scholar
-        rate budget.
+        rate budget; while Semantic Scholar is throttled, OpenAlex resolves a
+        DOI, arXiv ID, PMID or PMCID instead.
 
         Args:
             identifier: Paper identifier (DOI, S2 ID, ARXIV:, etc.) the PDF
@@ -198,23 +249,11 @@ def register_upload_tool(mcp: FastMCP, links: TransferLinks) -> None:
             logger.info("pdf_upload_link_minted stem=%s", stem)
             return {**link, "pdf_path": str(cache_dir / "pdfs" / f"{stem}.pdf")}
 
-        resolved = await _paper_stem(service, identifier)
+        resolved = await _paper_stems(service, identifier)
         if isinstance(resolved, dict):
             return resolved
-        stem = resolved
-        if replace:
-            await asyncio.to_thread(_drop_cached, cache_dir, stem)
-            logger.info("pdf_upload_replace paper_id=%s", stem)
-        elif await asyncio.to_thread(
-            _cached_pdf_is_valid, cache_dir / "pdfs" / f"{stem}.pdf"
-        ):
-            raise ToolError(
-                f"A PDF for '{identifier}' is already stored. Call "
-                "fetch_and_convert with this identifier to read it, or call "
-                "create_upload_link with replace=true if it is the wrong "
-                "document.",
-                log_level=logging.INFO,
-            )
+        await _make_room(cache_dir, identifier, resolved, replace=replace)
+        stem = resolved[0]
         link = await links.mint_upload(stem, ttl_s)
         logger.info("pdf_upload_link_minted stem=%s", stem)
         return {**link, "paper_id": stem}

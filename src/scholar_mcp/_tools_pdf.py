@@ -265,21 +265,6 @@ async def _download_pdf(
     return r.content
 
 
-def _paper_pdf_stem(paper: PaperRecord, identifier: str) -> str:
-    """Return the file stem a paper's PDF is cached under.
-
-    Args:
-        paper: The resolved Semantic Scholar paper record.
-        identifier: The caller's identifier, used when the record carries
-            no ``paperId``.
-
-    Returns:
-        The ``paperId``, or the identifier with ``/`` replaced by ``_``
-        when the record has none (absent or null).
-    """
-    return paper.get("paperId") or _stem_of(identifier)
-
-
 def _stem_of(identifier: str) -> str:
     """Return *identifier* as a file stem: every ``/`` becomes ``_``."""
     return identifier.replace("/", "_")

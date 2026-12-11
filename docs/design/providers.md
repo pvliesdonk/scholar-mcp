@@ -467,6 +467,12 @@ downloads again under the DOI name, or, for an uploaded closed-access PDF,
 reports no PDF until S2 answers again. The library-held path still resolves
 the record through S2 alone (`_bounded_record`).
 
+**[evidenced: #944]** `create_upload_link` moved too: it resolves the
+identifier along the route, names the upload by the first of
+`paper_pdf_stems`, counts a copy under any of them as already stored, and
+with `replace=true` drops the PDF and Markdown under every one, so no
+older copy is found in place of the upload.
+
 **[derived]** Each of these moves onto the `paper.lookup` route in its own slice.
 None can move before OpenAlex records carry `externalIds.ArXiv`, which the
 PDF tools need to find the arXiv copy, and the journal fields, which the

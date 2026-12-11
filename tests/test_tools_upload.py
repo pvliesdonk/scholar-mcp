@@ -18,6 +18,7 @@ from fastmcp_pvl_core import TransferSinkError
 
 from scholar_mcp._tools_upload import UPLOAD_TOOL, PdfUploadSink
 from scholar_mcp.server import make_server
+from tests.fixtures.openalex_works import NATURE_DOI, nature_work, nature_work_url
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 _HTTP_ENV = {
@@ -282,6 +283,55 @@ async def test_doi_without_paper_id_uses_shared_stem(
         data = await _call(http_server, {"identifier": "10.1/x"})
     assert await _put(http_server, data["url"], b"%PDF-1.7 doi") == 200
     assert (pdf_dir / "10.1_x.pdf").exists()
+
+
+async def test_a_throttled_s2_does_not_hold_up_the_link(
+    http_server: FastMCP, pdf_dir: Path
+) -> None:
+    """#944: OpenAlex resolves the DOI; S2 is asked once and not waited on."""
+    with respx.mock(assert_all_called=False) as router:
+        s2 = router.get(url__regex=rf"{S2_BASE}/paper/.*").mock(
+            return_value=httpx.Response(429)
+        )
+        router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        data = await _call(http_server, {"identifier": NATURE_DOI})
+    assert s2.call_count == 1
+    assert data["paper_id"] == f"DOI:{NATURE_DOI}".replace("/", "_")
+    assert await _put(http_server, data["url"], b"%PDF-1.7 nature") == 200
+    assert (pdf_dir / f"{data['paper_id']}.pdf").exists()
+
+
+_DOI_STEM = "DOI:10.1_x"
+_NAMED = {"paperId": "p1", "externalIds": {"DOI": "10.1/X"}}
+
+
+async def test_a_copy_under_another_name_is_already_stored(
+    http_server: FastMCP, pdf_dir: Path
+) -> None:
+    """A copy stored while OpenAlex served the paper counts once S2 does."""
+    (pdf_dir / f"{_DOI_STEM}.pdf").write_bytes(b"%PDF-1.7 earlier")
+    with respx.mock(assert_all_called=False) as router:
+        _mock_paper(router, _NAMED)
+        message = await _call_error(http_server, {"identifier": "10.1/x"})
+    assert "already stored" in message
+
+
+async def test_replace_drops_every_copy_of_the_paper(
+    http_server: FastMCP, pdf_dir: Path
+) -> None:
+    md_dir = pdf_dir.parent / "md"
+    md_dir.mkdir(parents=True, exist_ok=True)
+    for stem in ("p1", _DOI_STEM):
+        (pdf_dir / f"{stem}.pdf").write_bytes(b"%PDF-1.7 wrong")
+        (md_dir / f"{stem}.md").write_text("wrong")
+    with respx.mock(assert_all_called=False) as router:
+        _mock_paper(router, _NAMED)
+        data = await _call(http_server, {"identifier": "10.1/x", "replace": True})
+    assert data["paper_id"] == "p1"
+    assert not list(pdf_dir.iterdir())
+    assert not list(md_dir.iterdir())
 
 
 # ---------------------------------------------------------------------------
