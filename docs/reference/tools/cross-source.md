@@ -17,9 +17,10 @@ kind: reference
 
 Resolve a list of paper, patent, or book identifiers to full records.
 
-Papers resolve through Semantic Scholar, or through OpenAlex when
-Semantic Scholar lacks the paper or cannot answer now; OpenAlex takes a
-DOI, arXiv ID, PMID or PMCID, and alone answers an OpenAlex work ID.
+Papers resolve through OpenAlex or Semantic Scholar, each answering what
+the other lacks or cannot answer now. A DOI, arXiv ID, PMID or PMCID
+goes to either, a Semantic Scholar paper ID to Semantic Scholar alone,
+and an OpenAlex work ID to OpenAlex alone.
 Each paper entry names its ``source``, ``"s2"`` or
 ``"openalex"``; an OpenAlex paper has the same keys as an S2 one for the
 requested ``fields``, with Semantic Scholar's ``paperId`` (and, for
@@ -75,8 +76,8 @@ record has no such key.
 Fetch OpenAlex metadata to supplement Semantic Scholar data.
 
 A DOI is used as given. Any other identifier is resolved to its DOI
-through Semantic Scholar, or through OpenAlex while Semantic Scholar is
-throttled or lacks the paper. OpenAlex is then queried for the requested
+through OpenAlex or Semantic Scholar, each answering what the other
+lacks or cannot answer now. OpenAlex is then queried for the requested
 enrichment fields. Results are cached for 30 days.
 
 A cached record answers immediately. Should the lookup run long it

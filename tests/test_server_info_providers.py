@@ -9,12 +9,14 @@ import pytest
 from fastmcp import Client, FastMCP
 from mcp.types import TextContent
 
-from scholar_mcp._paper_providers import PAPER_ROUTES
+from scholar_mcp._paper_providers import OPENALEX_FIRST
 from scholar_mcp._server_info_providers import _s2_hold
 from scholar_mcp.domain import Service
 
+# The lookup route it names is S2 alone; the batch route it leaves keeps the
+# automatic order. An S2 key would start a keepalive that reaches the network.
 _ROUTED = {
-    "SCHOLAR_MCP_ROUTES": "paper.lookup=openalex,s2",
+    "SCHOLAR_MCP_ROUTES": "paper.lookup=s2",
     "SCHOLAR_MCP_OPENALEX_API_KEY": "test-key",
 }
 
@@ -30,7 +32,10 @@ async def test_reports_the_automatic_routes_before_the_server_runs(
     server: FastMCP,
 ) -> None:
     block = _providers((await server.call_tool("get_server_info")).content)
-    assert block["routes"] == {name: list(o) for name, o in PAPER_ROUTES.items()}
+    assert block["routes"] == {
+        "paper.lookup": list(OPENALEX_FIRST),
+        "paper.lookup.batch": list(OPENALEX_FIRST),
+    }
     assert block["health"] == {
         "s2": {"keyed": False, "cooling_down_s": None, "failing_s": None},
         "openalex": {"keyed": False},
@@ -40,8 +45,8 @@ async def test_reports_the_automatic_routes_before_the_server_runs(
 @pytest.mark.parametrize("server", [_ROUTED], indirect=True, ids=["routed"])
 async def test_reports_the_configured_routes_and_keys(server: FastMCP) -> None:
     block = _providers((await server.call_tool("get_server_info")).content)
-    assert block["routes"]["paper.lookup"] == ["openalex", "s2"]
-    assert block["routes"]["paper.lookup.batch"] == ["s2", "openalex"]
+    assert block["routes"]["paper.lookup"] == ["s2"]
+    assert block["routes"]["paper.lookup.batch"] == list(OPENALEX_FIRST)
     assert block["health"]["openalex"] == {"keyed": True}
 
 
@@ -49,7 +54,7 @@ async def test_reports_the_configured_routes_and_keys(server: FastMCP) -> None:
 async def test_reports_the_running_service(client: Client[Any]) -> None:
     """Through a client, so the lifespan's service and its registry exist."""
     block = _providers((await client.call_tool("get_server_info")).content)
-    assert block["routes"]["paper.lookup"] == ["openalex", "s2"]
+    assert block["routes"]["paper.lookup"] == ["s2"]
     assert block["health"]["s2"]["cooling_down_s"] == 0.0
     assert block["health"]["s2"]["failing_s"] == 0.0
 

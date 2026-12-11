@@ -225,6 +225,8 @@ class ProjectConfig:
                 "`capability=provider,provider` entries separated by "
                 "semicolons, such as `paper.lookup=s2,openalex`. A named route "
                 "replaces the automatic one; the rest stay automatic. "
+                "Automatically, OpenAlex answers first, or Semantic Scholar "
+                "when it has a key and OpenAlex has none. "
                 "Capabilities: `paper.lookup` and `paper.lookup.batch`; "
                 "providers: `s2` and `openalex`. The server refuses to start "
                 "on a name it does not know, or on a provider that does not "
@@ -439,7 +441,11 @@ class ProjectConfig:
         from ._paper_providers import paper_routes
 
         try:
-            paper_routes(self.routes)
+            paper_routes(
+                self.routes,
+                s2_keyed=self.s2_api_key is not None,
+                openalex_keyed=self.openalex_api_key is not None,
+            )
         except ValueError as exc:
             raise ConfigurationError(f"SCHOLAR_MCP_ROUTES is invalid: {exc}") from None
         if not 0 < self.docling_timeout_s < float("inf"):

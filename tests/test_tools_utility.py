@@ -35,6 +35,7 @@ from tests.fixtures.openalex_works import (
     nature_work,
     nature_work_url,
 )
+from tests.fixtures.routes import s2_first
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 OA_BASE = "https://api.openalex.org"
@@ -314,7 +315,8 @@ async def test_enrich_paper_s2_http_error(mcp: FastMCP) -> None:
 async def test_enrich_paper_resolves_an_arxiv_id_while_s2_is_held(
     service: Service,
 ) -> None:
-    """#945: with S2 cooling down, OpenAlex resolves the id to its DOI."""
+    """#945: with S2 first but cooling down, OpenAlex resolves the id."""
+    s2_first(service)
     service.s2.limiter.cooldown(60)
     work = {**attention_work(), "open_access": {"is_oa": True, "oa_status": "green"}}
     with respx.mock(assert_all_called=False) as router:
@@ -506,9 +508,10 @@ async def test_batch_resolve_detects_patent(
 
 
 async def test_batch_resolve_mixed_papers_and_patents(
-    mcp_with_epo: FastMCP,
+    mcp_with_epo: FastMCP, service: Service
 ) -> None:
     """batch_resolve handles mixed paper and patent identifiers."""
+    s2_first(service)
     with respx.mock:
         respx.post(f"{S2_BASE}/paper/batch").mock(
             return_value=httpx.Response(
@@ -773,8 +776,11 @@ async def test_batch_resolve_mixed_papers_and_isbn(mcp: FastMCP) -> None:
 # ---------------------------------------------------------------------------
 
 
-async def test_batch_resolve_chapter_hint_parsed(mcp: FastMCP) -> None:
+async def test_batch_resolve_chapter_hint_parsed(
+    mcp: FastMCP, service: Service
+) -> None:
     """batch_resolve attaches parsed chapter_info when chapter hints exist."""
+    s2_first(service)
     with respx.mock:
         respx.post(f"{S2_BASE}/paper/batch").mock(
             return_value=httpx.Response(
@@ -798,8 +804,11 @@ async def test_batch_resolve_chapter_hint_parsed(mcp: FastMCP) -> None:
     assert ci["page_end"] == 67
 
 
-async def test_batch_resolve_chapter_parent_title_and_isbn(mcp: FastMCP) -> None:
+async def test_batch_resolve_chapter_parent_title_and_isbn(
+    mcp: FastMCP, service: Service
+) -> None:
     """parent_title and isbn from citation text flow into chapter_info."""
+    s2_first(service)
     with respx.mock:
         respx.post(f"{S2_BASE}/paper/batch").mock(
             return_value=httpx.Response(

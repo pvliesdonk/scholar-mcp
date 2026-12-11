@@ -134,7 +134,7 @@
         },
         {
           "name": "SCHOLAR_MCP_ROUTES",
-          "description": "Which sources answer each capability you name, in order: `capability=provider,provider` entries separated by semicolons, such as `paper.lookup=s2,openalex`. A named route replaces the automatic one; the rest stay automatic. Capabilities: `paper.lookup` and `paper.lookup.batch`; providers: `s2` and `openalex`. The server refuses to start on a name it does not know, or on a provider that does not serve the capability."
+          "description": "Which sources answer each capability you name, in order: `capability=provider,provider` entries separated by semicolons, such as `paper.lookup=s2,openalex`. A named route replaces the automatic one; the rest stay automatic. Automatically, OpenAlex answers first, or Semantic Scholar when it has a key and OpenAlex has none. Capabilities: `paper.lookup` and `paper.lookup.batch`; providers: `s2` and `openalex`. The server refuses to start on a name it does not know, or on a provider that does not serve the capability."
         },
         {
           "name": "SCHOLAR_MCP_EPO_CONSUMER_KEY",
@@ -457,7 +457,7 @@
         },
         {
           "name": "SCHOLAR_MCP_ROUTES",
-          "description": "Which sources answer each capability you name, in order: `capability=provider,provider` entries separated by semicolons, such as `paper.lookup=s2,openalex`. A named route replaces the automatic one; the rest stay automatic. Capabilities: `paper.lookup` and `paper.lookup.batch`; providers: `s2` and `openalex`. The server refuses to start on a name it does not know, or on a provider that does not serve the capability."
+          "description": "Which sources answer each capability you name, in order: `capability=provider,provider` entries separated by semicolons, such as `paper.lookup=s2,openalex`. A named route replaces the automatic one; the rest stay automatic. Automatically, OpenAlex answers first, or Semantic Scholar when it has a key and OpenAlex has none. Capabilities: `paper.lookup` and `paper.lookup.batch`; providers: `s2` and `openalex`. The server refuses to start on a name it does not know, or on a provider that does not serve the capability."
         },
         {
           "name": "SCHOLAR_MCP_EPO_CONSUMER_KEY",

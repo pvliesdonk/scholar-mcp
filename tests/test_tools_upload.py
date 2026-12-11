@@ -20,7 +20,7 @@ from scholar_mcp._tools_upload import UPLOAD_TOOL, PdfUploadSink, _paper_stems
 from scholar_mcp.domain import Service
 from scholar_mcp.server import make_server
 from tests.fixtures.openalex_works import NATURE_DOI, nature_work, nature_work_url
-from tests.fixtures.routes import route
+from tests.fixtures.routes import S2_FIRST_ROUTES, route
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 _HTTP_ENV = {
@@ -117,6 +117,13 @@ def http_server_openalex_first(
 ) -> FastMCP:
     """``http_server`` with OpenAlex first on the lookup route."""
     env = {**_HTTP_ENV, "SCHOLAR_MCP_ROUTES": "paper.lookup=openalex,s2"}
+    return _build(monkeypatch, tmp_path, "http", env)
+
+
+@pytest.fixture
+def http_server_s2_first(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FastMCP:
+    """``http_server`` with S2 first, for a test of S2's record or failover."""
+    env = {**_HTTP_ENV, "SCHOLAR_MCP_ROUTES": S2_FIRST_ROUTES}
     return _build(monkeypatch, tmp_path, "http", env)
 
 
@@ -287,17 +294,17 @@ async def test_docling_unconfigured_refused(http_server_no_docling: FastMCP) -> 
 
 
 async def test_doi_without_paper_id_uses_shared_stem(
-    http_server: FastMCP, pdf_dir: Path
+    http_server_s2_first: FastMCP, pdf_dir: Path
 ) -> None:
     with respx.mock(assert_all_called=False) as router:
         _mock_paper(router, {"title": "No paper id"})
-        data = await _call(http_server, {"identifier": "10.1/x"})
-    assert await _put(http_server, data["url"], b"%PDF-1.7 doi") == 200
+        data = await _call(http_server_s2_first, {"identifier": "10.1/x"})
+    assert await _put(http_server_s2_first, data["url"], b"%PDF-1.7 doi") == 200
     assert (pdf_dir / "10.1_x.pdf").exists()
 
 
 async def test_a_throttled_s2_does_not_hold_up_the_link(
-    http_server: FastMCP, pdf_dir: Path
+    http_server_s2_first: FastMCP, pdf_dir: Path
 ) -> None:
     """#944: OpenAlex resolves the DOI; S2 is asked once and not waited on."""
     with respx.mock(assert_all_called=False) as router:
@@ -307,10 +314,10 @@ async def test_a_throttled_s2_does_not_hold_up_the_link(
         router.get(nature_work_url()).mock(
             return_value=httpx.Response(200, json=nature_work())
         )
-        data = await _call(http_server, {"identifier": NATURE_DOI})
+        data = await _call(http_server_s2_first, {"identifier": NATURE_DOI})
     assert s2.call_count == 1
     assert data["paper_id"] == f"DOI:{NATURE_DOI}".replace("/", "_")
-    assert await _put(http_server, data["url"], b"%PDF-1.7 nature") == 200
+    assert await _put(http_server_s2_first, data["url"], b"%PDF-1.7 nature") == 200
     assert (pdf_dir / f"{data['paper_id']}.pdf").exists()
 
 
@@ -319,18 +326,18 @@ _NAMED = {"paperId": "p1", "externalIds": {"DOI": "10.1/X"}}
 
 
 async def test_a_copy_under_another_name_is_already_stored(
-    http_server: FastMCP, pdf_dir: Path
+    http_server_s2_first: FastMCP, pdf_dir: Path
 ) -> None:
     """A copy stored while OpenAlex served the paper counts once S2 does."""
     (pdf_dir / f"{_DOI_STEM}.pdf").write_bytes(b"%PDF-1.7 earlier")
     with respx.mock(assert_all_called=False) as router:
         _mock_paper(router, _NAMED)
-        message = await _call_error(http_server, {"identifier": "10.1/x"})
+        message = await _call_error(http_server_s2_first, {"identifier": "10.1/x"})
     assert "already stored" in message
 
 
 async def test_replace_drops_every_copy_of_the_paper(
-    http_server: FastMCP, pdf_dir: Path
+    http_server_s2_first: FastMCP, pdf_dir: Path
 ) -> None:
     md_dir = pdf_dir.parent / "md"
     md_dir.mkdir(parents=True, exist_ok=True)
@@ -339,7 +346,9 @@ async def test_replace_drops_every_copy_of_the_paper(
         (md_dir / f"{stem}.md").write_text("wrong")
     with respx.mock(assert_all_called=False) as router:
         _mock_paper(router, _NAMED)
-        data = await _call(http_server, {"identifier": "10.1/x", "replace": True})
+        data = await _call(
+            http_server_s2_first, {"identifier": "10.1/x", "replace": True}
+        )
     assert data["paper_id"] == "p1"
     assert not list(pdf_dir.iterdir())
     assert not list(md_dir.iterdir())
@@ -421,13 +430,13 @@ async def test_sink_accepts_dots_inside_a_stem(tmp_path: Path) -> None:
 
 
 async def test_null_paper_id_uses_identifier_stem(
-    http_server: FastMCP, pdf_dir: Path
+    http_server_s2_first: FastMCP, pdf_dir: Path
 ) -> None:
     with respx.mock(assert_all_called=False) as router:
         _mock_paper(router, {"paperId": None, "title": "Null id"})
-        data = await _call(http_server, {"identifier": "10.1/a..b"})
+        data = await _call(http_server_s2_first, {"identifier": "10.1/a..b"})
     assert data["paper_id"] == "10.1_a..b"
-    assert await _put(http_server, data["url"], b"%PDF-1.7 doi") == 200
+    assert await _put(http_server_s2_first, data["url"], b"%PDF-1.7 doi") == 200
     assert (pdf_dir / "10.1_a..b.pdf").exists()
 
 

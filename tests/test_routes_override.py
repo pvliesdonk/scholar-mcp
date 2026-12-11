@@ -11,9 +11,11 @@ import pytest
 import respx
 
 from scholar_mcp._paper_providers import (
+    OPENALEX_FIRST,
     PAPER_LOOKUP,
     PAPER_LOOKUP_BATCH,
-    PAPER_ROUTES,
+    S2_FIRST,
+    default_paper_routes,
     lookup_batch,
     paper_registry,
     paper_routes,
@@ -40,15 +42,50 @@ def test_parse_reads_each_route_in_order() -> None:
     }
 
 
+_UNKEYED = {"s2_keyed": False, "openalex_keyed": False}
+
+
+@pytest.mark.parametrize(
+    ("s2_keyed", "openalex_keyed", "order"),
+    [
+        (False, False, OPENALEX_FIRST),
+        (False, True, OPENALEX_FIRST),
+        (True, True, OPENALEX_FIRST),
+        (True, False, S2_FIRST),
+    ],
+    ids=["no-keys", "openalex-keyed", "both-keyed", "only-s2-keyed"],
+)
+def test_openalex_goes_first_unless_only_s2_is_keyed(
+    s2_keyed: bool, openalex_keyed: bool, order: tuple[str, ...]
+) -> None:
+    """#949: the automatic order, from the deployment's keys."""
+    routes = default_paper_routes(s2_keyed=s2_keyed, openalex_keyed=openalex_keyed)
+    assert routes == {PAPER_LOOKUP: order, PAPER_LOOKUP_BATCH: order}
+
+
 @pytest.mark.parametrize("text", [None, "", " ; "])
 def test_no_override_keeps_the_automatic_routes(text: str | None) -> None:
-    assert paper_routes(text) == PAPER_ROUTES
+    assert paper_routes(text, **_UNKEYED) == default_paper_routes(**_UNKEYED)
 
 
 def test_a_named_route_replaces_only_its_own() -> None:
-    routes = paper_routes("paper.lookup=openalex")
+    routes = paper_routes("paper.lookup=openalex", **_UNKEYED)
     assert routes[PAPER_LOOKUP] == ("openalex",)
-    assert routes[PAPER_LOOKUP_BATCH] == PAPER_ROUTES[PAPER_LOOKUP_BATCH]
+    assert routes[PAPER_LOOKUP_BATCH] == OPENALEX_FIRST
+
+
+def test_a_named_route_beats_the_key_rule() -> None:
+    """The operator restores S2 first even where OpenAlex has a key."""
+    routes = paper_routes(
+        "paper.lookup=s2,openalex", s2_keyed=False, openalex_keyed=True
+    )
+    assert routes[PAPER_LOOKUP] == S2_FIRST
+    assert routes[PAPER_LOOKUP_BATCH] == OPENALEX_FIRST
+
+
+def test_the_registry_takes_its_order_from_the_keys(service: Service) -> None:
+    service.config = dataclasses.replace(service.config, s2_api_key="test-key")
+    assert paper_registry(service).routes[PAPER_LOOKUP] == S2_FIRST
 
 
 @pytest.mark.parametrize(

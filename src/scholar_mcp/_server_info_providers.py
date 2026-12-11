@@ -4,8 +4,8 @@
 after ``SCHOLAR_MCP_ROUTES``. ``health`` gives each provider's key and, while
 the server runs, how long it is still skipped: S2 after a throttle
 (``cooling_down_s``) or after failing to answer (``failing_s``) (#947). An
-agent that sees an OpenAlex-served record can read here whether S2 was held
-or OpenAlex comes first by configuration. OpenAlex's credits are not tracked
+agent that sees an OpenAlex-served record can read here whether OpenAlex
+comes first or S2 was held. OpenAlex's credits are not tracked
 yet (#950), so its health has no budget.
 """
 
@@ -54,11 +54,19 @@ def providers_block(mcp: FastMCP) -> dict[str, Any]:
     """
     config = config_for(mcp)
     service = _running_service()
-    routes = service.registry.routes if service else paper_routes(config.routes)
+    s2_keyed = config.s2_api_key is not None
+    openalex_keyed = config.openalex_api_key is not None
+    routes = (
+        service.registry.routes
+        if service
+        else paper_routes(
+            config.routes, s2_keyed=s2_keyed, openalex_keyed=openalex_keyed
+        )
+    )
     return {
         "routes": {name: list(order) for name, order in routes.items()},
         "health": {
-            "s2": {"keyed": config.s2_api_key is not None, **_s2_hold(service)},
-            "openalex": {"keyed": config.openalex_api_key is not None},
+            "s2": {"keyed": s2_keyed, **_s2_hold(service)},
+            "openalex": {"keyed": openalex_keyed},
         },
     }

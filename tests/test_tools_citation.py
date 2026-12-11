@@ -32,6 +32,7 @@ from tests.fixtures.openalex_works import (
     nature_work_url,
 )
 from tests.fixtures.patent_records import ep3491801b1
+from tests.fixtures.routes import s2_first
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 OA_BASE = "https://api.openalex.org"
@@ -494,8 +495,11 @@ async def test_enriched_chapter_is_a_chapter_entry(
     assert expected in json.loads(result.content[0].text)["output"]
 
 
-async def test_chapter_without_enrichment_is_an_article(mcp: FastMCP) -> None:
+async def test_chapter_without_enrichment_is_an_article(
+    mcp: FastMCP, service: Service
+) -> None:
     """enrich=False runs no CrossRef lookup, so no chapter_info exists."""
+    s2_first(service)
     with respx.mock:
         respx.post(f"{S2_BASE}/paper/batch").mock(
             return_value=httpx.Response(200, json=[springer_paper()])
@@ -510,8 +514,11 @@ async def test_chapter_without_enrichment_is_an_article(mcp: FastMCP) -> None:
     assert "booktitle" not in output
 
 
-async def test_doi_s2_does_not_hold_is_cited_from_openalex(mcp: FastMCP) -> None:
+async def test_doi_s2_does_not_hold_is_cited_from_openalex(
+    mcp: FastMCP, service: Service
+) -> None:
     """#486: the OpenAlex record is cited, and enriched through its DOI."""
+    s2_first(service)
     with respx.mock(assert_all_called=False) as router:
         router.post(f"{S2_BASE}/paper/batch").mock(
             return_value=httpx.Response(200, json=[SAMPLE_PAPER, None])

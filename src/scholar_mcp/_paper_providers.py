@@ -70,13 +70,33 @@ PAPER_LOOKUP_BATCH = "paper.lookup.batch"
 #: :func:`~scholar_mcp._doi_fallback.identifier_kind`.
 S2_NATIVE = "s2"
 
-#: The automatic route of each paper capability. S2 stays first in #940;
-#: OpenAlex first is a separate change (#949). ``SCHOLAR_MCP_ROUTES``
-#: replaces the route of each capability it names (#946).
-PAPER_ROUTES = {
-    PAPER_LOOKUP: ("s2", "openalex"),
-    PAPER_LOOKUP_BATCH: ("s2", "openalex"),
-}
+#: The automatic order of a paper route: OpenAlex first (#949), because a
+#: lookup by identifier costs it nothing, and S2 next for what it lacks.
+OPENALEX_FIRST = ("openalex", "s2")
+
+#: The automatic order when S2 is the deployment's only keyed source.
+S2_FIRST = ("s2", "openalex")
+
+
+def default_paper_routes(
+    *, s2_keyed: bool, openalex_keyed: bool
+) -> dict[str, tuple[str, ...]]:
+    """Return each paper capability's automatic route.
+
+    OpenAlex goes first unless S2 has a key and OpenAlex has none: a keyless
+    OpenAlex client shares its per-second limit with its IP address, so a
+    keyed S2 is the steadier first source there. The order is fixed at
+    start; health only skips a provider, it never reorders the route.
+
+    Args:
+        s2_keyed: Whether the deployment has a Semantic Scholar key.
+        openalex_keyed: Whether the deployment has an OpenAlex key.
+
+    Returns:
+        ``paper.lookup`` and ``paper.lookup.batch``, each with its order.
+    """
+    order = S2_FIRST if s2_keyed and not openalex_keyed else OPENALEX_FIRST
+    return {PAPER_LOOKUP: order, PAPER_LOOKUP_BATCH: order}
 
 
 def _unasked(status_class: int) -> dict[str, Any]:
@@ -546,21 +566,30 @@ def paper_registry(service: Service) -> Registry:
         service: The service the providers draw their clients from.
 
     Returns:
-        The registry, with :data:`PAPER_ROUTES` as the configured override
-        changes them.
+        The registry, with the routes :func:`paper_routes` gives for the
+        service's configuration.
     """
+    config = service.config
     return Registry(
         [S2PaperProvider(service), OpenAlexPaperProvider(service)],
-        paper_routes(service.config.routes),
+        paper_routes(
+            config.routes,
+            s2_keyed=config.s2_api_key is not None,
+            openalex_keyed=config.openalex_api_key is not None,
+        ),
     )
 
 
-def paper_routes(override: str | None) -> dict[str, tuple[str, ...]]:
-    """Return :data:`PAPER_ROUTES` with each route *override* names replaced.
+def paper_routes(
+    override: str | None, *, s2_keyed: bool, openalex_keyed: bool
+) -> dict[str, tuple[str, ...]]:
+    """Return the automatic routes with each route *override* names replaced.
 
     Args:
         override: ``SCHOLAR_MCP_ROUTES``, such as ``paper.lookup=s2,openalex``,
             or None.
+        s2_keyed: Whether the deployment has a Semantic Scholar key.
+        openalex_keyed: Whether the deployment has an OpenAlex key.
 
     Returns:
         Each paper capability's route.
@@ -578,4 +607,5 @@ def paper_routes(override: str | None) -> dict[str, tuple[str, ...]]:
             for provider in (S2PaperProvider, OpenAlexPaperProvider)
         },
     )
-    return {**PAPER_ROUTES, **routes}
+    automatic = default_paper_routes(s2_keyed=s2_keyed, openalex_keyed=openalex_keyed)
+    return {**automatic, **routes}

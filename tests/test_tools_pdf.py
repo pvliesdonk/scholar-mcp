@@ -43,6 +43,7 @@ from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
 from tests.fixtures.conversions import converted
 from tests.fixtures.jobs import config_of
+from tests.fixtures.routes import s2_first
 
 # ---------------------------------------------------------------------------
 # DoclingClient.vlm_skip_reason unit tests
@@ -1411,6 +1412,7 @@ async def test_fetch_and_convert_stores_an_alias_for_a_doi_identifier(
     service_with_docling: Service, slow_jobs: Jobs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A DOI lookup records its alias, so a repeat call skips S2 (#373)."""
+    s2_first(service_with_docling)
     pdf_url = "https://example.com/fcd_alias.pdf"
     paper_json = {
         "paperId": "fcd1",

@@ -12,14 +12,18 @@ Paper and book results are filled in from more sources than the one that answere
 
 ## Semantic Scholar fields on an OpenAlex record
 
-A paper OpenAlex served, marked `source: "openalex"`, lacks three fields only Semantic Scholar has: `paperId`, `tldr` and `fieldsOfStudy`. When the call did not already ask Semantic Scholar for that paper, scholar-mcp asks it once, by DOI, and fills in those of the requested fields the record leaves empty. One request covers every such paper in a `get_paper`, `batch_resolve` or `generate_citations` call. It waits at most five seconds and never retries, and it is skipped while Semantic Scholar is throttled or failing, so the fields stay null then and the record is returned without delay.
+A paper OpenAlex served, marked `source: "openalex"`, lacks three fields only Semantic Scholar has: `paperId`, `tldr` and `fieldsOfStudy`. When the call did not already ask Semantic Scholar for that paper, scholar-mcp asks it once, by DOI, and fills in those of the requested fields the record leaves empty. One request covers every such paper in a `get_paper`, `batch_resolve` or `generate_citations` call. It waits at most five seconds and never retries, and it is skipped while Semantic Scholar is throttled or failing, so the fields stay null then and the record is returned without delay. The same request names the cached PDF of a paper `fetch_paper_pdf`, `fetch_and_convert` or `create_upload_link` looks up. Leaving `s2` out of `SCHOLAR_MCP_ROUTES` does not stop this request: it depends only on whether the call already asked Semantic Scholar for that paper.
 
 ## Choosing which source answers
 
-Semantic Scholar answers a paper lookup first, and OpenAlex answers what it cannot. To change the order, or to leave a source out, set `SCHOLAR_MCP_ROUTES` to one or more `capability=provider,provider` entries separated by semicolons. `paper.lookup` is the route for one paper, as `get_paper` looks it up, and `paper.lookup.batch` the route for many, as `batch_resolve` and `generate_citations` look them up. The providers are `s2` and `openalex`:
+OpenAlex answers a paper lookup first, and Semantic Scholar answers what it cannot, such as a Semantic Scholar paper ID or a paper OpenAlex lacks. Looking up one paper by identifier costs OpenAlex nothing, with a key or without one; a batch of DOIs costs one credit for each hundred. The one exception is a deployment with a Semantic Scholar key and no OpenAlex key, where Semantic Scholar goes first. A paper Semantic Scholar served before is answered from its cache, marked `source: "s2"`, without asking either source.
+
+While Semantic Scholar is throttled, an OpenAlex record comes back with `paperId`, `tldr` and `fieldsOfStudy` null; see [Semantic Scholar fields on an OpenAlex record](#semantic-scholar-fields-on-an-openalex-record).
+
+To change the order, or to leave a source out, set `SCHOLAR_MCP_ROUTES` to one or more `capability=provider,provider` entries separated by semicolons. `paper.lookup` is the route for one paper, as `get_paper` looks it up, and `paper.lookup.batch` the route for many, as `batch_resolve` and `generate_citations` look them up. The providers are `s2` and `openalex`. To ask Semantic Scholar first, as earlier releases did:
 
 ```bash
-SCHOLAR_MCP_ROUTES="paper.lookup=openalex,s2;paper.lookup.batch=openalex,s2"
+SCHOLAR_MCP_ROUTES="paper.lookup=s2,openalex;paper.lookup.batch=s2,openalex"
 ```
 
 Each route you name replaces the automatic one; the others stay as they are. An identifier only Semantic Scholar resolves, such as its own paper ID, is found only on a route that includes `s2`. The server refuses to start when the value names a capability or provider it does not know.
@@ -80,6 +84,6 @@ scholar-mcp sends the key to OpenAlex only, in an `Authorization` header, so it 
 
 Enrichment is best effort. If a source is unreachable or has no data, the record comes back without that layer. At most 10 enrichment requests run at once in each phase.
 
-`enrich_paper` needs the paper's DOI. A DOI is used as given; any other identifier is looked up first, along the same route as `get_paper`, so an arXiv ID resolves through OpenAlex while Semantic Scholar is throttled. When no source can look the paper up, `enrich_paper` answers with that source's error, such as `rate_limited` with `retryable: true`, never with `not_found`.
+`enrich_paper` needs the paper's DOI. A DOI is used as given; any other identifier is looked up first, along the same route as `get_paper`. When no source can look the paper up, `enrich_paper` answers with that source's error, such as `rate_limited` with `retryable: true`, never with `not_found`.
 
 An OpenAlex refusal is never reported as a missing DOI. When OpenAlex throttles a lookup, `enrich_paper` and the OpenAlex lookups in `batch_resolve` answer `rate_limited` with `retryable: true`. When it rejects the key, they answer `openalex_unavailable` with `retryable: false`, and the server logs `openalex_key_rejected` at ERROR for the operator. The usual cause is a key that is not yet activated, or one that was revoked.
