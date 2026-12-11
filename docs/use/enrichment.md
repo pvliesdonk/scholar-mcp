@@ -80,6 +80,18 @@ To use a key:
 
 scholar-mcp sends the key to OpenAlex only, in an `Authorization` header, so it never appears in a URL or a request log.
 
+### How scholar-mcp spends the budget
+
+OpenAlex reports with each answer how many credits are left today, and with a key how much prepaid balance follows them. scholar-mcp counts both as one budget, so funding the key buys more use with no setting to change. `get_server_info` shows what is left under `providers.health.openalex`.
+
+When OpenAlex refuses a request, scholar-mcp holds back only the kind of call the refusal covers, until OpenAlex's wait is over:
+
+- A refusal of a search limit holds back searches only.
+- A spent daily budget holds back list and search calls until the budget resets at midnight UTC. Lookups of one work cost nothing, so they go on.
+- Too many requests a second holds back every call for the second or so OpenAlex asks for.
+
+A held-back call is answered `rate_limited` with `retryable: true` and `retry_after_s`, without a request to OpenAlex. Searches also stop while less than a tenth of the daily credits remain, so they cannot spend what batch lookups need.
+
 ## When a source doesn't answer
 
 Enrichment is best effort. If a source is unreachable or has no data, the record comes back without that layer. At most 10 enrichment requests run at once in each phase.

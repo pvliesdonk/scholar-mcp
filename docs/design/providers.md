@@ -4,7 +4,7 @@ Status: **approved in #932, being built** (design task
 [#930](https://github.com/pvliesdonk/scholar-mcp/issues/930), for epic
 [#920](https://github.com/pvliesdonk/scholar-mcp/issues/920) and its
 refinement [#921](https://github.com/pvliesdonk/scholar-mcp/issues/921)).
-Slices 1, 2 and 4 are built (#939, #940, #941); the [slices](#slices-for-refinement)
+Slices 1 to 8 are built; the [slices](#slices-for-refinement)
 say which. The rest describes the design, not the code.
 
 The registry is not specific to papers. A provider is an upstream service,
@@ -360,8 +360,8 @@ OpenAlex record since #923).
 the configuration before the lifespan runs, and `health` with each
 provider's `keyed`, plus S2's `cooling_down_s` and `failing_s`. "Configured"
 is left out: every registered provider is configured, so the field would
-always read true. OpenAlex's credits wait for the budget tracking of #950,
-which adds them to this block.
+always read true. **[evidenced: #950]** OpenAlex's health adds
+`credits_left` and `cooling_down_s` per cost class.
 
 ## OpenAlex budget
 
@@ -412,6 +412,20 @@ provider learns the budget only from answers, so the reserve check is a guess
 that errs toward skipping. What triggered the keyless `Insufficient budget`
 refusals while credits remained is **[unverified]** (openalex-auth), so a
 keyless deployment should expect refusals the counters do not predict.
+
+**[evidenced: `OpenAlexBudget`, #950]** Built on the client, not the
+provider: `OpenAlexClient` sends every request through its budget, so the
+enricher and `enrich_paper`, which call the client directly, spend and
+respect the same budget as the routes. This departs from the sketch above,
+where only the router reads health. A call whose class is held, or a search
+under the reserve, raises `OpenAlexRefusedError` without a request
+(`local`), which every caller already reads as a throttle, with
+`retry_after_s`. The provider's `unavailable()` reads the `free` class, the
+class of a lookup. The reserve is 10% of `X-RateLimit-Limit`, the reasonless
+threshold one hour, and a reasonless 429 with a shorter wait, or
+`first_dollar`, cools every class like `requests_per_second`. A spent budget
+sets the credits left to 0, and the reset seen in the last answer clears
+them, so the budget reads as unknown again and skips nothing.
 
 Crossref has no daily budget, only per-second pools **[evidenced:
 crossref-search-and-limits]**; its provider wraps the existing pacing.
@@ -665,8 +679,8 @@ the thin vertical one that proves the routing rule against #920's Done when.
    routes and health in `get_server_info` (#947, built; OpenAlex credits
    with #950). The OpenAlex-first default (#949, built:
    `default_paper_routes`) lands after them and after slices 1, 3 and 6.
-8. **OpenAlex budget.** Header tracking, the reserve, and the per-class
-   cooldowns.
+8. **OpenAlex budget** (#950, built: `_openalex_budget.py`). Header
+   tracking, the reserve, and the per-class cooldowns.
 9. **Known-item search** through Crossref and OpenAlex, used by the patent
    NPL resolver.
 10. **Topical and filtered search** through OpenAlex (two slices).

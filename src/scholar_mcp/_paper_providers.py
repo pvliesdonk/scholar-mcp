@@ -289,12 +289,22 @@ class OpenAlexPaperProvider(Provider):
         self._service = service
 
     def unavailable(self) -> Refused | None:
-        """OpenAlex keeps no health yet; its budget tracking is #950.
+        """Refuse without a request while OpenAlex's free calls cool down.
+
+        A lookup is a free call, so only a refusal that cooled every cost
+        class holds it; a spent daily budget or a search limit does not (#950).
 
         Returns:
-            None.
+            A throttle refusal with its remaining seconds, or None.
         """
-        return None
+        wait = self._service.openalex.budget.cooling_down("free")
+        if wait <= 0:
+            return None
+        return Refused(
+            self.name,
+            openalex_refusal_payload(OpenAlexRefusedError(429, None, local=True)),
+            wait,
+        )
 
     async def call(
         self,
@@ -342,7 +352,11 @@ def openalex_refusal(
         The refusal, with the payload the caller reports.
     """
     if isinstance(exc, OpenAlexRefusedError):
-        return Refused(OpenAlexPaperProvider.name, openalex_refusal_payload(exc))
+        return Refused(
+            OpenAlexPaperProvider.name,
+            openalex_refusal_payload(exc),
+            exc.retry_after_s,
+        )
     if isinstance(exc, httpx.HTTPStatusError):
         status = exc.response.status_code
         if log:
