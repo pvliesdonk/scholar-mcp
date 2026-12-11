@@ -16,7 +16,6 @@ from fastmcp_pvl_core import (
     Jobs,
     JobsConfig,
     ServerConfig,
-    build_jobs,
     configure_task_backend,
 )
 
@@ -33,6 +32,7 @@ from scholar_mcp._standards_client import StandardsClient
 from scholar_mcp.config import _ENV_PREFIX, ProjectConfig
 from scholar_mcp.domain import Service
 from scholar_mcp.server import make_server
+from tests.fixtures.jobs import memory_jobs
 from tests.fixtures.phase_timeout import (
     PHASE_TIMEOUT_S,
     TERMINAL_STDERR,
@@ -450,9 +450,8 @@ def jobs() -> Jobs:
 
     Each test gets its own store, so job ids never leak between tests.
     """
-    return build_jobs(
-        ServerConfig(kv_store_url="memory://"),
-        JobsConfig(soft_deadline_s=_JOBS_TEST_DEADLINE_S, result_ttl_s=60.0),
+    return memory_jobs(
+        JobsConfig(soft_deadline_s=_JOBS_TEST_DEADLINE_S, result_ttl_s=60.0)
     )
 
 
@@ -463,7 +462,4 @@ def slow_jobs() -> Jobs:
     The counterpart to :func:`jobs`: work completes within the window, so the
     tool returns its own result rather than a handle.
     """
-    return build_jobs(
-        ServerConfig(kv_store_url="memory://"),
-        JobsConfig(soft_deadline_s=30.0, result_ttl_s=60.0),
-    )
+    return memory_jobs(JobsConfig(soft_deadline_s=30.0, result_ttl_s=60.0))

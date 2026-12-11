@@ -18,15 +18,13 @@ from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
 from fastmcp_pvl_core import TransferSinkError
 
-from ._paper_providers import PAPER_LOOKUP, input_kind
-from ._providers import Request
-from ._s2_client import PAPER_RECORD_FIELDS
 from ._s2_jobs import register_s2_tool
 from ._server_deps import get_service
 from ._tools_pdf import (
     _PDF_HEADER,
     _cached_pdf_is_valid,
     _write_pdf_cache,
+    lookup_paper,
     paper_pdf_stems,
 )
 from .domain import Service
@@ -117,8 +115,7 @@ async def _paper_stems(service: Service, identifier: str) -> list[str] | dict[st
     stems are :func:`~scholar_mcp._tools_pdf.paper_pdf_stems`: the first
     names the upload, and each is where a stored copy may be.
     """
-    request = Request(identifier, input_kind(identifier), PAPER_RECORD_FIELDS)
-    result = await service.registry.ask(PAPER_LOOKUP, request)
+    result = await lookup_paper(service, identifier)
     if result.answered is None:
         payload = result.error_payload(identifier)
         if payload["error"] == "not_found":

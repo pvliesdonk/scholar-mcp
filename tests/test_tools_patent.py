@@ -13,7 +13,7 @@ import pytest
 import requests
 from fastmcp import FastMCP
 from fastmcp.client import Client
-from fastmcp_pvl_core import Jobs, JobsConfig, register_job_tools
+from fastmcp_pvl_core import Jobs, register_job_tools
 
 from scholar_mcp._docling_client import DoclingClient
 from scholar_mcp._epo_client import (
@@ -31,6 +31,7 @@ from scholar_mcp._tools_patent import (
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
 from tests.fixtures.conversions import converted
+from tests.fixtures.jobs import config_of
 from tests.fixtures.mocks import install, mocked
 
 # ---------------------------------------------------------------------------
@@ -1394,9 +1395,7 @@ def test_fetch_patent_pdf_promotes_when_slow(service: Service, jobs: Jobs) -> No
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
-    register_patent_tools(
-        app, jobs, JobsConfig(soft_deadline_s=0.05, result_ttl_s=60.0)
-    )
+    register_patent_tools(app, jobs, config_of(jobs))
     register_job_tools(app, jobs)
 
     async def run() -> dict[str, Any]:
@@ -1879,9 +1878,7 @@ def _citing_app(service: Service, jobs: Jobs, epo: EpoClient) -> FastMCP:
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
-    register_patent_tools(
-        app, jobs, JobsConfig(soft_deadline_s=0.05, result_ttl_s=60.0)
-    )
+    register_patent_tools(app, jobs, config_of(jobs))
     return app
 
 

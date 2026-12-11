@@ -16,9 +16,11 @@ from fastmcp import FastMCP
 from fastmcp.client import Client
 from fastmcp_pvl_core import TransferSinkError
 
-from scholar_mcp._tools_upload import UPLOAD_TOOL, PdfUploadSink
+from scholar_mcp._tools_upload import UPLOAD_TOOL, PdfUploadSink, _paper_stems
+from scholar_mcp.domain import Service
 from scholar_mcp.server import make_server
 from tests.fixtures.openalex_works import NATURE_DOI, nature_work, nature_work_url
+from tests.fixtures.routes import route
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 _HTTP_ENV = {
@@ -107,6 +109,15 @@ def _build(
 def http_server(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FastMCP:
     """An HTTP server with a public URL, write tools on and docling configured."""
     return _build(monkeypatch, tmp_path, "http", _HTTP_ENV)
+
+
+@pytest.fixture
+def http_server_openalex_first(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> FastMCP:
+    """``http_server`` with OpenAlex first on the lookup route."""
+    env = {**_HTTP_ENV, "SCHOLAR_MCP_ROUTES": "paper.lookup=openalex,s2"}
+    return _build(monkeypatch, tmp_path, "http", env)
 
 
 @pytest.fixture
@@ -418,3 +429,46 @@ async def test_null_paper_id_uses_identifier_stem(
     assert data["paper_id"] == "10.1_a..b"
     assert await _put(http_server, data["url"], b"%PDF-1.7 doi") == 200
     assert (pdf_dir / "10.1_a..b.pdf").exists()
+
+
+async def test_s2_names_the_upload_of_a_record_openalex_served(
+    http_server_openalex_first: FastMCP,
+) -> None:
+    """#977: the upload is named by S2's id, as get_paper would name it."""
+    with respx.mock(assert_all_called=False) as router:
+        router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        router.post(f"{S2_BASE}/paper/batch").mock(
+            return_value=httpx.Response(
+                200, json=[{"paperId": "p1", "externalIds": {"DOI": NATURE_DOI}}]
+            )
+        )
+        data = await _call(http_server_openalex_first, {"identifier": NATURE_DOI})
+    assert data["paper_id"] == "p1"
+
+
+async def test_an_upload_named_by_s2_keeps_its_name_while_s2_is_held(
+    service: Service,
+) -> None:
+    """#977: the stem S2 gave is still the first stem during a throttle."""
+    route(service, "paper.lookup=openalex,s2")
+    with respx.mock(assert_all_called=False) as router:
+        router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        router.post(f"{S2_BASE}/paper/batch").mock(
+            return_value=httpx.Response(
+                200, json=[{"paperId": "p1", "externalIds": {"DOI": NATURE_DOI}}]
+            )
+        )
+        healthy = await _paper_stems(service, NATURE_DOI)
+    service.s2.limiter.cooldown(60)
+    with respx.mock(assert_all_called=False) as router:
+        router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        held = await _paper_stems(service, NATURE_DOI)
+    assert isinstance(healthy, list)
+    assert isinstance(held, list)
+    assert healthy[0] == held[0] == "p1"

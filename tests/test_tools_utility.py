@@ -26,6 +26,7 @@ from scholar_mcp._epo_client import EpoClient
 from scholar_mcp._tools_utility import enrich_paper, register_utility_tools
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
+from tests.fixtures.jobs import config_of
 from tests.fixtures.mocks import install
 from tests.fixtures.openalex_works import (
     ATTENTION_DOI,
@@ -864,9 +865,7 @@ async def test_batch_resolve_promotes_when_slow(
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
-    register_utility_tools(
-        app, jobs, JobsConfig(soft_deadline_s=0.05, result_ttl_s=60.0)
-    )
+    register_utility_tools(app, jobs, config_of(jobs))
     register_job_tools(app, jobs)
 
     async with PlainClient(app) as client:

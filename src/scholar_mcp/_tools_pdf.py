@@ -29,8 +29,9 @@ from ._library_copies import LibraryCopies, LibraryCopy, entry_fields, markdown_
 from ._paper_cache import resolve_paper
 from ._paper_providers import PAPER_LOOKUP, input_kind
 from ._pdf_url_resolver import ResolvedPdf, iter_alternative_pdfs
-from ._providers import Request
+from ._providers import Request, RouteResult
 from ._rate_limiter import S2_RETRY_CONTEXT, RateLimitedError
+from ._s2_augmenter import augment_from_s2
 from ._s2_client import PAPER_RECORD_FIELDS
 from ._s2_jobs import register_s2_tool
 from ._server_deps import get_service
@@ -588,6 +589,38 @@ def _unresolved_reason(exc: Exception) -> str:
     return type(exc).__name__
 
 
+async def lookup_paper(service: Service, identifier: str) -> RouteResult:
+    """Resolve *identifier* along the ``paper.lookup`` route for its PDF.
+
+    A record another source served is filled in from S2 as ``get_paper``
+    fills it (#948), so its ``paperId`` names a PDF stored under S2's id
+    (#977). That is skipped while S2 is held, and never waits on S2. A
+    record's ``paperId`` is recorded as its DOI's alias, so a PDF stored
+    under it is found by DOI while S2 is held later.
+
+    Args:
+        service: Domain service.
+        identifier: The caller's identifier.
+
+    Returns:
+        How the route ended, its record filled in where S2 could.
+    """
+    request = Request(identifier, input_kind(identifier), PAPER_RECORD_FIELDS)
+    result = await service.registry.ask(PAPER_LOOKUP, request)
+    await augment_from_s2([result], PAPER_RECORD_FIELDS, service)
+    if result.answered is not None:
+        await _remember_s2_name(service, result.answered.record)
+    return result
+
+
+async def _remember_s2_name(service: Service, record: dict[str, Any]) -> None:
+    """Record the record's ``paperId`` as its DOI's alias, when it has both."""
+    paper_id = record.get("paperId")
+    doi = (record.get("externalIds") or {}).get("DOI")
+    if paper_id and doi:
+        await service.cache.set_alias(f"DOI:{str(doi).lower()}", str(paper_id))
+
+
 async def _locate_paper_pdf(service: Service, identifier: str) -> _PaperPdf | _NoPdf:
     """Resolve a paper and find its PDF; shared by both paper fetch tools.
 
@@ -614,8 +647,7 @@ async def _locate_paper_pdf(service: Service, identifier: str) -> _PaperPdf | _N
             return resolved
         located = _Located(resolved, "s2")
     else:
-        request = Request(identifier, input_kind(identifier), PAPER_RECORD_FIELDS)
-        result = await service.registry.ask(PAPER_LOOKUP, request)
+        result = await lookup_paper(service, identifier)
         if result.answered is None:
             return _NoPdf(None, result.error_payload(identifier))
         record = cast("PaperRecord", result.answered.record)

@@ -460,12 +460,18 @@ record or the alias table knows it, else under the record's lower-cased DOI,
 else its arXiv id, else the caller's identifier, and every one of these is
 probed before downloading. The alias table has no TTL and records every
 identifier S2 resolved, so a file named by `paperId` is found from an
-OpenAlex record whenever S2 once resolved the same DOI or arXiv id. One
-case stays open: a file stored under a `paperId` that was asked for by S2's
-own id only, and later looked up by DOI while S2 is held. That call
-downloads again under the DOI name, or, for an uploaded closed-access PDF,
-reports no PDF until S2 answers again. The library-held path still resolves
-the record through S2 alone (`_bounded_record`).
+OpenAlex record whenever S2 once resolved the same DOI or arXiv id.
+**[evidenced: #977]** Both tools, and `create_upload_link`, resolve through
+`lookup_paper`, which runs the S2 augmenter on the route's record as
+`get_paper` does, so an OpenAlex-served record gets S2's `paperId` while S2
+is not held, and a file stored under it is found. `lookup_paper` also
+records any record's `paperId` as the alias of its DOI, whichever source
+served it, so a file named by `paperId` is found by DOI during a later S2
+hold. That closes the case #943 left open: a file asked for by S2's own id
+only, and later looked up by DOI while S2 is held. A record whose DOI S2
+never named, while S2 is held, is still stored under the DOI. The
+library-held path still resolves the record through S2 alone
+(`_bounded_record`).
 
 **[evidenced: #944]** `create_upload_link` moved too: it resolves the
 identifier along the route, names the upload by the first of

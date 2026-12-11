@@ -29,7 +29,7 @@ import pytest
 import respx
 from fastmcp import FastMCP
 from fastmcp.client import Client
-from fastmcp_pvl_core import Jobs, JobsConfig, register_job_tools
+from fastmcp_pvl_core import Jobs, register_job_tools
 from mcp.types import TextContent
 
 from scholar_mcp import _url_guard
@@ -42,6 +42,7 @@ from scholar_mcp._tools_pdf import (
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
 from tests.fixtures.conversions import converted
+from tests.fixtures.jobs import config_of
 
 # ---------------------------------------------------------------------------
 # DoclingClient.vlm_skip_reason unit tests
@@ -97,7 +98,7 @@ def pdf_app(service: Service, jobs: Jobs) -> FastMCP:
         yield {"service": service}
 
     app = tasks_server("test", lifespan=lifespan)
-    register_pdf_tools(app, jobs, JobsConfig(soft_deadline_s=0.05, result_ttl_s=60.0))
+    register_pdf_tools(app, jobs, config_of(jobs))
     register_job_tools(app, jobs)
     return app
 
