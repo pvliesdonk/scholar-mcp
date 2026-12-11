@@ -17,6 +17,7 @@ replaces the provider's client too.
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
@@ -89,6 +90,25 @@ QUERY = "query"
 #: :data:`OPENALEX_SEARCH_WINDOW`.
 QUERY_S2_ONLY = "query.s2"
 
+#: Listing papers whose title or abstract holds the query, most cited or
+#: newest first, as ``search_papers_bulk`` does (#953).
+PAPER_FILTERED = "paper.search.filtered"
+
+#: Each ``search_papers_bulk`` order as S2's bulk search spells it.
+S2_BULK_SORTS: dict[str, str | None] = {
+    "citations": "citationCount:desc",
+    "newest": "publicationDate:desc",
+    "none": None,
+}
+
+#: Each ``search_papers_bulk`` order as OpenAlex spells it; ``none`` leaves
+#: OpenAlex's relevance order.
+OPENALEX_SORTS: dict[str, str | None] = {
+    "citations": "cited_by_count:desc",
+    "newest": "publication_date:desc",
+    "none": None,
+}
+
 #: How deep into a ranking OpenAlex is asked to read: one request of up to
 #: 100 works, OpenAlex's largest documented page, cut to the page the caller
 #: asked for.
@@ -124,8 +144,8 @@ def default_paper_routes(
     A known-item search asks S2 first only with a key, then CrossRef, which
     spends no credits, then OpenAlex only with a key, because a keyless
     OpenAlex budget holds about a hundred searches a day for every client
-    on the address. A topical search asks S2, then OpenAlex only with a
-    key, for the same reason.
+    on the address. A topical or filtered search asks S2, then OpenAlex only
+    with a key, for the same reason.
 
     Returns:
         Each paper capability with its order.
@@ -137,6 +157,7 @@ def default_paper_routes(
         PAPER_LOOKUP_BATCH: order,
         PAPER_KNOWN_ITEM: known_item,
         PAPER_TOPICAL: ("s2",) + ("openalex",) * openalex_keyed,
+        PAPER_FILTERED: ("s2",) + ("openalex",) * openalex_keyed,
     }
 
 
@@ -195,6 +216,9 @@ class S2PaperProvider(Provider):
         Capability(
             "paper", "search.topical", frozenset({QUERY, QUERY_S2_ONLY}), cost="list"
         ),
+        Capability(
+            "paper", "search.filtered", frozenset({QUERY, QUERY_S2_ONLY}), cost="list"
+        ),
     )
 
     #: Asked as the last provider, S2 waits out a throttle and may defer.
@@ -237,13 +261,13 @@ class S2PaperProvider(Provider):
         """Look the paper up in S2, through the paper cache, or match a title.
 
         Args:
-            capability: The capability asked: a lookup, a topical search,
-                or a known-item search, which is asked once wherever S2
-                stands.
+            capability: The capability asked: a lookup, a topical or
+                filtered search, or a known-item search, which is asked once
+                wherever S2 stands.
             request: What is asked.
             last: Whether S2 ends the route. Only then may a lookup or a
-                topical search retry a throttle and so defer the calling
-                tool to a job.
+                topical or filtered search retry a throttle and so defer the
+                calling tool to a job.
 
         Returns:
             The outcome of the lookup.
@@ -251,8 +275,8 @@ class S2PaperProvider(Provider):
         s2, cache = self._service.s2, self._service.cache
         if capability.operation == "search.known_item":
             return await self._match_title(request)
-        if capability.operation == "search.topical":
-            return await self._search(request, last=last)
+        if capability.operation in ("search.topical", "search.filtered"):
+            return await self._search(capability.operation, request, last=last)
         if last:
             return await self._resolve(cache, s2.get_paper, request.identifier)
         # A try-once never waits out a cooldown, so it never signals the
@@ -273,33 +297,47 @@ class S2PaperProvider(Provider):
             )
             return Refused(self.name, _unasked(503))
 
-    async def _search(self, request: Request, *, last: bool) -> Outcome:
-        """Search S2 by relevance; wait out a throttle only as the last provider.
+    async def _search(self, operation: str, request: Request, *, last: bool) -> Outcome:
+        """Search S2; wait out a throttle only as the last provider.
 
         Args:
-            request: The query, the field set and ``options``: ``limit``,
-                ``offset``, and optionally ``year_start``, ``year_end``,
-                ``fields_of_study``, ``venue`` and ``min_citations``.
+            operation: ``search.topical`` for the relevance search,
+                ``search.filtered`` for the bulk search.
+            request: The query, the field set and ``options``. A topical
+                search reads ``limit`` and ``offset``, a filtered one
+                ``sort`` and ``token``; both read the optional
+                ``year_start``, ``year_end`` and ``min_citations``, and a
+                topical one ``fields_of_study`` and ``venue``.
             last: Whether S2 ends the route. Only then may it retry a
                 throttle and so defer the calling tool to a job.
 
         Returns:
-            S2's page, with ``source``. An empty page is an answer: S2 ran
-            the search and nothing matched.
+            S2's answer as sent, with ``source``. An empty page is an
+            answer: S2 ran the search and nothing matched.
         """
         s2, options = self._service.s2, request.options
-        try:
-            page = await s2.search_papers(
-                request.identifier,
-                fields=request.fields,
+        year = s2_year_range(options.get("year_start"), options.get("year_end"))
+        fetch = (
+            partial(
+                s2.search_papers_bulk,
+                sort=S2_BULK_SORTS[options["sort"]],
+                token=options.get("token"),
+                year=year,
+                min_citation_count=options.get("min_citations"),
+            )
+            if operation == "search.filtered"
+            else partial(
+                s2.search_papers,
                 limit=options["limit"],
                 offset=options["offset"],
-                year=s2_year_range(options.get("year_start"), options.get("year_end")),
+                year=year,
                 fieldsOfStudy=options.get("fields_of_study"),
                 venue=options.get("venue"),
                 minCitationCount=options.get("min_citations"),
-                retry=last,
             )
+        )
+        try:
+            page = await fetch(request.identifier, fields=request.fields, retry=last)
         except RateLimitedError as exc:
             # Only a try-once raises this: the retrying path waits instead.
             payload = s2_status_payload(429) if exc.__cause__ else _unasked(429)
@@ -312,7 +350,8 @@ class S2PaperProvider(Provider):
             if last:
                 raise
             logger.warning(
-                "s2_transport_error operation=topical_search detail=%s",
+                "s2_transport_error operation=%s detail=%s",
+                operation,
                 type(exc).__name__,
             )
             return Refused(self.name, _unasked(503))
@@ -372,6 +411,42 @@ def topical_kind(options: Mapping[str, Any]) -> str:
     if options.get("venue") or options.get("fields_of_study"):
         return QUERY_S2_ONLY
     if options["offset"] + options["limit"] > OPENALEX_SEARCH_WINDOW:
+        return QUERY_S2_ONLY
+    return QUERY
+
+
+#: Characters of S2's bulk query syntax OpenAlex reads otherwise or not at
+#: all: ``|`` for or, ``*`` for a prefix, ``~`` for fuzziness, ``+`` for and.
+_S2_BULK_OPERATORS = frozenset("|*~+")
+
+#: Words OpenAlex reads as operators and S2's bulk search as plain words.
+_OPENALEX_OPERATOR_WORDS = frozenset({"AND", "OR", "NOT"})
+
+
+def filtered_kind(query: str, options: Mapping[str, Any]) -> str:
+    """Return the input kind of a filtered search for *query* and *options*.
+
+    OpenAlex reads quoted phrases, parentheses and plain words as S2's bulk
+    search does, so only those reach it.
+
+    Args:
+        query: The bulk query.
+        options: The search's options: ``limit`` and ``offset``, and
+            optionally ``token``.
+
+    Returns:
+        :data:`QUERY_S2_ONLY` for a continuation ``token``, a page past
+        :data:`OPENALEX_SEARCH_WINDOW`, or a query using S2's ``|``, ``*``,
+        ``~``, ``+`` or ``-`` syntax or OpenAlex's ``AND``, ``OR`` or
+        ``NOT``; else :data:`QUERY`.
+    """
+    words = query.replace("(", " ").replace('"', " ").split()
+    if (
+        options.get("token")
+        or options["offset"] + options["limit"] > OPENALEX_SEARCH_WINDOW
+        or any(c in query for c in _S2_BULK_OPERATORS)
+        or any(w.startswith("-") or w in _OPENALEX_OPERATOR_WORDS for w in words)
+    ):
         return QUERY_S2_ONLY
     return QUERY
 
@@ -504,6 +579,7 @@ class OpenAlexPaperProvider(Provider):
         ),
         Capability("paper", "search.known_item", frozenset({TITLE}), cost="search"),
         Capability("paper", "search.topical", frozenset({QUERY}), cost="search"),
+        Capability("paper", "search.filtered", frozenset({QUERY}), cost="search"),
     )
 
     def __init__(self, service: Service) -> None:
@@ -546,6 +622,53 @@ class OpenAlexPaperProvider(Provider):
             "source": self.name,
         }
 
+    async def _list(self, request: Request) -> dict[str, Any]:
+        """List works whose title or abstract holds the query, in S2's shape.
+
+        ``search.title_and_abstract`` matches where S2's bulk search does;
+        works dated after today are left out, because OpenAlex holds some
+        dated in the future. One request of ``offset + limit`` works, cut to
+        the page asked for.
+
+        Args:
+            request: The query, the field set and ``options``: ``sort``,
+                ``limit``, ``offset`` and the optional year and citation
+                bounds.
+
+        Returns:
+            ``total`` (OpenAlex's count), ``data`` and ``source``, and
+            ``next_offset`` while the count goes past the page and the page
+            ends within :data:`OPENALEX_SEARCH_WINDOW`.
+        """
+        options = request.options
+        offset, limit = options["offset"], options["limit"]
+        today = datetime.now(UTC).date().isoformat()
+        bounds = openalex_search_filter(options)
+        params: dict[str, Any] = {
+            "search.title_and_abstract": request.identifier,
+            "filter": f"{bounds},to_publication_date:{today}"
+            if bounds
+            else f"to_publication_date:{today}",
+            "per_page": max(1, offset + limit),
+        }
+        if sort := OPENALEX_SORTS[options["sort"]]:
+            params["sort"] = sort
+        answer = await self._service.openalex.search_works(params)
+        total = answer["meta"]["count"]
+        fields = with_external_ids(request.fields)
+        page: dict[str, Any] = {
+            "total": total,
+            "data": [
+                work_to_paper(work, fields)
+                for work in answer["results"][offset : offset + limit]
+            ],
+            "source": self.name,
+        }
+        end = offset + limit
+        if end < min(total, OPENALEX_SEARCH_WINDOW):
+            page["next_offset"] = end
+        return page
+
     def unavailable(self, capability: Capability) -> Refused | None:
         """Refuse without a request while the budget holds *capability*'s class.
 
@@ -578,8 +701,8 @@ class OpenAlexPaperProvider(Provider):
         """Look the identifier up in OpenAlex, through the shared cache, or search.
 
         Args:
-            capability: The capability asked: a lookup, a known-item search
-                or a topical search.
+            capability: The capability asked: a lookup, a known-item search,
+                or a topical or filtered search.
             request: What is asked.
             last: Unused: OpenAlex is asked once whatever its position.
 
@@ -590,6 +713,8 @@ class OpenAlexPaperProvider(Provider):
         try:
             if capability.operation == "search.topical":
                 record = await self._search(request)
+            elif capability.operation == "search.filtered":
+                record = await self._list(request)
             elif capability.operation == "search.known_item":
                 work = await self._service.openalex.search_title(request.identifier)
                 record = (

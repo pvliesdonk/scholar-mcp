@@ -79,7 +79,10 @@ Answers directly in normal use. Should the call run long it continues in
 the background and returns a job handle to poll with ``get_job_result``.
 
 Draws on the shared Semantic Scholar rate budget, one request per call
-however many papers it returns.
+however many papers it returns. While Semantic Scholar is throttled,
+OpenAlex may answer from its first 100 matches instead; ``source`` names
+which did. An OpenAlex paper has no ``paperId``: look it up by the DOI
+in its ``externalIds``.
 
 **Parameters**
 
@@ -97,12 +100,16 @@ however many papers it returns.
 
 **Returns**
 
-A mapping with ``data`` (papers) and ``total``, Semantic Scholar's
-estimate of the papers matched. ``next_offset`` is present while the
-current 1,000 matches hold more papers, with ``token`` when those
-matches were read with one; at their end, ``token`` alone names the
-next 1,000. A first call with an unquoted query of several words and
+A mapping with ``data`` (papers), ``total``, the source's estimate of
+the papers matched, and ``source``, ``s2`` or ``openalex``.
+``next_offset`` is present while the current 1,000 matches hold more
+papers, with ``token`` when those matches were read with one; at
+their end, ``token`` alone names the next 1,000. An OpenAlex answer
+reads no further than its first 100 matches and carries no
+``token``. A first call with an unquoted query of several words and
 no query syntax also carries ``hint``, advice to quote the concept.
+When neither source could answer, an error mapping instead, with
+``retry_after_s`` when a throttle says how long it holds.
 
 <!-- DOMAIN-EXAMPLE-search_papers_bulk-START -->
 **Example:** the ten most-cited papers on software bills of materials since
