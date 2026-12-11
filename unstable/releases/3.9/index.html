@@ -2354,7 +2354,7 @@
 
 
 <h1 id="39">3.9<a class="headerlink" href="#39" title="Permanent link">&para;</a></h1>
-<!-- notes-range-end: 2c1b7c1593b343cd72021f14cbeb660df6cd9a8b -->
+<!-- notes-range-end: 2858cb25b6f8aad33f2c4998fe57a7e3e7ee4b8d -->
 
 <!-- RELEASE-SUMMARY v3.9.0 START -->
 <p>Paper lookups no longer stop when Semantic Scholar throttles or fails.
@@ -2362,7 +2362,8 @@
 tools and <code>create_upload_link</code> ask OpenAlex first, and Semantic Scholar
 answers what OpenAlex lacks. Every paper answer names its source. With an
 OpenAlex key, <code>search_papers</code> and <code>search_papers_bulk</code> answer from OpenAlex
-while Semantic Scholar is throttled. Patent citations are matched to papers
+while Semantic Scholar is throttled. A paper a patent cites by DOI or arXiv
+ID is looked up the same way, and one cited by title alone is matched
 through CrossRef. A new setting, <code>SCHOLAR_MCP_ROUTES</code>, picks which source
 answers. <code>get_server_info</code> reports the routes, each source's health and the
 OpenAlex credits left. The Semantic Scholar-only tools now say whether a
@@ -2373,9 +2374,9 @@ Semantic Scholar is throttled has no <code>paperId</code> or <code>tldr</code>.<
 <h2 id="upgrading">Upgrading<a class="headerlink" href="#upgrading" title="Permanent link">&para;</a></h2>
 <p>No step is needed to start the new version. Three cases call for a look:</p>
 <ul>
-<li>If an agent or prompt relies on <code>paperId</code> or <code>tldr</code> in a lookup: a paper
-  is now looked up in OpenAlex first, and while Semantic Scholar is
-  throttled or failing, its <code>paperId</code>, <code>tldr</code> and <code>fieldsOfStudy</code> come back
+<li>If an agent or prompt relies on <code>paperId</code> or <code>tldr</code> in a lookup or in a
+  patent's cited papers: a paper is now looked up in OpenAlex first, and
+  while Semantic Scholar is throttled or failing, its <code>paperId</code>, <code>tldr</code> and <code>fieldsOfStudy</code> come back
   null. The record carries <code>source: "openalex"</code> and its DOI in
   <code>externalIds</code>. To ask Semantic Scholar first, as earlier releases did,
   set
@@ -2399,8 +2400,8 @@ Semantic Scholar is throttled has no <code>paperId</code> or <code>tldr</code>.<
 </ul>
 <p><strong>Clients:</strong> nothing beyond reconnecting. Every paper answer carries
 <code>source</code>, <code>"s2"</code> or <code>"openalex"</code>; a search result and each <code>batch_resolve</code>
-entry carry it too. An error from a Semantic Scholar-only tool carries
-<code>source</code> and <code>retryable</code>. <code>get_citation_graph</code> lists a seed Semantic
+entry carry it too, as does a cited paper <code>get_patent</code> resolved. An error
+from a Semantic Scholar-only tool carries <code>source</code> and <code>retryable</code>. <code>get_citation_graph</code> lists a seed Semantic
 Scholar does not hold under <code>not_found</code>. <code>get_server_info</code> gains a
 <code>providers</code> block.</p>
 <p><strong>State:</strong> the cache carries over. A new table keeps Semantic Scholar's
@@ -2479,6 +2480,13 @@ Semantic Scholar when it has a key, then CrossRef, then OpenAlex when it has
 a key, each once, so a throttled source is skipped. The match stays
 unconfirmed and names its source
 (<a href="https://github.com/pvliesdonk/scholar-mcp/pull/992">#992</a>).</p>
+<p>A cited reference that names a DOI or arXiv ID used to be looked up in
+Semantic Scholar alone, so a throttle sent the whole <code>get_patent</code> call to a
+background job. It now follows the same route as <code>batch_resolve</code>, OpenAlex
+first, and the resolved paper names its <code>source</code>. A cited paper OpenAlex
+does not hold still waits for Semantic Scholar
+(<a href="https://github.com/pvliesdonk/scholar-mcp/issues/997">#997</a>,
+<a href="https://github.com/pvliesdonk/scholar-mcp/pull/998">#998</a>).</p>
 <h2 id="choosing-and-watching-the-sources">Choosing and watching the sources<a class="headerlink" href="#choosing-and-watching-the-sources" title="Permanent link">&para;</a></h2>
 <p><code>SCHOLAR_MCP_ROUTES</code> sets which sources answer a capability, in order:
 <code>capability=provider,provider</code> entries separated by semicolons. The
