@@ -16,6 +16,9 @@ from ._openalex_budget import CostClass, OpenAlexBudget
 
 logger = logging.getLogger(__name__)
 
+#: The works endpoint every search and list call goes to.
+_WORKS = "/works"
+
 # Statuses that mean OpenAlex refused the request, not that the DOI is absent:
 # 403 for a key it rejects (``key_not_activated`` until the emailed link is
 # clicked) and 429 for an exhausted rate or daily budget.
@@ -275,7 +278,7 @@ class OpenAlexClient:
             httpx.HTTPStatusError: OpenAlex answered with another error status.
         """
         r = await self._get(
-            "/works",
+            _WORKS,
             "list",
             f"doi_list:{len(dois)}",
             params={"filter": "doi:" + "|".join(dois), "per_page": DOI_LIST_MAX},
@@ -302,7 +305,7 @@ class OpenAlexClient:
             httpx.HTTPStatusError: OpenAlex answered with another error status.
         """
         r = await self._get(
-            "/works",
+            _WORKS,
             "search",
             f"title_search:{len(title)}",
             params={"search.title": title, "per_page": 1},
@@ -328,7 +331,7 @@ class OpenAlexClient:
                 the request (429), or the budget held it back.
             httpx.HTTPStatusError: OpenAlex answered with another error status.
         """
-        r = await self._get("/works", "search", "works_search", params=params)
+        r = await self._get(_WORKS, "search", "works_search", params=params)
         r.raise_for_status()
         return r.json()  # type: ignore[no-any-return]  # httpx returns Any
 

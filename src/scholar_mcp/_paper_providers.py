@@ -76,6 +76,12 @@ PAPER_LOOKUP_BATCH = "paper.lookup.batch"
 #: Finding the one paper a title or citation names (#951).
 PAPER_KNOWN_ITEM = "paper.search.known_item"
 
+#: The operations of the search capabilities, as a :class:`Capability`
+#: names them.
+KNOWN_ITEM_OP = "search.known_item"
+TOPICAL_OP = "search.topical"
+FILTERED_OP = "search.filtered"
+
 #: Input kind of a title or citation string.
 TITLE = "title"
 
@@ -212,12 +218,10 @@ class S2PaperProvider(Provider):
             frozenset({DOI, ARXIV, PMID, PMCID, S2_NATIVE}),
             cost="list",
         ),
-        Capability("paper", "search.known_item", frozenset({TITLE}), cost="list"),
+        Capability("paper", KNOWN_ITEM_OP, frozenset({TITLE}), cost="list"),
+        Capability("paper", TOPICAL_OP, frozenset({QUERY, QUERY_S2_ONLY}), cost="list"),
         Capability(
-            "paper", "search.topical", frozenset({QUERY, QUERY_S2_ONLY}), cost="list"
-        ),
-        Capability(
-            "paper", "search.filtered", frozenset({QUERY, QUERY_S2_ONLY}), cost="list"
+            "paper", FILTERED_OP, frozenset({QUERY, QUERY_S2_ONLY}), cost="list"
         ),
     )
 
@@ -273,9 +277,9 @@ class S2PaperProvider(Provider):
             The outcome of the lookup.
         """
         s2, cache = self._service.s2, self._service.cache
-        if capability.operation == "search.known_item":
+        if capability.operation == KNOWN_ITEM_OP:
             return await self._match_title(request)
-        if capability.operation in ("search.topical", "search.filtered"):
+        if capability.operation in (TOPICAL_OP, FILTERED_OP):
             return await self._search(capability.operation, request, last=last)
         if last:
             return await self._resolve(cache, s2.get_paper, request.identifier)
@@ -325,7 +329,7 @@ class S2PaperProvider(Provider):
                 year=year,
                 min_citation_count=options.get("min_citations"),
             )
-            if operation == "search.filtered"
+            if operation == FILTERED_OP
             else partial(
                 s2.search_papers,
                 limit=options["limit"],
@@ -577,9 +581,9 @@ class OpenAlexPaperProvider(Provider):
             frozenset({DOI, ARXIV, PMID, PMCID, OPENALEX}),
             cost="list",
         ),
-        Capability("paper", "search.known_item", frozenset({TITLE}), cost="search"),
-        Capability("paper", "search.topical", frozenset({QUERY}), cost="search"),
-        Capability("paper", "search.filtered", frozenset({QUERY}), cost="search"),
+        Capability("paper", KNOWN_ITEM_OP, frozenset({TITLE}), cost="search"),
+        Capability("paper", TOPICAL_OP, frozenset({QUERY}), cost="search"),
+        Capability("paper", FILTERED_OP, frozenset({QUERY}), cost="search"),
     )
 
     def __init__(self, service: Service) -> None:
@@ -711,11 +715,11 @@ class OpenAlexPaperProvider(Provider):
         """
         record: dict[str, Any] | None
         try:
-            if capability.operation == "search.topical":
+            if capability.operation == TOPICAL_OP:
                 record = await self._search(request)
-            elif capability.operation == "search.filtered":
+            elif capability.operation == FILTERED_OP:
                 record = await self._list(request)
-            elif capability.operation == "search.known_item":
+            elif capability.operation == KNOWN_ITEM_OP:
                 work = await self._service.openalex.search_title(request.identifier)
                 record = (
                     None
@@ -778,7 +782,7 @@ class CrossrefPaperProvider(Provider):
 
     name = "crossref"
     capabilities: tuple[Capability, ...] = (
-        Capability("paper", "search.known_item", frozenset({TITLE}), cost="list"),
+        Capability("paper", KNOWN_ITEM_OP, frozenset({TITLE}), cost="list"),
     )
     #: Asked once whatever its position; a throttle is not waited out.
     waits = False
