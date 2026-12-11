@@ -14,7 +14,7 @@ from contextlib import aclosing
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlparse
 
 import httpx
@@ -27,9 +27,11 @@ from ._access_links import build_access_links, parse_access_link_templates
 from ._docling_client import Conversion, DoclingClient
 from ._library_copies import LibraryCopies, LibraryCopy, entry_fields, markdown_stem
 from ._paper_cache import resolve_paper
+from ._paper_providers import PAPER_LOOKUP, input_kind
 from ._pdf_url_resolver import ResolvedPdf, iter_alternative_pdfs
+from ._providers import Request
 from ._rate_limiter import S2_RETRY_CONTEXT, RateLimitedError
-from ._s2_client import s2_error_payload
+from ._s2_client import PAPER_RECORD_FIELDS
 from ._s2_jobs import register_s2_tool
 from ._server_deps import get_service
 from ._text_window import DEFAULT_MAX_TEXT_CHARS, page_text, require_find
@@ -159,27 +161,28 @@ def _vlm_extras(docling: DoclingClient, use_vlm: bool) -> dict[str, Any]:
 
 
 async def _pdf_candidates(
-    service: Service, paper: PaperRecord, http_client: httpx.AsyncClient
+    service: Service, located: _Located, http_client: httpx.AsyncClient
 ) -> AsyncGenerator[ResolvedPdf, None]:
     """Yield a paper's PDF URLs in trial order, each URL once.
 
-    The Semantic Scholar open-access URL comes first, then the alternative
-    sources. Alternatives are resolved lazily, so a working first URL costs
-    no Unpaywall lookup.
+    The open-access URL of the source that served the record comes first,
+    then the alternative sources. Alternatives are resolved lazily, so a
+    working first URL costs no Unpaywall lookup.
 
     Args:
         service: Domain service, for the Unpaywall contact email.
-        paper: The resolved Semantic Scholar paper record.
+        located: The resolved paper record and the source that served it.
         http_client: Client shared with the downloads, for Unpaywall.
 
     Yields:
         Each distinct candidate URL with its source.
     """
     seen: set[str] = set()
+    paper = located.paper
     oa_url: str | None = (paper.get("openAccessPdf") or {}).get("url")
     if oa_url:
         seen.add(oa_url)
-        yield ResolvedPdf(url=oa_url, source="s2_oa")
+        yield ResolvedPdf(url=oa_url, source=f"{located.source}_oa")
     async for alt in iter_alternative_pdfs(
         paper, contact_email=service.config.contact_email, http_client=http_client
     ):
@@ -274,7 +277,60 @@ def _paper_pdf_stem(paper: PaperRecord, identifier: str) -> str:
         The ``paperId``, or the identifier with ``/`` replaced by ``_``
         when the record has none (absent or null).
     """
-    return paper.get("paperId") or identifier.replace("/", "_")
+    return paper.get("paperId") or _stem_of(identifier)
+
+
+def _stem_of(identifier: str) -> str:
+    """Return *identifier* as a file stem: every ``/`` becomes ``_``."""
+    return identifier.replace("/", "_")
+
+
+@dataclass(frozen=True)
+class _Located:
+    """A resolved paper record and the source that served it.
+
+    Attributes:
+        paper: The record.
+        source: ``s2`` or ``openalex``.
+    """
+
+    paper: PaperRecord
+    source: str
+
+
+async def paper_pdf_stems(
+    service: Service, paper: PaperRecord, identifier: str
+) -> list[str]:
+    """Return the stems a paper's PDF may be cached under, the one to store first.
+
+    One paper keeps one file whichever source served its record. An S2
+    record names the file by ``paperId``; a record without one (an
+    OpenAlex record, #943) looks the ``paperId`` up in the alias table,
+    which keeps every identifier S2 has resolved, and names the file by
+    it when known. Otherwise the file is named by the record's DOI,
+    lower-cased, else its arXiv id, else the caller's identifier. Every
+    one of these is probed, so a file stored under another of them is
+    found too.
+
+    Args:
+        service: Domain service, for the alias cache.
+        paper: The resolved record.
+        identifier: The caller's identifier.
+
+    Returns:
+        The candidate stems, without repeats; the first is where a new file
+        is stored.
+    """
+    external = paper.get("externalIds") or {}
+    doi = str(external.get("DOI") or "").lower()
+    arxiv = str(external.get("ArXiv") or "")
+    named = [f"DOI:{doi}" if doi else "", f"ARXIV:{arxiv}" if arxiv else ""]
+    paper_ids = [paper.get("paperId")]
+    for raw in (identifier, *named):
+        if raw:
+            paper_ids.append(await service.cache.get_alias(raw))
+    stems = [*paper_ids, *(_stem_of(raw) for raw in (*named, identifier))]
+    return list(dict.fromkeys(stem for stem in stems if stem))
 
 
 @dataclass(frozen=True)
@@ -368,19 +424,20 @@ def _library_keys(paper: PaperRecord, identifier: str) -> list[str]:
 
 
 async def _ensure_paper_pdf(
-    service: Service, paper: PaperRecord, identifier: str, library: LibraryCopies
+    service: Service, located: _Located, identifier: str, library: LibraryCopies
 ) -> _PaperPdf | dict[str, Any]:
     """Find a resolved paper's PDF and make sure the file is on disk.
 
     Looks in the cache, then the personal library, then downloads: the
-    Semantic Scholar open-access URL, then each alternative source, stopping
+    open-access URL of the source that served the record, then each
+    alternative source, stopping
     at the first response that is a PDF.
 
     Args:
         service: Domain service, for the cache directory and contact email.
-        paper: The resolved Semantic Scholar paper record.
-        identifier: The caller's identifier, used to name the file when the
-            record carries no ``paperId`` and to look the paper up in the
+        located: The resolved paper record and the source that served it.
+        identifier: The caller's identifier, used to name the file
+            (:func:`paper_pdf_stems`) and to look the paper up in the
             library.
         library: This call's view of the personal library.
 
@@ -393,11 +450,17 @@ async def _ensure_paper_pdf(
         failure after one or more downloads reports the last source tried in
         ``error`` and ``pdf_source``, and every source in ``attempts``.
     """
+    paper = located.paper
     pdf_dir = service.config.cache_dir / "pdfs"
-    path = pdf_dir / f"{_paper_pdf_stem(paper, identifier)}.pdf"
-    if await asyncio.to_thread(_cached_pdf_is_valid, path):
-        logger.info("pdf_already_exists path=%s", path)
-        return _PaperPdf(path, "cache", paper)
+    paths = [
+        pdf_dir / f"{stem}.pdf"
+        for stem in await paper_pdf_stems(service, paper, identifier)
+    ]
+    for cached in paths:
+        if await asyncio.to_thread(_cached_pdf_is_valid, cached):
+            logger.info("pdf_already_exists path=%s", cached)
+            return _PaperPdf(cached, "cache", paper)
+    path = paths[0]
     copy = await library.find(_library_keys(paper, identifier))
     if copy is not None:
         logger.info(
@@ -407,7 +470,7 @@ async def _ensure_paper_pdf(
     attempts: list[dict[str, Any]] = []
     async with (
         httpx.AsyncClient(timeout=120.0) as client,
-        aclosing(_pdf_candidates(service, paper, client)) as candidates,
+        aclosing(_pdf_candidates(service, located, client)) as candidates,
     ):
         async for candidate in candidates:
             outcome = await _download_pdf(
@@ -428,21 +491,6 @@ async def _ensure_paper_pdf(
                 return _PaperPdf(path, candidate.source, paper)
             attempts.append(outcome)
     return _with_access_links(service, paper, _no_pdf_payload(paper, attempts))
-
-
-def _s2_failure_payload(exc: httpx.HTTPStatusError, identifier: str) -> dict[str, Any]:
-    """Build the error mapping for a paper Semantic Scholar did not resolve.
-
-    Args:
-        exc: The error the Semantic Scholar client raised.
-        identifier: The caller's identifier.
-
-    Returns:
-        ``not_found`` for a 404, else the generic upstream error.
-    """
-    if exc.response.status_code == 404:
-        return {"error": "not_found", "identifier": identifier}
-    return s2_error_payload(exc)
 
 
 # How long a call that already holds the library copy lets the Semantic
@@ -562,7 +610,8 @@ async def _locate_paper_pdf(service: Service, identifier: str) -> _PaperPdf | _N
     Semantic Scholar is asked. A match is served from the library unless the
     paper's PDF is already in the cache, and serves even when Semantic
     Scholar cannot resolve the identifier. Without a match, the paper is
-    resolved as before and the library is looked up again by the record's
+    resolved along the ``paper.lookup`` route, so OpenAlex answers while
+    S2 is held (#943), and the library is looked up again by the record's
     DOI and arXiv identifier.
 
     Args:
@@ -578,16 +627,18 @@ async def _locate_paper_pdf(service: Service, identifier: str) -> _PaperPdf | _N
         resolved = await _library_answer(service, identifier, held)
         if isinstance(resolved, _PaperPdf):
             return resolved
-        paper = resolved
+        located = _Located(resolved, "s2")
     else:
-        try:
-            paper = await resolve_paper(service.cache, service.s2.get_paper, identifier)
-        except httpx.HTTPStatusError as exc:
-            return _NoPdf(None, _s2_failure_payload(exc, identifier))
-    fetched = await _ensure_paper_pdf(service, paper, identifier, library)
+        request = Request(identifier, input_kind(identifier), PAPER_RECORD_FIELDS)
+        result = await service.registry.ask(PAPER_LOOKUP, request)
+        if result.answered is None:
+            return _NoPdf(None, result.error_payload(identifier))
+        record = cast("PaperRecord", result.answered.record)
+        located = _Located(record, result.answered.provider)
+    fetched = await _ensure_paper_pdf(service, located, identifier, library)
     if isinstance(fetched, _PaperPdf):
         return fetched
-    return _NoPdf(paper, fetched)
+    return _NoPdf(located.paper, fetched)
 
 
 def _no_pdf_payload(
@@ -626,7 +677,9 @@ async def fetch_paper_pdf(
     """Download the PDF of a paper.
 
     Looks first in this server's cache and in the operator's personal
-    library, then tries the Semantic Scholar open-access URL. When that is
+    library, then tries the open-access URL of the record Semantic Scholar
+    or OpenAlex returned; OpenAlex resolves a DOI, arXiv ID, PMID or PMCID
+    while Semantic Scholar is throttled or lacks the paper. When that URL is
     missing, fails or serves something other than a PDF, it tries
     alternative sources, one after another: ArXiv (from ``externalIds``), PubMed
     Central, and Unpaywall (by DOI, requires ``SCHOLAR_MCP_CONTACT_EMAIL``).
@@ -649,7 +702,7 @@ async def fetch_paper_pdf(
     Returns:
         ``{"path": "...", "source": "..."}`` on success, or a
         structured error dict. The ``source`` field indicates where the
-        PDF was obtained (``cache``, ``library``, ``s2_oa``, ``arxiv``,
+        PDF was obtained (``cache``, ``library``, ``s2_oa``, ``openalex_oa``, ``arxiv``,
         ``pmc``, ``unpaywall``). A library copy adds ``citekey``, and
         ``library_entry`` (the entry's citation key, entry type, title, authors,
         year and identifiers) when Semantic Scholar did not resolve the
@@ -898,7 +951,9 @@ async def fetch_and_convert(
     """Resolve a paper, download its PDF, and convert to Markdown.
 
     Looks first in this server's cache and in the operator's personal
-    library, then tries the Semantic Scholar open-access URL, then
+    library, then tries the open-access URL of the record Semantic Scholar
+    or OpenAlex returned (OpenAlex resolves a DOI, arXiv ID, PMID or PMCID
+    while Semantic Scholar is throttled or lacks the paper), then
     alternative sources (ArXiv, PubMed Central, Unpaywall) until one serves
     a PDF; a failure lists every source tried under ``attempts``. Each stage
     fails gracefully: metadata is always returned if the paper resolves,
@@ -951,7 +1006,7 @@ async def fetch_and_convert(
     Returns:
         ``metadata`` and ``markdown`` on full success, or ``metadata``
         plus an ``error`` key if a stage fails. ``pdf_source`` names where
-        the PDF came from (``cache``, ``library``, ``s2_oa``, ``arxiv``,
+        the PDF came from (``cache``, ``library``, ``s2_oa``, ``openalex_oa``, ``arxiv``,
         ``pmc``, ``unpaywall``). A library copy adds ``citekey``; when
         Semantic Scholar did not resolve the identifier or could not be
         reached, ``library_entry`` (the entry's citation key, entry type, title,

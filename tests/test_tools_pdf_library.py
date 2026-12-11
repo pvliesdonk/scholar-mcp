@@ -475,6 +475,8 @@ async def test_document_no_longer_a_pdf_falls_through(
 
     with respx.mock() as router:
         router.get(**_PAPER_ROUTE).mock(return_value=httpx.Response(404))
+        # OpenAlex follows S2 on the paper.lookup route (#943).
+        router.get(host="api.openalex.org").mock(return_value=httpx.Response(404))
         data = await _call(
             pdf_app(library_service, slow_jobs), "fetch_paper_pdf", _SMITH_DOI
         )
@@ -495,6 +497,8 @@ async def test_entry_without_a_pdf_is_passed_over_quietly(
     caplog.set_level(logging.INFO, logger="scholar_mcp._library_copies")
     with respx.mock() as router:
         router.get(**_PAPER_ROUTE).mock(return_value=httpx.Response(404))
+        # OpenAlex follows S2 on the paper.lookup route (#943).
+        router.get(host="api.openalex.org").mock(return_value=httpx.Response(404))
         data = await _call(
             pdf_app(library_service, slow_jobs),
             "fetch_paper_pdf",
@@ -638,6 +642,8 @@ async def test_fetch_and_convert_not_found_without_library_copy(
     """An identifier the library does not hold keeps the old not_found."""
     with respx.mock() as router:
         router.get(**_PAPER_ROUTE).mock(return_value=httpx.Response(404))
+        # OpenAlex follows S2 on the paper.lookup route (#943).
+        router.get(host="api.openalex.org").mock(return_value=httpx.Response(404))
         data = await _call(
             pdf_app(library_service, slow_jobs), "fetch_and_convert", "10.9999/absent"
         )

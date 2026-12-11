@@ -19,7 +19,9 @@ These tools are hidden when `SCHOLAR_MCP_READ_ONLY=true` (the default). All but 
 Download the PDF of a paper.
 
 Looks first in this server's cache and in the operator's personal
-library, then tries the Semantic Scholar open-access URL. When that is
+library, then tries the open-access URL of the record Semantic Scholar
+or OpenAlex returned; OpenAlex resolves a DOI, arXiv ID, PMID or PMCID
+while Semantic Scholar is throttled or lacks the paper. When that URL is
 missing, fails or serves something other than a PDF, it tries
 alternative sources, one after another: ArXiv (from ``externalIds``), PubMed
 Central, and Unpaywall (by DOI, requires ``SCHOLAR_MCP_CONTACT_EMAIL``).
@@ -46,7 +48,7 @@ Draws on the shared Semantic Scholar rate budget.
 
 ``{"path": "...", "source": "..."}`` on success, or a
 structured error dict. The ``source`` field indicates where the
-PDF was obtained (``cache``, ``library``, ``s2_oa``, ``arxiv``,
+PDF was obtained (``cache``, ``library``, ``s2_oa``, ``openalex_oa``, ``arxiv``,
 ``pmc``, ``unpaywall``). A library copy adds ``citekey``, and
 ``library_entry`` (the entry's citation key, entry type, title, authors,
 year and identifiers) when Semantic Scholar did not resolve the
@@ -136,7 +138,9 @@ Requires `SCHOLAR_MCP_DOCLING_URL` to be set. VLM enrichment also requires `SCHO
 Resolve a paper, download its PDF, and convert to Markdown.
 
 Looks first in this server's cache and in the operator's personal
-library, then tries the Semantic Scholar open-access URL, then
+library, then tries the open-access URL of the record Semantic Scholar
+or OpenAlex returned (OpenAlex resolves a DOI, arXiv ID, PMID or PMCID
+while Semantic Scholar is throttled or lacks the paper), then
 alternative sources (ArXiv, PubMed Central, Unpaywall) until one serves
 a PDF; a failure lists every source tried under ``attempts``. Each stage
 fails gracefully: metadata is always returned if the paper resolves,
@@ -182,7 +186,7 @@ Draws on the shared Semantic Scholar rate budget.
 
 ``metadata`` and ``markdown`` on full success, or ``metadata``
 plus an ``error`` key if a stage fails. ``pdf_source`` names where
-the PDF came from (``cache``, ``library``, ``s2_oa``, ``arxiv``,
+the PDF came from (``cache``, ``library``, ``s2_oa``, ``openalex_oa``, ``arxiv``,
 ``pmc``, ``unpaywall``). A library copy adds ``citekey``; when
 Semantic Scholar did not resolve the identifier or could not be
 reached, ``library_entry`` (the entry's citation key, entry type, title,
