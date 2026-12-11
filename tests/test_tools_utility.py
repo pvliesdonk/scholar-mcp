@@ -27,7 +27,13 @@ from scholar_mcp._tools_utility import enrich_paper, register_utility_tools
 from scholar_mcp.domain import Service
 from tests.conftest import PlainClient, tasks_server
 from tests.fixtures.mocks import install
-from tests.fixtures.openalex_works import nature_work, nature_work_url
+from tests.fixtures.openalex_works import (
+    ATTENTION_DOI,
+    attention_work,
+    attention_work_url,
+    nature_work,
+    nature_work_url,
+)
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 OA_BASE = "https://api.openalex.org"
@@ -286,7 +292,10 @@ async def test_enrich_paper_doi_prefix(mcp: FastMCP) -> None:
 
 
 async def test_enrich_paper_s2_http_error(mcp: FastMCP) -> None:
-    """enrich_paper returns not_found when S2 get_paper raises HTTPStatusError."""
+    """A 5xx from S2 is an upstream error, not a missing paper (#945).
+
+    ``badid`` is a kind only S2 resolves, so S2 is the route's only provider.
+    """
     with respx.mock:
         respx.get(f"{S2_BASE}/paper/badid").mock(
             return_value=httpx.Response(500, text="Server Error")
@@ -297,8 +306,44 @@ async def test_enrich_paper_s2_http_error(mcp: FastMCP) -> None:
                 {"identifier": "badid", "fields": ["oa_status"]},
             )
     data = json.loads(result.content[0].text)
-    assert data["error"] == "not_found"
-    assert data["identifier"] == "badid"
+    assert data["error"] == "upstream_error"
+    assert data["retryable"] is True
+
+
+async def test_enrich_paper_resolves_an_arxiv_id_while_s2_is_held(
+    service: Service,
+) -> None:
+    """#945: with S2 cooling down, OpenAlex resolves the id to its DOI."""
+    service.s2.limiter.cooldown(60)
+    work = {**attention_work(), "open_access": {"is_oa": True, "oa_status": "green"}}
+    with respx.mock(assert_all_called=False) as router:
+        s2 = router.route(host="api.semanticscholar.org")
+        router.get(attention_work_url()).mock(
+            return_value=httpx.Response(200, json=work)
+        )
+        result = await enrich_paper("arXiv:1706.03762", ["oa_status"], service)
+    assert not s2.called
+    assert result["doi"] == ATTENTION_DOI
+    assert result["oa_status"] == "green"
+
+
+async def test_enrich_paper_takes_a_bare_doi_without_a_lookup(
+    service: Service,
+) -> None:
+    """#945: a DOI is the enrichment key already, so no provider is asked."""
+    with respx.mock(assert_all_called=False) as router:
+        s2 = router.route(host="api.semanticscholar.org")
+        enrich = router.get(nature_work_url()).mock(
+            return_value=httpx.Response(200, json=nature_work())
+        )
+        result = await enrich_paper(
+            nature_work()["doi"].removeprefix("https://doi.org/"),
+            ["oa_status"],
+            service,
+        )
+    assert not s2.called
+    assert enrich.call_count == 1
+    assert "error" not in result
 
 
 async def test_enrich_paper_no_doi(mcp: FastMCP) -> None:
@@ -924,11 +969,10 @@ async def test_enrich_paper_direct_call_reports_exhausted_429(
         result = await enrich_paper("p1", ["oa_status"], service)
 
     assert route.call_count == 4
-    assert result == {
-        "error": "rate_limited",
-        "identifier": "p1",
-        "retryable": True,
-    }
+    assert result["error"] == "rate_limited"
+    assert result["identifier"] == "p1"
+    assert result["retryable"] is True
+    assert result["source"] == "s2"
 
 
 # ---------------------------------------------------------------------------
