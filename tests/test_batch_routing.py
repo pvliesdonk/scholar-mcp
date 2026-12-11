@@ -37,6 +37,7 @@ from tests.fixtures.openalex_works import (
     nature_work_url,
 )
 from tests.fixtures.routes import s2_first
+from tests.fixtures.s2_hold import s2_held
 
 S2_BATCH = "https://api.semanticscholar.org/graph/v1/paper/batch"
 BOTH = [f"DOI:{NATURE_DOI}", f"DOI:{ATTENTION_DOI}"]
@@ -200,11 +201,12 @@ async def test_s2_server_error_sends_dois_to_openalex(app: FastMCP) -> None:
 async def _deferred_batch(
     app: FastMCP, service: Service, jobs: Jobs, identifiers: list[str]
 ) -> list[dict[str, Any]]:
-    """Call batch_resolve with S2 briefly cooling down; return the job's results."""
+    """Call batch_resolve while S2 cools down; return the job's results."""
     async with PlainClient(app) as client:
-        # Started once connected, so the session setup cannot outlast it.
-        service.s2.limiter.cooldown(0.2)
-        result = await client.call_tool("batch_resolve", {"identifiers": identifiers})
+        with s2_held(service):
+            result = await client.call_tool(
+                "batch_resolve", {"identifiers": identifiers}
+            )
     handle = json.loads(result.content[0].text)
     assert "job_id" in handle
     while True:

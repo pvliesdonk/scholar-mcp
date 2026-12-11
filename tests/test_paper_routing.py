@@ -46,6 +46,7 @@ from tests.fixtures.openalex_works import (
     nature_work_url,
 )
 from tests.fixtures.routes import s2_first
+from tests.fixtures.s2_hold import s2_held
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 S2_DOI_URL = f"{S2_BASE}/paper/DOI:{NATURE_DOI}"
@@ -229,9 +230,8 @@ async def test_identifier_only_s2_resolves_still_waits_and_defers(
             return_value=httpx.Response(200, json={"paperId": "x1", "title": "Later"})
         )
         async with PlainClient(app) as client:
-            # Started once connected, so the session setup cannot outlast it.
-            service.s2.limiter.cooldown(0.2)
-            result = await client.call_tool("get_paper", {"identifier": "x1"})
+            with s2_held(service):
+                result = await client.call_tool("get_paper", {"identifier": "x1"})
         handle = json.loads(result.content[0].text)
         assert "job_id" in handle
         while True:
