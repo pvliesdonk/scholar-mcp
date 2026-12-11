@@ -243,3 +243,26 @@ async def test_a_429_without_retry_after_holds_crossref_a_minute(
 
 def test_a_crossref_work_without_a_title_list_has_no_title() -> None:
     assert crossref_work_to_paper({"title": "bare"}, "title") == {"title": None}
+
+
+async def test_a_hit_without_an_s2_id_keeps_its_doi(service: Service) -> None:
+    """A CrossRef or OpenAlex candidate stays something get_paper can look up."""
+    route(service, "paper.search.known_item=crossref")
+    with respx.mock() as router:
+        router.get(CROSSREF_WORKS).mock(return_value=_crossref_items(_CROSSREF_WORK))
+        result = await match_known_item(service, TITLE)
+    assert result.answered is not None
+    assert result.answered.record["paperId"] is None
+    assert result.answered.record["externalIds"] == {"DOI": "10.1109/CVPR.2017.195"}
+
+
+async def test_an_unreadable_openalex_answer_is_a_refusal(service: Service) -> None:
+    route(service, "paper.search.known_item=openalex")
+    with respx.mock() as router:
+        router.get(f"{OA_BASE}/works").mock(
+            return_value=httpx.Response(200, json={"oops": 1})
+        )
+        result = await match_known_item(service, TITLE)
+    assert result.answered is None
+    assert result.refusals[0].payload["error"] == "upstream_error"
+    assert result.refusals[0].payload["retryable"] is True

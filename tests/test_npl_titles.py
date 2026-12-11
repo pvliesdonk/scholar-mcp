@@ -195,6 +195,17 @@ async def test_lookups_stop_once_no_source_can_answer(
     )
 
 
+async def test_an_unexpected_failure_leaves_the_rest_unresolved(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    entries: list[dict[str, Any]] = [{"raw": _GERMAN}, {"raw": _SHORT}]
+    match = AsyncMock(side_effect=RuntimeError("boom"))
+    await attach_title_candidates(entries, match, "EP.1.A1")
+    assert match.await_count == 1
+    assert all("candidate" not in e for e in entries)
+    assert "npl_title_match_failed patent=EP.1.A1" in caplog.messages
+
+
 async def test_a_title_no_source_holds_moves_on_to_the_next() -> None:
     entries: list[dict[str, Any]] = [{"raw": _SHORT}, {"raw": _GERMAN}]
     match = _match(_NONE_HOLD_IT, _found(_XCEPTION, "crossref"))

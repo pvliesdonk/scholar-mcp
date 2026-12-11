@@ -297,6 +297,17 @@ _OPENALEX_UNREACHABLE: dict[str, Any] = {
 }
 
 
+_OPENALEX_UNREADABLE: dict[str, Any] = {
+    "error": "upstream_error",
+    "source": "openalex",
+    "status": None,
+    "retryable": True,
+    "detail": (
+        "OpenAlex answered in a form the server could not read; retry this call later."
+    ),
+}
+
+
 def _openalex_status_payload(status: int) -> dict[str, Any]:
     """Return the refusal for an OpenAlex error status other than 403 or 429.
 
@@ -411,6 +422,13 @@ class OpenAlexPaperProvider(Provider):
             return openalex_refusal(
                 exc, request.identifier, operation=capability.operation
             )
+        except (KeyError, ValueError) as exc:
+            logger.warning(
+                "openalex_unreadable operation=%s detail=%s",
+                capability.operation,
+                type(exc).__name__,
+            )
+            return Refused(self.name, dict(_OPENALEX_UNREADABLE))
         if record is None:
             return Absent(self.name)
         return Answered(self.name, record)
@@ -785,6 +803,11 @@ def _s2_batch_refusal(
     return Refused(S2PaperProvider.name, _unasked(503))
 
 
+#: A known-item hit's fields: the DOI keeps a CrossRef or OpenAlex hit,
+#: which has no S2 ``paperId``, something a caller can look up.
+_KNOWN_ITEM_FIELDS = FIELD_SETS["compact"] + ",externalIds"
+
+
 async def match_known_item(service: Service, title: str) -> RouteResult:
     """Find the one paper *title* names, along the known-item route (#951).
 
@@ -798,10 +821,11 @@ async def match_known_item(service: Service, title: str) -> RouteResult:
 
     Returns:
         The route's result; an answer is shaped to the ``compact`` field set
-        and names its ``source``.
+        plus ``externalIds``, so a hit without an S2 ``paperId`` still names
+        its DOI, and names its ``source``.
     """
     return await service.registry.ask(
-        PAPER_KNOWN_ITEM, Request(title, TITLE, FIELD_SETS["compact"])
+        PAPER_KNOWN_ITEM, Request(title, TITLE, _KNOWN_ITEM_FIELDS)
     )
 
 

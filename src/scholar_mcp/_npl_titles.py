@@ -269,7 +269,14 @@ async def attach_title_candidates(
             logger.info("npl_title_match_capped patent=%s", patent_id)
             return
         looked_up += 1
-        result = await match(title)
+        try:
+            result = await match(title)
+        except Exception:
+            # Best-effort like the DOI batch: a source failing in a way its
+            # provider does not read leaves the remaining references as they
+            # are rather than failing the call.
+            logger.warning("npl_title_match_failed patent=%s", patent_id, exc_info=True)
+            return
         if result.answered is None:
             if len(result.refusals) == len(result.consulted):
                 # Every source refused or was held: the next title would fare

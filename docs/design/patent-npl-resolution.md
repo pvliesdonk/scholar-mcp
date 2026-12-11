@@ -122,7 +122,8 @@ hit is therefore never `paper`:
 
 - It is added as `candidate`, with `confidence: "unconfirmed"` and
   `match: "title"`; the candidate's `source` names who matched it. A
-  CrossRef or OpenAlex candidate has a null `paperId`. Agents read that as a lead to check, and an agent that
+  CrossRef or OpenAlex candidate has a null `paperId`, so every candidate
+  carries `externalIds`, whose DOI an agent passes to `get_paper`. Agents read that as a lead to check, and an agent that
   reads only `paper` never cites a guess.
 - The title is the quoted one when the citation quotes it, else the text
   after the author list (`AUTHORS: Title.`), else after a bracketed year
