@@ -699,7 +699,15 @@ the thin vertical one that proves the routing rule against #920's Done when.
    and none waits, S2 included, as before; S2's `waits` makes it the last
    asked when the others are held, which for this capability still means
    one request.
-10. **Topical and filtered search** through OpenAlex (two slices).
+10. **Topical and filtered search** through OpenAlex (two slices). Topical
+    is built (#952: `paper.search.topical`, the `_search` of S2 and of
+    OpenAlex in `_paper_providers.py`). OpenAlex runs `search` with the year
+    and citation bounds as a `publication_year` and `cited_by_count` filter,
+    one request of `offset + limit` works cut to the page; a venue or
+    field-of-study filter, or a page past `OPENALEX_SEARCH_WINDOW` (100, the
+    documented `per_page` maximum), is input kind `query.s2`, which only S2
+    serves, so S2 is the last provider and waits. An empty S2 page is an
+    answer, not absence, so a search with no hits spends no credits.
 11. **References and citing works** from OpenAlex for papers S2 lacks
     (two slices).
 12. **Authors** from OpenAlex.

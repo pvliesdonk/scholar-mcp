@@ -90,6 +90,14 @@ def test_crossref_serves_only_known_item_search() -> None:
     ] == ("crossref",)
     with pytest.raises(ValueError, match=re.escape("'crossref' does not serve")):
         paper_routes("paper.lookup=crossref", **_UNKEYED)
+    with pytest.raises(ValueError, match=re.escape("'crossref' does not serve")):
+        paper_routes("paper.search.topical=crossref", **_UNKEYED)
+
+
+def test_a_topical_route_can_be_named() -> None:
+    """#952: OpenAlex may be put on a keyless relevance route by hand."""
+    routes = paper_routes("paper.search.topical=s2,openalex", **_UNKEYED)
+    assert routes["paper.search.topical"] == ("s2", "openalex")
 
 
 @pytest.mark.parametrize("text", [None, "", " ; "])

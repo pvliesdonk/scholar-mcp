@@ -26,7 +26,7 @@ Nothing here names papers: record kinds declare their own providers.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 if TYPE_CHECKING:
@@ -62,14 +62,17 @@ class Request:
     """What a route is asked.
 
     Attributes:
-        identifier: The identifier as the caller passed it.
+        identifier: The identifier, title or query as the caller passed it.
         input_kind: What kind of identifier it is (``doi``, ``arxiv``, ...).
         fields: The field set the record is shaped to.
+        options: What else the capability takes, such as a search's
+            filters and page; empty for a lookup.
     """
 
     identifier: str
     input_kind: str
     fields: str
+    options: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

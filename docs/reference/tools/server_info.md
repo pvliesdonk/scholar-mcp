@@ -63,7 +63,8 @@ Besides the version fields, the response carries four blocks about this deployme
     "routes": {
       "paper.lookup": ["openalex", "s2"],
       "paper.lookup.batch": ["openalex", "s2"],
-      "paper.search.known_item": ["crossref"]
+      "paper.search.known_item": ["crossref"],
+      "paper.search.topical": ["s2"]
     },
     "health": {
       "s2": {"keyed": false, "cooling_down_s": 0.0, "failing_s": 0.0},
@@ -87,7 +88,7 @@ Besides the version fields, the response carries four blocks about this deployme
     - library: `configured` is true when `SCHOLAR_MCP_LIBRARY_BIB` is set. `entries` counts the entries the server last read from the `.bib` file. It is `null` until a tool first reads the library, because the report never loads the file itself, and 0 when the file could not be read.
 
 - `providers` says which sources answer a paper lookup, and how healthy each is:
-    - `routes` lists, per capability, the sources asked in order: `paper.lookup` for one paper, `paper.lookup.batch` for many, `paper.search.known_item` for matching a cited title. `SCHOLAR_MCP_ROUTES` changes them; see [Choosing which source answers](../../use/enrichment.md#choosing-which-source-answers).
+    - `routes` lists, per capability, the sources asked in order: `paper.lookup` for one paper, `paper.lookup.batch` for many, `paper.search.known_item` for matching a cited title, `paper.search.topical` for a relevance search. `SCHOLAR_MCP_ROUTES` changes them; see [Choosing which source answers](../../use/enrichment.md#choosing-which-source-answers).
     - `health` says whether each source has a key (`keyed`). For Semantic Scholar it also gives the seconds it is still skipped after throttling (`cooling_down_s`) or after failing to answer (`failing_s`); 0 means it is asked. The two are `null` until the server has started serving. For OpenAlex it gives the credits left today, the prepaid balance included (`credits_left`), and the seconds each kind of call is still held back after OpenAlex refused one (`cooling_down_s`): `free` for a lookup of one paper, `list` for a batch, `search` for a search. `credits_left` is `null` until OpenAlex has answered a request, and again after its daily reset at midnight UTC. CrossRef needs no key and is not listed. A paper with `source: "openalex"` came from OpenAlex because it is first in the route, or because Semantic Scholar was skipped, refused or lacked the paper.
 
 `sources` is computed on each call from the tools a client can see, the same listing `deployment` and the served skills' gating read, so a tool removed by `SCHOLAR_MCP_TOOLS_DENY` shows up here as well.

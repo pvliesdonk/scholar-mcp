@@ -311,6 +311,27 @@ class OpenAlexClient:
         results = r.json()["results"]
         return results[0] if results else None
 
+    async def search_works(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Run one search over works (10 credits), returning the page as sent.
+
+        The budget holds it back under the search reserve (#950).
+
+        Args:
+            params: The query parameters: a ``search`` or scoped search,
+                and any ``filter``, ``sort``, ``per_page`` and ``page``.
+
+        Returns:
+            OpenAlex's answer: ``results`` and ``meta`` (``count``).
+
+        Raises:
+            OpenAlexRefusedError: OpenAlex rejected the key (403) or throttled
+                the request (429), or the budget held it back.
+            httpx.HTTPStatusError: OpenAlex answered with another error status.
+        """
+        r = await self._get("/works", "search", "works_search", params=params)
+        r.raise_for_status()
+        return r.json()  # type: ignore[no-any-return]  # httpx returns Any
+
 
 # URI prefixes OpenAlex puts on the external IDs it lists under ``ids``.
 _ID_PREFIXES = (
