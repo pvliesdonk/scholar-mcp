@@ -18,6 +18,7 @@ from ._access_links import build_access_links, parse_access_link_templates
 from ._library_copies import mark_record
 from ._paper_providers import PAPER_LOOKUP, input_kind
 from ._providers import Request
+from ._s2_augmenter import augment_from_s2
 from ._s2_client import (
     FIELD_SETS,
     PAPER_RECORD_FIELDS,
@@ -377,8 +378,9 @@ async def get_paper(
     Scholar does not hold it, is throttled or fails, without waiting for
     Semantic Scholar; an OpenAlex work ID is answered from OpenAlex. Every record
     names the source that served it in ``source``, ``"s2"`` or
-    ``"openalex"``; an OpenAlex record has the same shape with a null
-    ``paperId`` and ``tldr``.
+    ``"openalex"``; an OpenAlex record has the same shape, with Semantic
+    Scholar's ``paperId``, ``tldr`` and ``fieldsOfStudy`` when it can supply
+    them, and null otherwise.
 
     Draws on the shared Semantic Scholar rate budget.
 
@@ -410,6 +412,7 @@ async def get_paper(
         result = await service.registry.ask(PAPER_LOOKUP, request)
         if result.answered is None:
             return result.error_payload(identifier)
+        await augment_from_s2([result], PAPER_RECORD_FIELDS, service)
         paper, source = result.answered.record, result.answered.provider
 
     await service.enrichment.enrich([paper], service, tags=frozenset({"papers"}))

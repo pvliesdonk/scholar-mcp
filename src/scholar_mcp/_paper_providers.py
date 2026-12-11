@@ -47,6 +47,7 @@ from ._providers import (
     RouteResult,
 )
 from ._rate_limiter import RateLimitedError
+from ._s2_augmenter import augment_from_s2
 from ._s2_client import s2_error_payload, s2_status_payload
 
 if TYPE_CHECKING:
@@ -351,7 +352,9 @@ async def lookup_batch(
         i: _openalex_outcome(entry, identifiers[i], logged)
         for i, entry in zip(left, entries, strict=True)
     }
-    return [_route_result(s2.get(i), openalex.get(i)) for i in range(len(kinds))]
+    results = [_route_result(s2.get(i), openalex.get(i)) for i in range(len(kinds))]
+    await augment_from_s2(results, fields, service)
+    return results
 
 
 def _openalex_outcome(entry: BatchEntry, identifier: str, logged: set[int]) -> Outcome:
@@ -372,11 +375,14 @@ def _openalex_outcome(entry: BatchEntry, identifier: str, logged: set[int]) -> O
 
 def _route_result(*outcomes: Outcome | None) -> RouteResult:
     """Combine one entry's outcomes, in route order, as the registry would."""
+    consulted: list[str] = []
     for outcome in outcomes:
         if isinstance(outcome, Answered):
-            return RouteResult(outcome, ())
+            return RouteResult(outcome, (), tuple(consulted))
+        if outcome is not None:
+            consulted.append(outcome.provider)
     refusals = tuple(o for o in outcomes if isinstance(o, Refused))
-    return RouteResult(None, refusals)
+    return RouteResult(None, refusals, tuple(consulted))
 
 
 async def _s2_batch(

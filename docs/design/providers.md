@@ -453,24 +453,38 @@ moves, it keeps today's S2 path and behaviour.
   route skipped it.
 - An enricher never runs on its own provider's record: an OpenAlex-served
   record skips `OpenAlexEnricher`.
-- **A new S2 augmenter** covers `paper.tldr` (decision 3). On an
-  OpenAlex-served record with a DOI, it asks S2 for `paperId`, `tldr` and
-  `fieldsOfStudy` by `DOI:`, and fills them in. It is best-effort by
-  construction:
-  - it is skipped, without a request, while S2's limiter is cooling down;
+- **The S2 augmenter** (#948, built: `_s2_augmenter.py`) covers
+  `paper.tldr` (decision 3). On an OpenAlex-served record with a DOI, it asks
+  S2 for `paperId`, `tldr` and `fieldsOfStudy` by `DOI:`, and fills in those
+  of the requested field set that the record leaves empty. It is best-effort
+  by construction:
+  - it runs only when the route neither asked nor skipped S2
+    (`RouteResult.consulted`), so a lookup S2 already refused or lacked is
+    not asked again;
+  - it reads the alias and paper cache first, and is skipped, without a
+    request, while S2 cools down or is on its failure hold;
   - it asks once, with no retry (`retry=False`), and a 429 only starts the
     shared cooldown;
   - it runs outside the tool's S2 retry context, so a throttle never turns
     the call into a background job. `_bounded_record` in `_tools_pdf.py`
     already looks up a record this way **[evidenced]**;
-  - `batch_resolve` and `generate_citations` augment their whole batch with
-    one `/paper/batch` request rather than one request per paper.
+  - `get_paper`, `batch_resolve` and `generate_citations` augment the whole
+    call with one `/paper/batch` request per 500 DOIs rather than one request
+    per paper, and keep what the requests that answered returned;
+  - it waits at most 5 s. The request carries what is left of that bound as
+    its timeout, so an S2 that never answers starts the failure hold as any
+    unanswered request does. Time spent waiting for a turn on the shared
+    rate limit never does: a turn that leaves less than a second is not
+    sent, and one that comes past the bound is abandoned without a hold.
+    A busy but healthy S2 is therefore never held as failing;
+  - the completed record is not written to the paper cache, which holds S2's
+    own records only.
 
   When S2 is skipped, refuses or lacks the paper, the record keeps `tldr`,
-  `fieldsOfStudy` and `paperId` null and is returned at once. The cost: while
-  S2 is healthy, an uncached OpenAlex-served lookup still spends one S2
-  request. That is the same S2 request an S2-first route would make, but it
-  happens after the answer is in hand, so S2 can never delay the answer.
+  `fieldsOfStudy` and `paperId` null and is returned. The cost: while S2 is
+  healthy, an uncached OpenAlex-served lookup still spends one S2 request.
+  That is the same S2 request an S2-first route would make, but it happens
+  after the answer is in hand, so S2 delays the answer by its bound at most.
 
 A record's `source` names the serving provider only; which enrichers added
 fields is not reported, as today.
@@ -541,9 +555,11 @@ the thin vertical one that proves the routing rule against #920's Done when.
    and `get_paper` for a DOI routed through it:
    with S2 cooling down, the DOI is answered from OpenAlex without an S2
    request. Replaces `_openalex_fallback`.
-3. **The S2 augmenter** for `paperId`, `tldr` and `fieldsOfStudy` on
-   OpenAlex-served records. Ships with or right after slice 2, so the default
-   never runs without it.
+3. **The S2 augmenter** (#948, built: `_s2_augmenter.py`) for `paperId`,
+   `tldr` and `fieldsOfStudy` on OpenAlex-served records. While S2 comes
+   first in the route it fills only the records S2 was not asked for (an
+   OpenAlex work id); once OpenAlex comes first (slice 8) it covers every
+   OpenAlex-served record.
 4. **More lookup inputs** (#941, built). OpenAlex lookup by arXiv, PMID,
    PMCID and OpenAlex id, cached without an alias table (see
    [Identity and the cache](#identity-and-the-cache)). S2 takes every kind

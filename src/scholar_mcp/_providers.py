@@ -122,10 +122,14 @@ class RouteResult:
     Attributes:
         answered: The serving provider's answer, or None.
         refusals: Every provider that could not answer, in route order.
+        consulted: Every provider asked or skipped before the route ended,
+            the serving one excluded, so a caller can tell whether a
+            provider already had its chance (#948).
     """
 
     answered: Answered | None
     refusals: tuple[Refused, ...]
+    consulted: tuple[str, ...] = ()
 
     def error_payload(self, identifier: str) -> dict[str, Any]:
         """Return the tool's answer for a route nobody answered.
@@ -194,6 +198,7 @@ class Registry:
         """
         route = self.route(name, request.input_kind)
         refusals: list[Refused] = []
+        consulted: list[str] = []
         for position, (provider, capability) in enumerate(route):
             last = position == len(route) - 1
             # The last provider keeps today's behaviour, waiting included,
@@ -204,10 +209,12 @@ class Registry:
                     "provider_skipped capability=%s provider=%s", name, provider.name
                 )
                 refusals.append(skipped)
+                consulted.append(provider.name)
                 continue
             outcome = await provider.call(capability, request, last=last)
             if isinstance(outcome, Answered):
-                return RouteResult(outcome, tuple(refusals))
+                return RouteResult(outcome, tuple(refusals), tuple(consulted))
             if isinstance(outcome, Refused):
                 refusals.append(outcome)
-        return RouteResult(None, tuple(refusals))
+            consulted.append(provider.name)
+        return RouteResult(None, tuple(refusals), tuple(consulted))

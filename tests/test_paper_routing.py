@@ -269,10 +269,16 @@ async def test_cooling_s2_is_skipped_for_ids_openalex_also_takes(
 async def test_openalex_id_from_a_record_looks_the_work_up_without_s2(
     app: FastMCP,
 ) -> None:
-    """``externalIds.OpenAlex`` round-trips, and S2 is never asked for it."""
+    """``externalIds.OpenAlex`` round-trips, and S2 is never asked to look it up.
+
+    S2 is asked only to fill the record in (#948), which it cannot here.
+    """
     with respx.mock(assert_all_called=False) as router:
         # S2 lacks the paper, so the first answer is OpenAlex's record.
         s2 = router.get(url__startswith=S2_BASE).mock(return_value=httpx.Response(404))
+        augment = router.post(f"{S2_BASE}/paper/batch").mock(
+            return_value=httpx.Response(200, json=[None])
+        )
         router.get(attention_work_url()).mock(
             return_value=httpx.Response(200, json=attention_work())
         )
@@ -289,6 +295,8 @@ async def test_openalex_id_from_a_record_looks_the_work_up_without_s2(
     assert data["title"] == first["title"]
     assert by_id.call_count == 1
     assert not s2.called
+    assert augment.call_count == 1
+    assert data["paperId"] is None
 
 
 async def test_unknown_openalex_id_is_not_found_without_s2(app: FastMCP) -> None:
