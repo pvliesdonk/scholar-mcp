@@ -152,11 +152,23 @@ class S2PaperProvider(Provider):
         ),
     )
 
+    #: Asked as the last provider, S2 waits out a throttle and may defer.
+    waits = True
+
     def __init__(self, service: Service) -> None:
         self._service = service
 
-    def unavailable(self) -> Refused | None:
+    def unavailable(
+        self,
+        capability: Capability,  # noqa: ARG002  # one health for every capability
+    ) -> Refused | None:
         """Refuse without a request while S2 cools down or recently failed.
+
+        S2 keeps one health for every capability: its shared limiter has one
+        cooldown for every request.
+
+        Args:
+            capability: The capability asked; S2's health does not depend on it.
 
         Returns:
             A throttle refusal while the shared cooldown holds, else an
@@ -288,17 +300,24 @@ class OpenAlexPaperProvider(Provider):
     def __init__(self, service: Service) -> None:
         self._service = service
 
-    def unavailable(self) -> Refused | None:
-        """Refuse without a request while OpenAlex's free calls cool down.
+    #: OpenAlex is asked once whatever its position; it never waits.
+    waits = False
+
+    def unavailable(self, capability: Capability) -> Refused | None:
+        """Refuse without a request while the budget holds *capability*'s class.
 
         A lookup is a free call, so only a refusal that cooled every cost
-        class holds it; a spent daily budget or a search limit does not (#950).
+        class holds it; a spent daily budget or a search limit does not
+        (#950). A search is also held while the credits are under the reserve.
+
+        Args:
+            capability: The capability asked, whose cost class is checked.
 
         Returns:
             A throttle refusal with its remaining seconds, or None.
         """
-        wait = self._service.openalex.budget.cooling_down("free")
-        if wait <= 0:
+        wait = self._service.openalex.budget.blocked(capability.cost)
+        if wait is None:
             return None
         return Refused(
             self.name,
@@ -507,7 +526,8 @@ async def _s2_batch(
         return {}
     if not fallback.issuperset(positions):
         return await _s2_batch_waiting(service, identifiers, positions, fields)
-    refusal = S2PaperProvider(service).unavailable()
+    provider = S2PaperProvider(service)
+    refusal = provider.unavailable(provider.capabilities[1])
     if refusal is None:
         try:
             records = await service.s2.batch_resolve(

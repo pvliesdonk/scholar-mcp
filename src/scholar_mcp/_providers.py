@@ -6,12 +6,19 @@ route is the ordered list of providers that serve one capability. Asking a
 route follows one rule (``docs/design/providers.md``, "Routing rule"):
 
 1. keep the providers that accept the request's input kind;
-2. skip, without a request, a provider other than the last whose health
-   says it cannot answer now (an upstream cooling down after a throttle);
+2. skip, without a request, a provider whose health says it cannot answer
+   now (an upstream cooling down after a throttle), unless it is the last
+   one left that can wait;
 3. ask every remaining provider but the last once, and stop at the first
    that answers;
 4. ask the last provider as tools always have, retries and deferral
    included.
+
+The last provider is the last in the route that can answer now or can wait
+out its upstream (#989). A provider that never waits and cannot answer now
+is skipped even at the end of the route, so an earlier provider that can
+wait is asked as the last; when no provider qualifies, the route's own last
+provider is asked, so a route is never ended by health alone.
 
 Nothing here names papers: record kinds declare their own providers.
 """
@@ -103,9 +110,11 @@ class Provider(Protocol):
 
     name: str
     capabilities: tuple[Capability, ...]
+    #: Whether, asked as the last provider, it waits out a throttle.
+    waits: bool
 
-    def unavailable(self) -> Refused | None:
-        """Say, without a request, why the provider cannot answer now."""
+    def unavailable(self, capability: Capability) -> Refused | None:
+        """Say, without a request, why the provider cannot answer *capability* now."""
         ...
 
     async def call(
@@ -213,13 +222,16 @@ class Registry:
             The first answer, or every refusal when none answered.
         """
         route = self.route(name, request.input_kind)
+        health = [provider.unavailable(capability) for provider, capability in route]
+        final = _last_asked(route, health)
         refusals: list[Refused] = []
         consulted: list[str] = []
         for position, (provider, capability) in enumerate(route):
-            last = position == len(route) - 1
+            last = position == final
             # The last provider keeps today's behaviour, waiting included,
             # so a route of one provider is never cut short by its health.
-            skipped = None if last else provider.unavailable()
+            # Every provider after the last asked has a refusal by then.
+            skipped = None if last else health[position]
             if skipped is not None:
                 logger.info(
                     "provider_skipped capability=%s provider=%s", name, provider.name
@@ -234,6 +246,20 @@ class Registry:
                 refusals.append(outcome)
             consulted.append(provider.name)
         return RouteResult(None, tuple(refusals), tuple(consulted))
+
+
+def _last_asked(
+    route: Sequence[tuple[Provider, Capability]], health: Sequence[Refused | None]
+) -> int:
+    """Return the position of the provider asked as the last (routing rule step 4).
+
+    It is the last provider that can answer now or can wait; failing both,
+    the route's own last provider.
+    """
+    for position in range(len(route) - 1, -1, -1):
+        if health[position] is None or route[position][0].waits:
+            return position
+    return len(route) - 1
 
 
 def parse_routes(text: str | None) -> dict[str, tuple[str, ...]]:

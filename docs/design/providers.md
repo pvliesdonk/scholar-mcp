@@ -232,6 +232,16 @@ beside them.
    retry ladder and, through `register_s2_tool`, deferral of the running body
    to a job.
 
+**[evidenced: `_last_asked` in `_providers.py`, #989]** Step 4's "last
+provider" is not positional. It is the last provider in the route that can
+answer now or can wait (`Provider.waits`: S2 yes, OpenAlex no), and health
+is read per capability (`unavailable(capability)`), so OpenAlex can hold
+its search class while its free lookups stay open. A route ending in a held
+OpenAlex, as the search routes do, then asks S2 as the last provider, with
+the retry ladder and deferral, rather than asking S2 once and ending
+`rate_limited` on its first 429. When no provider can answer now or wait,
+the route's own last provider is asked.
+
 **[evidenced: `_providers.py`, #940]** As built, step 2 never skips the
 last provider: a route of one provider must keep today's behaviour, waiting
 included, or an identifier only S2 resolves would answer `rate_limited` at
