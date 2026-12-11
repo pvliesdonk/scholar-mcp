@@ -2395,7 +2395,7 @@
 <p><code>object</code></p>
 <!-- DOMAIN-EXAMPLE-get_server_info-START -->
 <!-- A worked example for this tool; kept across regeneration. -->
-<p>Besides the version fields, the response carries three blocks about this deployment. On the default deployment (read-only, no EPO credentials, no personal library) they read:</p>
+<p>Besides the version fields, the response carries four blocks about this deployment. On the default deployment (read-only, no EPO credentials, no personal library) they read:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
 <span class="w">  </span><span class="nt">"deployment"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="nt">"read_only"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
@@ -2424,18 +2424,37 @@
 <span class="w">    </span><span class="nt">"standards"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"search"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"full_text"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">},</span>
 <span class="w">    </span><span class="nt">"books"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"search"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"full_text"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">},</span>
 <span class="w">    </span><span class="nt">"library"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"configured"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">"entries"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">}</span>
+<span class="w">  </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"providers"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"routes"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"paper.lookup"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"s2"</span><span class="p">,</span><span class="w"> </span><span class="s2">"openalex"</span><span class="p">],</span>
+<span class="w">      </span><span class="nt">"paper.lookup.batch"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"s2"</span><span class="p">,</span><span class="w"> </span><span class="s2">"openalex"</span><span class="p">]</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"health"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"s2"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"keyed"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">"cooling_down_s"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="nt">"failing_s"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.0</span><span class="p">},</span>
+<span class="w">      </span><span class="nt">"openalex"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"keyed"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
 <span class="w">  </span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
 <ul>
 <li><code>deployment</code> says whether the server is read-only and which tags and tools a client cannot see. <code>operator_hidden_tools</code> lists the ones <code>SCHOLAR_MCP_TOOLS_ALLOW</code> or <code>SCHOLAR_MCP_TOOLS_DENY</code> removes.</li>
 <li><code>semantic_scholar</code> reports the health of the Semantic Scholar key; <a href="../../configuration/#semantic-scholar-key-health">Semantic Scholar key health</a> explains each field.</li>
-<li><code>sources</code> says, per kind of source, whether a search tool is exposed (<code>search</code>) and whether a tool that returns the document's text is (<code>full_text</code>):<ul>
+<li>
+<p><code>sources</code> says, per kind of source, whether a search tool is exposed (<code>search</code>) and whether a tool that returns the document's text is (<code>full_text</code>):</p>
+<ul>
 <li>papers: <code>search_papers</code>; full text through <code>fetch_and_convert</code> or <code>convert_pdf_to_markdown</code>, which need <code>SCHOLAR_MCP_READ_ONLY=false</code>.</li>
 <li>patents: <code>search_patents</code>; full text through <code>get_patent</code>. Both need EPO credentials.</li>
 <li>standards: <code>search_standards</code>; full text through <code>get_standard</code>. A standard's text is returned only where its body publishes it or the personal library holds a copy.</li>
 <li>books: <code>search_books</code>; <code>full_text</code> is always false, because <code>get_book_excerpt</code> returns a publisher's summary, not the book.</li>
 <li>library: <code>configured</code> is true when <code>SCHOLAR_MCP_LIBRARY_BIB</code> is set. <code>entries</code> counts the entries the server last read from the <code>.bib</code> file. It is <code>null</code> until a tool first reads the library, because the report never loads the file itself, and 0 when the file could not be read.</li>
+</ul>
+</li>
+<li>
+<p><code>providers</code> says which sources answer a paper lookup, and how healthy each is:</p>
+<ul>
+<li><code>routes</code> lists, per capability, the sources asked in order: <code>paper.lookup</code> for one paper, <code>paper.lookup.batch</code> for many. <code>SCHOLAR_MCP_ROUTES</code> changes them; see <a href="../../../use/enrichment/#choosing-which-source-answers">Choosing which source answers</a>.</li>
+<li><code>health</code> says whether each source has a key (<code>keyed</code>). For Semantic Scholar it also gives the seconds it is still skipped after throttling (<code>cooling_down_s</code>) or after failing to answer (<code>failing_s</code>); 0 means it is asked. The two are <code>null</code> until the server has started serving. A paper with <code>source: "openalex"</code> came from OpenAlex because it is first in the route, or because Semantic Scholar was skipped, refused or lacked the paper.</li>
 </ul>
 </li>
 </ul>

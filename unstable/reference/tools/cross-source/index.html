@@ -2411,12 +2411,15 @@
 <h2 id="batch_resolve"><code>batch_resolve</code><a class="headerlink" href="#batch_resolve" title="Permanent link">&para;</a></h2>
 <p><strong>Batch Resolve Identifiers.</strong> Read-only. Reaches outside the server.</p>
 <p>Resolve a list of paper, patent, or book identifiers to full records.</p>
-<p>Papers resolve through Semantic Scholar, or through OpenAlex when
-Semantic Scholar lacks the paper or cannot answer now; OpenAlex takes a
-DOI, arXiv ID, PMID or PMCID, and alone answers an OpenAlex work ID.
+<p>Papers resolve through OpenAlex or Semantic Scholar, each answering what
+the other lacks or cannot answer now. A DOI, arXiv ID, PMID or PMCID
+goes to either, a Semantic Scholar paper ID to Semantic Scholar alone,
+and an OpenAlex work ID to OpenAlex alone.
 Each paper entry names its <code>source</code>, <code>"s2"</code> or
 <code>"openalex"</code>; an OpenAlex paper has the same keys as an S2 one for the
-requested <code>fields</code>, with <code>paperId</code> null.
+requested <code>fields</code>, with Semantic Scholar's <code>paperId</code> (and, for
+<code>full</code>, <code>tldr</code> and <code>fieldsOfStudy</code>) when it can supply them, and
+null otherwise.
 Patent numbers (such as <code>EP1234567A1</code>) are auto-detected and resolved via
 the EPO OPS API when configured. ISBNs (prefixed <code>ISBN:</code>) are
 resolved via Open Library.</p>
@@ -2477,8 +2480,10 @@ record has no such key.</p>
 <h2 id="enrich_paper"><code>enrich_paper</code><a class="headerlink" href="#enrich_paper" title="Permanent link">&para;</a></h2>
 <p><strong>Enrich Paper.</strong> Read-only. Reaches outside the server.</p>
 <p>Fetch OpenAlex metadata to supplement Semantic Scholar data.</p>
-<p>Resolves the paper's DOI from S2, then queries OpenAlex for the
-requested enrichment fields. Results are cached for 30 days.</p>
+<p>A DOI is used as given. Any other identifier is resolved to its DOI
+through OpenAlex or Semantic Scholar, each answering what the other
+lacks or cannot answer now. OpenAlex is then queried for the requested
+enrichment fields. Results are cached for 30 days.</p>
 <p>A cached record answers immediately. Should the lookup run long it
 continues in the background and returns a job handle to poll with
 <code>get_job_result</code>.</p>
@@ -2498,7 +2503,7 @@ continues in the background and returns a job handle to poll with
 <td><code>identifier</code></td>
 <td><code>string</code></td>
 <td>required</td>
-<td>S2 paper ID or DOI (prefix <code>DOI:</code>).</td>
+<td>DOI, S2 paper ID, arXiv ID (<code>ARXIV:</code>), PubMed ID (<code>PMID:</code>), PubMed Central ID (<code>PMCID:</code>) or OpenAlex work ID.</td>
 </tr>
 <tr>
 <td><code>fields</code></td>

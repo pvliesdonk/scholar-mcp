@@ -1803,6 +1803,24 @@ Paper and book results are filled in from more sources than the one that answere
 - **Phase 0** (primary): OpenAlex (open-access status, affiliations, funders, concepts) and CrossRef (publisher, page ranges, container titles).
 - **Phase 1** (secondary): from Open Library (book metadata for papers with an ISBN), Google Books (preview links, excerpts, snippets) and the CrossRef chapter mapping (`chapter_info` for book chapters).
 
+## Semantic Scholar fields on an OpenAlex record
+
+A paper OpenAlex served, marked `source: "openalex"`, lacks three fields only Semantic Scholar has: `paperId`, `tldr` and `fieldsOfStudy`. When the call did not already ask Semantic Scholar for that paper, scholar-mcp asks it once, by DOI, and fills in those of the requested fields the record leaves empty. One request covers every such paper in a `get_paper`, `batch_resolve` or `generate_citations` call. It waits at most five seconds and never retries, and it is skipped while Semantic Scholar is throttled or failing, so the fields stay null then and the record is returned without delay. The same request names the cached PDF of a paper `fetch_paper_pdf`, `fetch_and_convert` or `create_upload_link` looks up. Leaving `s2` out of `SCHOLAR_MCP_ROUTES` does not stop this request: it depends only on whether the call already asked Semantic Scholar for that paper.
+
+## Choosing which source answers
+
+OpenAlex answers a paper lookup first, and Semantic Scholar answers what it cannot, such as a Semantic Scholar paper ID or a paper OpenAlex lacks. Looking up one paper by identifier costs OpenAlex nothing, with a key or without one; a batch of DOIs costs one credit for each hundred. The one exception is a deployment with a Semantic Scholar key and no OpenAlex key, where Semantic Scholar goes first. A paper Semantic Scholar served before is answered from its cache, marked `source: "s2"`, without asking either source.
+
+While Semantic Scholar is throttled, an OpenAlex record comes back with `paperId`, `tldr` and `fieldsOfStudy` null; see [Semantic Scholar fields on an OpenAlex record](#semantic-scholar-fields-on-an-openalex-record).
+
+To change the order, or to leave a source out, set `SCHOLAR_MCP_ROUTES` to one or more `capability=provider,provider` entries separated by semicolons. `paper.lookup` is the route for one paper, as `get_paper` looks it up, and `paper.lookup.batch` the route for many, as `batch_resolve` and `generate_citations` look them up. The providers are `s2` and `openalex`. To ask Semantic Scholar first, as earlier releases did:
+
+```
+SCHOLAR_MCP_ROUTES="paper.lookup=s2,openalex;paper.lookup.batch=s2,openalex"
+```
+
+Each route you name replaces the automatic one; the others stay as they are. An identifier only Semantic Scholar resolves, such as its own paper ID, is found only on a route that includes `s2`. The server refuses to start when the value names a capability or provider it does not know.
+
 ## Books cited as papers
 
 When `get_paper`, `get_citations`, `get_references` or `get_citation_graph` returns a paper whose `externalIds.ISBN` is present and not empty, Open Library metadata is fetched and attached to the record as `book_metadata`:
@@ -1858,6 +1876,8 @@ scholar-mcp sends the key to OpenAlex only, in an `Authorization` header, so it 
 ## When a source doesn't answer
 
 Enrichment is best effort. If a source is unreachable or has no data, the record comes back without that layer. At most 10 enrichment requests run at once in each phase.
+
+`enrich_paper` needs the paper's DOI. A DOI is used as given; any other identifier is looked up first, along the same route as `get_paper`. When no source can look the paper up, `enrich_paper` answers with that source's error, such as `rate_limited` with `retryable: true`, never with `not_found`.
 
 An OpenAlex refusal is never reported as a missing DOI. When OpenAlex throttles a lookup, `enrich_paper` and the OpenAlex lookups in `batch_resolve` answer `rate_limited` with `retryable: true`. When it rejects the key, they answer `openalex_unavailable` with `retryable: false`, and the server logs `openalex_key_rejected` at ERROR for the operator. The usual cause is a key that is not yet activated, or one that was revoked.
 
@@ -2198,7 +2218,7 @@ Before any download, `fetch_paper_pdf` and `fetch_and_convert` check the cache a
 1. **PubMed Central**, If the paper has a `PubMedCentral` external ID, the PDF is fetched from NCBI.
 1. **Unpaywall**, If the paper has a DOI and `SCHOLAR_MCP_CONTACT_EMAIL` is set, the [Unpaywall API](https://unpaywall.org/products/api) is queried for an OA PDF location.
 
-The `source` field in the response indicates where the PDF came from: `cache`, `library`, `s2_oa`, `arxiv`, `pmc`, or `unpaywall`. When no source serves a PDF, `error` and `pdf_source` describe the last source tried, and `attempts` lists every source in order with its URL, error and detail. Unpaywall is only queried once the sources before it have failed.
+The `source` field in the response indicates where the PDF came from: `cache`, `library`, `s2_oa`, `openalex_oa`, `arxiv`, `pmc`, or `unpaywall`. `openalex_oa` is the open-access URL of a record OpenAlex returned, which happens while Semantic Scholar is throttled or does not hold the paper. When no source serves a PDF, `error` and `pdf_source` describe the last source tried, and `attempts` lists every source in order with its URL, error and detail. Unpaywall is only queried once the sources before it have failed.
 
 For PDFs found through other means (author homepages, institutional repositories, etc.), use `fetch_pdf_by_url` with the direct URL. By default it refuses URLs and redirects that lead to a loopback, private or link-local address. `fetch_paper_pdf` and `fetch_and_convert` apply the same check to the URLs they find in paper metadata, and move on to the next source when one is refused. An operator who needs to fetch from an intranet repository sets `SCHOLAR_MCP_PDF_FETCH_ALLOW_PRIVATE=true`.
 
@@ -3141,13 +3161,14 @@ An unanswered ping, a throttled one included, is retried an hour later instead o
 
 To find a rejected key in the logs, grep for `s2_keepalive_key_forbidden`, which the keepalive logs at `ERROR` on every ping that draws a `403`, and for `s2_key_forbidden` on real tool calls.
 
-| Variable                       | Default             | Required | Description                                                                                                                                                                                                                             |
-| ------------------------------ | ------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SCHOLAR_MCP_READ_ONLY`        | `true`              | No       | When true, write-tagged tools (PDF download and conversion cache writes) are hidden. Set false to enable them.                                                                                                                          |
-| `SCHOLAR_MCP_S2_API_KEY`       | (none)              | No       | Semantic Scholar API key. Optional but strongly recommended: a key has an introductory 1 req/s allowance; anonymous users share capacity and may be throttled. Request one at https://www.semanticscholar.org/product/api#api-key-form. |
-| `SCHOLAR_MCP_CACHE_DIR`        | `/data/scholar-mcp` | No       | Directory for the SQLite cache database (cache.db) and downloaded PDFs (pdfs/, md/).                                                                                                                                                    |
-| `SCHOLAR_MCP_CONTACT_EMAIL`    | (none)              | No       | Contact email for the OpenAlex polite pool (improves rate limits). Also enables Unpaywall lookups as a PDF fallback source, and lets Open Library requests run at about 1.7 per second instead of 0.9.                                  |
-| `SCHOLAR_MCP_OPENALEX_API_KEY` | (none)              | No       | OpenAlex API key, sent as a Bearer token to OpenAlex only. Optional. Without a key, OpenAlex allows a smaller daily budget and fewer requests per second. Create one at https://openalex.org/settings/api-key.                          |
+| Variable                       | Default             | Required | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------ | ------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SCHOLAR_MCP_READ_ONLY`        | `true`              | No       | When true, write-tagged tools (PDF download and conversion cache writes) are hidden. Set false to enable them.                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `SCHOLAR_MCP_S2_API_KEY`       | (none)              | No       | Semantic Scholar API key. Optional but strongly recommended: a key has an introductory 1 req/s allowance; anonymous users share capacity and may be throttled. Request one at https://www.semanticscholar.org/product/api#api-key-form.                                                                                                                                                                                                                                                                                                 |
+| `SCHOLAR_MCP_CACHE_DIR`        | `/data/scholar-mcp` | No       | Directory for the SQLite cache database (cache.db) and downloaded PDFs (pdfs/, md/).                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `SCHOLAR_MCP_CONTACT_EMAIL`    | (none)              | No       | Contact email for the OpenAlex polite pool (improves rate limits). Also enables Unpaywall lookups as a PDF fallback source, and lets Open Library requests run at about 1.7 per second instead of 0.9.                                                                                                                                                                                                                                                                                                                                  |
+| `SCHOLAR_MCP_OPENALEX_API_KEY` | (none)              | No       | OpenAlex API key, sent as a Bearer token to OpenAlex only. Optional. Without a key, OpenAlex allows a smaller daily budget and fewer requests per second. Create one at https://openalex.org/settings/api-key.                                                                                                                                                                                                                                                                                                                          |
+| `SCHOLAR_MCP_ROUTES`           | (none)              | No       | Which sources answer each capability you name, in order: `capability=provider,provider` entries separated by semicolons, such as `paper.lookup=s2,openalex`. A named route replaces the automatic one; the rest stay automatic. Automatically, OpenAlex answers first, or Semantic Scholar when it has a key and OpenAlex has none. Capabilities: `paper.lookup` and `paper.lookup.batch`; providers: `s2` and `openalex`. The server refuses to start on a name it does not know, or on a provider that does not serve the capability. |
 
 ### Standards
 
@@ -3348,7 +3369,7 @@ A cached paper answers immediately. Otherwise the record is fetched and enriched
 
 When the server's personal library (documents the operator obtained by hand) holds the paper, matched by its DOI or arXiv ID, the record also carries `library`: the entry's `citekey` plus a `file_exists` flag checked when the call is made.
 
-A DOI, arXiv ID, PMID or PMCID is answered from OpenAlex when Semantic Scholar does not hold it, is throttled or fails, without waiting for Semantic Scholar; an OpenAlex work ID is answered from OpenAlex. Every record names the source that served it in `source`, `"s2"` or `"openalex"`; an OpenAlex record has the same shape with a null `paperId` and `tldr`.
+A DOI, arXiv ID, PMID or PMCID is answered by OpenAlex or Semantic Scholar, each answering what the other lacks or cannot answer now, without waiting for a throttled one. A Semantic Scholar paper ID is answered by Semantic Scholar alone, an OpenAlex work ID by OpenAlex alone. Every record names the source that served it in `source`, `"s2"` or `"openalex"`; an OpenAlex record has the same shape, with Semantic Scholar's `paperId`, `tldr` and `fieldsOfStudy` when it can supply them, and null otherwise.
 
 Draws on the shared Semantic Scholar rate budget.
 
@@ -3599,7 +3620,7 @@ Recommendations work best with 3 to 5 positive examples that represent the topic
 
 Resolve a list of paper, patent, or book identifiers to full records.
 
-Papers resolve through Semantic Scholar, or through OpenAlex when Semantic Scholar lacks the paper or cannot answer now; OpenAlex takes a DOI, arXiv ID, PMID or PMCID, and alone answers an OpenAlex work ID. Each paper entry names its `source`, `"s2"` or `"openalex"`; an OpenAlex paper has the same keys as an S2 one for the requested `fields`, with `paperId` null. Patent numbers (such as `EP1234567A1`) are auto-detected and resolved via the EPO OPS API when configured. ISBNs (prefixed `ISBN:`) are resolved via Open Library.
+Papers resolve through OpenAlex or Semantic Scholar, each answering what the other lacks or cannot answer now. A DOI, arXiv ID, PMID or PMCID goes to either, a Semantic Scholar paper ID to Semantic Scholar alone, and an OpenAlex work ID to OpenAlex alone. Each paper entry names its `source`, `"s2"` or `"openalex"`; an OpenAlex paper has the same keys as an S2 one for the requested `fields`, with Semantic Scholar's `paperId` (and, for `full`, `tldr` and `fieldsOfStudy`) when it can supply them, and null otherwise. Patent numbers (such as `EP1234567A1`) are auto-detected and resolved via the EPO OPS API when configured. ISBNs (prefixed `ISBN:`) are resolved via Open Library.
 
 Identifiers fan out across three upstream sources, so a large batch runs long and is then handed back as a job handle to poll with `get_job_result` rather than the records themselves.
 
@@ -3627,7 +3648,7 @@ Paper identifiers draw on the shared Semantic Scholar rate budget; patent number
 
 Fetch OpenAlex metadata to supplement Semantic Scholar data.
 
-Resolves the paper's DOI from S2, then queries OpenAlex for the requested enrichment fields. Results are cached for 30 days.
+A DOI is used as given. Any other identifier is resolved to its DOI through OpenAlex or Semantic Scholar, each answering what the other lacks or cannot answer now. OpenAlex is then queried for the requested enrichment fields. Results are cached for 30 days.
 
 A cached record answers immediately. Should the lookup run long it continues in the background and returns a job handle to poll with `get_job_result`.
 
@@ -3635,10 +3656,10 @@ Draws on the shared Semantic Scholar rate budget.
 
 **Parameters**
 
-| Name         | Type                                                        | Default  | Description                                                   |
-| ------------ | ----------------------------------------------------------- | -------- | ------------------------------------------------------------- |
-| `identifier` | `string`                                                    | required | S2 paper ID or DOI (prefix `DOI:`).                           |
-| `fields`     | `array of affiliations \| funders \| oa_status \| concepts` | required | One or more of: affiliations, funders, `oa_status`, concepts. |
+| Name         | Type                                                        | Default  | Description                                                                                                   |
+| ------------ | ----------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------- |
+| `identifier` | `string`                                                    | required | DOI, S2 paper ID, arXiv ID (`ARXIV:`), PubMed ID (`PMID:`), PubMed Central ID (`PMCID:`) or OpenAlex work ID. |
+| `fields`     | `array of affiliations \| funders \| oa_status \| concepts` | required | One or more of: affiliations, funders, `oa_status`, concepts.                                                 |
 
 **Returns**
 
@@ -3663,7 +3684,7 @@ These tools are hidden when `SCHOLAR_MCP_READ_ONLY=true` (the default). All but 
 
 Download the PDF of a paper.
 
-Looks first in this server's cache and in the operator's personal library, then tries the Semantic Scholar open-access URL. When that is missing, fails or serves something other than a PDF, it tries alternative sources, one after another: ArXiv (from `externalIds`), PubMed Central, and Unpaywall (by DOI, requires `SCHOLAR_MCP_CONTACT_EMAIL`). A failure lists every source tried under `attempts`.
+Looks first in this server's cache and in the operator's personal library, then tries the open-access URL of the record Semantic Scholar or OpenAlex returned; OpenAlex resolves a DOI, arXiv ID, PMID or PMCID while Semantic Scholar is throttled or lacks the paper. When that URL is missing, fails or serves something other than a PDF, it tries alternative sources, one after another: ArXiv (from `externalIds`), PubMed Central, and Unpaywall (by DOI, requires `SCHOLAR_MCP_CONTACT_EMAIL`). A failure lists every source tried under `attempts`.
 
 A library copy is the operator's own file, returned in place with source `library` and the entry's `citekey`; when Semantic Scholar has no record of the paper, `library_entry` carries the entry's own title, authors and identifiers.
 
@@ -3679,7 +3700,7 @@ Draws on the shared Semantic Scholar rate budget.
 
 **Returns**
 
-`{"path": "...", "source": "..."}` on success, or a structured error dict. The `source` field indicates where the PDF was obtained (`cache`, `library`, `s2_oa`, `arxiv`, `pmc`, `unpaywall`). A library copy adds `citekey`, and `library_entry` (the entry's citation key, entry type, title, authors, year and identifiers) when Semantic Scholar did not resolve the identifier or could not be reached.
+`{"path": "...", "source": "..."}` on success, or a structured error dict. The `source` field indicates where the PDF was obtained (`cache`, `library`, `s2_oa`, `openalex_oa`, `arxiv`, `pmc`, `unpaywall`). A library copy adds `citekey`, and `library_entry` (the entry's citation key, entry type, title, authors, year and identifiers) when Semantic Scholar did not resolve the identifier or could not be reached.
 
 A response looks like `{"path": "/data/scholar-mcp/pdfs/<id>.pdf", "source": "s2_oa"}`. The error forms are:
 
@@ -3744,7 +3765,7 @@ Requires `SCHOLAR_MCP_DOCLING_URL` to be set. VLM enrichment also requires `SCHO
 
 Resolve a paper, download its PDF, and convert to Markdown.
 
-Looks first in this server's cache and in the operator's personal library, then tries the Semantic Scholar open-access URL, then alternative sources (ArXiv, PubMed Central, Unpaywall) until one serves a PDF; a failure lists every source tried under `attempts`. Each stage fails gracefully: metadata is always returned if the paper resolves, even if PDF download or conversion fails.
+Looks first in this server's cache and in the operator's personal library, then tries the open-access URL of the record Semantic Scholar or OpenAlex returned (OpenAlex resolves a DOI, arXiv ID, PMID or PMCID while Semantic Scholar is throttled or lacks the paper), then alternative sources (ArXiv, PubMed Central, Unpaywall) until one serves a PDF; a failure lists every source tried under `attempts`. Each stage fails gracefully: metadata is always returned if the paper resolves, even if PDF download or conversion fails.
 
 A library copy is reported as `pdf_source` `library` with the entry's `citekey`; when Semantic Scholar has no record of the paper, `library_entry` carries the entry's own title, authors and identifiers in place of `metadata`.
 
@@ -3770,7 +3791,7 @@ Draws on the shared Semantic Scholar rate budget.
 
 **Returns**
 
-`metadata` and `markdown` on full success, or `metadata` plus an `error` key if a stage fails. `pdf_source` names where the PDF came from (`cache`, `library`, `s2_oa`, `arxiv`, `pmc`, `unpaywall`). A library copy adds `citekey`; when Semantic Scholar did not resolve the identifier or could not be reached, `library_entry` (the entry's citation key, entry type, title, authors, year and identifiers) takes the place of `metadata`. With `find`, `find_total` counts the matches and `find_matches` lists up to 20, each with `field`, `offset`, `end`, `exact` and `context`.
+`metadata` and `markdown` on full success, or `metadata` plus an `error` key if a stage fails. `pdf_source` names where the PDF came from (`cache`, `library`, `s2_oa`, `openalex_oa`, `arxiv`, `pmc`, `unpaywall`). A library copy adds `citekey`; when Semantic Scholar did not resolve the identifier or could not be reached, `library_entry` (the entry's citation key, entry type, title, authors, year and identifiers) takes the place of `metadata`. With `find`, `find_total` counts the matches and `find_matches` lists up to 20, each with `field`, `offset`, `end`, `exact` and `context`.
 
 On full success, a response looks like:
 
@@ -3843,7 +3864,7 @@ Create a one-time link for uploading a PDF this server cannot fetch.
 
 Use it when this server could not fetch a paper's PDF and the user can download it through their own library. Send the file as the body of an HTTP PUT to the returned `url`, outside the conversation. Never read it into the conversation. With an identifier, call `fetch_and_convert` with the same identifier once the upload is done. Without one, call `convert_pdf_to_markdown` with the returned `pdf_path`. If a converted paper turns out to be the wrong document, call this tool again with replace=true: the stored PDF and its conversion are removed at once.
 
-With an identifier, resolving it draws on the shared Semantic Scholar rate budget.
+With an identifier, resolving it draws on the shared Semantic Scholar rate budget; while Semantic Scholar is throttled, OpenAlex resolves a DOI, arXiv ID, PMID or PMCID instead.
 
 **Parameters**
 
@@ -3920,7 +3941,7 @@ It serves PDFs in the PDF cache and under the personal library's root only, and 
 
 Generate formatted citations for papers and patents.
 
-Papers resolve through Semantic Scholar, or through OpenAlex when Semantic Scholar lacks the paper or cannot answer now; OpenAlex takes a DOI, arXiv ID, PMID, PMCID or OpenAlex work ID. Papers can be enriched with OpenAlex and CrossRef metadata. Patent numbers such as `EP1234567A1` may be mixed into `paper_ids`; they are resolved through EPO and come out as patent entries. Entries keep the order of `paper_ids`. The output is BibTeX, CSL-JSON or RIS.
+Papers resolve through OpenAlex or Semantic Scholar, each answering what the other lacks or cannot answer now. A DOI, arXiv ID, PMID or PMCID goes to either, a Semantic Scholar paper ID to Semantic Scholar alone, and an OpenAlex work ID to OpenAlex alone. Papers can be enriched with OpenAlex and CrossRef metadata. Patent numbers such as `EP1234567A1` may be mixed into `paper_ids`; they are resolved through EPO and come out as patent entries. Entries keep the order of `paper_ids`. The output is BibTeX, CSL-JSON or RIS.
 
 Enrichment fans out per paper, so a large batch can take a while; such a call answers with a job handle to poll using `get_job_result` instead of the citations themselves.
 
@@ -4528,7 +4549,7 @@ None.
 
 `object`
 
-Besides the version fields, the response carries three blocks about this deployment. On the default deployment (read-only, no EPO credentials, no personal library) they read:
+Besides the version fields, the response carries four blocks about this deployment. On the default deployment (read-only, no EPO credentials, no personal library) they read:
 
 ```
 {
@@ -4559,18 +4580,36 @@ Besides the version fields, the response carries three blocks about this deploym
     "standards": {"search": true, "full_text": true},
     "books": {"search": true, "full_text": false},
     "library": {"configured": false, "entries": null}
+  },
+  "providers": {
+    "routes": {
+      "paper.lookup": ["s2", "openalex"],
+      "paper.lookup.batch": ["s2", "openalex"]
+    },
+    "health": {
+      "s2": {"keyed": false, "cooling_down_s": 0.0, "failing_s": 0.0},
+      "openalex": {"keyed": false}
+    }
   }
 }
 ```
 
 - `deployment` says whether the server is read-only and which tags and tools a client cannot see. `operator_hidden_tools` lists the ones `SCHOLAR_MCP_TOOLS_ALLOW` or `SCHOLAR_MCP_TOOLS_DENY` removes.
+
 - `semantic_scholar` reports the health of the Semantic Scholar key; [Semantic Scholar key health](https://pvliesdonk.github.io/scholar-mcp/unstable/reference/configuration/#semantic-scholar-key-health) explains each field.
+
 - `sources` says, per kind of source, whether a search tool is exposed (`search`) and whether a tool that returns the document's text is (`full_text`):
+
   - papers: `search_papers`; full text through `fetch_and_convert` or `convert_pdf_to_markdown`, which need `SCHOLAR_MCP_READ_ONLY=false`.
   - patents: `search_patents`; full text through `get_patent`. Both need EPO credentials.
   - standards: `search_standards`; full text through `get_standard`. A standard's text is returned only where its body publishes it or the personal library holds a copy.
   - books: `search_books`; `full_text` is always false, because `get_book_excerpt` returns a publisher's summary, not the book.
   - library: `configured` is true when `SCHOLAR_MCP_LIBRARY_BIB` is set. `entries` counts the entries the server last read from the `.bib` file. It is `null` until a tool first reads the library, because the report never loads the file itself, and 0 when the file could not be read.
+
+- `providers` says which sources answer a paper lookup, and how healthy each is:
+
+  - `routes` lists, per capability, the sources asked in order: `paper.lookup` for one paper, `paper.lookup.batch` for many. `SCHOLAR_MCP_ROUTES` changes them; see [Choosing which source answers](https://pvliesdonk.github.io/scholar-mcp/unstable/use/enrichment/#choosing-which-source-answers).
+  - `health` says whether each source has a key (`keyed`). For Semantic Scholar it also gives the seconds it is still skipped after throttling (`cooling_down_s`) or after failing to answer (`failing_s`); 0 means it is asked. The two are `null` until the server has started serving. A paper with `source: "openalex"` came from OpenAlex because it is first in the route, or because Semantic Scholar was skipped, refused or lacked the paper.
 
 `sources` is computed on each call from the tools a client can see, the same listing `deployment` and the served skills' gating read, so a tool removed by `SCHOLAR_MCP_TOOLS_DENY` shows up here as well.
 

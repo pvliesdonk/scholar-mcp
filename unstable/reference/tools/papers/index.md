@@ -88,7 +88,7 @@ A cached paper answers immediately. Otherwise the record is fetched and enriched
 
 When the server's personal library (documents the operator obtained by hand) holds the paper, matched by its DOI or arXiv ID, the record also carries `library`: the entry's `citekey` plus a `file_exists` flag checked when the call is made.
 
-A DOI, arXiv ID, PMID or PMCID is answered from OpenAlex when Semantic Scholar does not hold it, is throttled or fails, without waiting for Semantic Scholar; an OpenAlex work ID is answered from OpenAlex. Every record names the source that served it in `source`, `"s2"` or `"openalex"`; an OpenAlex record has the same shape with a null `paperId` and `tldr`.
+A DOI, arXiv ID, PMID or PMCID is answered by OpenAlex or Semantic Scholar, each answering what the other lacks or cannot answer now, without waiting for a throttled one. A Semantic Scholar paper ID is answered by Semantic Scholar alone, an OpenAlex work ID by OpenAlex alone. Every record names the source that served it in `source`, `"s2"` or `"openalex"`; an OpenAlex record has the same shape, with Semantic Scholar's `paperId`, `tldr` and `fieldsOfStudy` when it can supply them, and null otherwise.
 
 Draws on the shared Semantic Scholar rate budget.
 

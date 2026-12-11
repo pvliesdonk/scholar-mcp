@@ -6,7 +6,7 @@
 
 Resolve a list of paper, patent, or book identifiers to full records.
 
-Papers resolve through Semantic Scholar, or through OpenAlex when Semantic Scholar lacks the paper or cannot answer now; OpenAlex takes a DOI, arXiv ID, PMID or PMCID, and alone answers an OpenAlex work ID. Each paper entry names its `source`, `"s2"` or `"openalex"`; an OpenAlex paper has the same keys as an S2 one for the requested `fields`, with `paperId` null. Patent numbers (such as `EP1234567A1`) are auto-detected and resolved via the EPO OPS API when configured. ISBNs (prefixed `ISBN:`) are resolved via Open Library.
+Papers resolve through OpenAlex or Semantic Scholar, each answering what the other lacks or cannot answer now. A DOI, arXiv ID, PMID or PMCID goes to either, a Semantic Scholar paper ID to Semantic Scholar alone, and an OpenAlex work ID to OpenAlex alone. Each paper entry names its `source`, `"s2"` or `"openalex"`; an OpenAlex paper has the same keys as an S2 one for the requested `fields`, with Semantic Scholar's `paperId` (and, for `full`, `tldr` and `fieldsOfStudy`) when it can supply them, and null otherwise. Patent numbers (such as `EP1234567A1`) are auto-detected and resolved via the EPO OPS API when configured. ISBNs (prefixed `ISBN:`) are resolved via Open Library.
 
 Identifiers fan out across three upstream sources, so a large batch runs long and is then handed back as a job handle to poll with `get_job_result` rather than the records themselves.
 
@@ -34,7 +34,7 @@ Paper identifiers draw on the shared Semantic Scholar rate budget; patent number
 
 Fetch OpenAlex metadata to supplement Semantic Scholar data.
 
-Resolves the paper's DOI from S2, then queries OpenAlex for the requested enrichment fields. Results are cached for 30 days.
+A DOI is used as given. Any other identifier is resolved to its DOI through OpenAlex or Semantic Scholar, each answering what the other lacks or cannot answer now. OpenAlex is then queried for the requested enrichment fields. Results are cached for 30 days.
 
 A cached record answers immediately. Should the lookup run long it continues in the background and returns a job handle to poll with `get_job_result`.
 
@@ -42,10 +42,10 @@ Draws on the shared Semantic Scholar rate budget.
 
 **Parameters**
 
-| Name         | Type                                                        | Default  | Description                                                   |
-| ------------ | ----------------------------------------------------------- | -------- | ------------------------------------------------------------- |
-| `identifier` | `string`                                                    | required | S2 paper ID or DOI (prefix `DOI:`).                           |
-| `fields`     | `array of affiliations \| funders \| oa_status \| concepts` | required | One or more of: affiliations, funders, `oa_status`, concepts. |
+| Name         | Type                                                        | Default  | Description                                                                                                   |
+| ------------ | ----------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------- |
+| `identifier` | `string`                                                    | required | DOI, S2 paper ID, arXiv ID (`ARXIV:`), PubMed ID (`PMID:`), PubMed Central ID (`PMCID:`) or OpenAlex work ID. |
+| `fields`     | `array of affiliations \| funders \| oa_status \| concepts` | required | One or more of: affiliations, funders, `oa_status`, concepts.                                                 |
 
 **Returns**
 

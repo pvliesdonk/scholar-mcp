@@ -6,7 +6,7 @@
 
 Generate formatted citations for papers and patents.
 
-Papers resolve through Semantic Scholar, or through OpenAlex when Semantic Scholar lacks the paper or cannot answer now; OpenAlex takes a DOI, arXiv ID, PMID, PMCID or OpenAlex work ID. Papers can be enriched with OpenAlex and CrossRef metadata. Patent numbers such as `EP1234567A1` may be mixed into `paper_ids`; they are resolved through EPO and come out as patent entries. Entries keep the order of `paper_ids`. The output is BibTeX, CSL-JSON or RIS.
+Papers resolve through OpenAlex or Semantic Scholar, each answering what the other lacks or cannot answer now. A DOI, arXiv ID, PMID or PMCID goes to either, a Semantic Scholar paper ID to Semantic Scholar alone, and an OpenAlex work ID to OpenAlex alone. Papers can be enriched with OpenAlex and CrossRef metadata. Patent numbers such as `EP1234567A1` may be mixed into `paper_ids`; they are resolved through EPO and come out as patent entries. Entries keep the order of `paper_ids`. The output is BibTeX, CSL-JSON or RIS.
 
 Enrichment fans out per paper, so a large batch can take a while; such a call answers with a job handle to poll using `get_job_result` instead of the citations themselves.
 

@@ -2501,7 +2501,9 @@
 <p><strong>Fetch Paper PDF.</strong> Changes state, not destructive. Reaches outside the server. Tags: <code>write</code>.</p>
 <p>Download the PDF of a paper.</p>
 <p>Looks first in this server's cache and in the operator's personal
-library, then tries the Semantic Scholar open-access URL. When that is
+library, then tries the open-access URL of the record Semantic Scholar
+or OpenAlex returned; OpenAlex resolves a DOI, arXiv ID, PMID or PMCID
+while Semantic Scholar is throttled or lacks the paper. When that URL is
 missing, fails or serves something other than a PDF, it tries
 alternative sources, one after another: ArXiv (from <code>externalIds</code>), PubMed
 Central, and Unpaywall (by DOI, requires <code>SCHOLAR_MCP_CONTACT_EMAIL</code>).
@@ -2536,7 +2538,7 @@ background job handle instead.</p>
 <p><strong>Returns</strong></p>
 <p><code>{"path": "...", "source": "..."}</code> on success, or a
 structured error dict. The <code>source</code> field indicates where the
-PDF was obtained (<code>cache</code>, <code>library</code>, <code>s2_oa</code>, <code>arxiv</code>,
+PDF was obtained (<code>cache</code>, <code>library</code>, <code>s2_oa</code>, <code>openalex_oa</code>, <code>arxiv</code>,
 <code>pmc</code>, <code>unpaywall</code>). A library copy adds <code>citekey</code>, and
 <code>library_entry</code> (the entry's citation key, entry type, title, authors,
 year and identifiers) when Semantic Scholar did not resolve the
@@ -2639,7 +2641,9 @@ With <code>find</code>, <code>find_total</code> counts the matches and
 <p><strong>Fetch and Convert Paper.</strong> Changes state, not destructive. Reaches outside the server. Tags: <code>write</code>.</p>
 <p>Resolve a paper, download its PDF, and convert to Markdown.</p>
 <p>Looks first in this server's cache and in the operator's personal
-library, then tries the Semantic Scholar open-access URL, then
+library, then tries the open-access URL of the record Semantic Scholar
+or OpenAlex returned (OpenAlex resolves a DOI, arXiv ID, PMID or PMCID
+while Semantic Scholar is throttled or lacks the paper), then
 alternative sources (ArXiv, PubMed Central, Unpaywall) until one serves
 a PDF; a failure lists every source tried under <code>attempts</code>. Each stage
 fails gracefully: metadata is always returned if the paper resolves,
@@ -2710,7 +2714,7 @@ document in one response.</p>
 <p><strong>Returns</strong></p>
 <p><code>metadata</code> and <code>markdown</code> on full success, or <code>metadata</code>
 plus an <code>error</code> key if a stage fails. <code>pdf_source</code> names where
-the PDF came from (<code>cache</code>, <code>library</code>, <code>s2_oa</code>, <code>arxiv</code>,
+the PDF came from (<code>cache</code>, <code>library</code>, <code>s2_oa</code>, <code>openalex_oa</code>, <code>arxiv</code>,
 <code>pmc</code>, <code>unpaywall</code>). A library copy adds <code>citekey</code>; when
 Semantic Scholar did not resolve the identifier or could not be
 reached, <code>library_entry</code> (the entry's citation key, entry type, title,
@@ -2832,7 +2836,8 @@ If a converted paper turns out to be the wrong document, call this
 tool again with replace=true: the stored PDF and its conversion are
 removed at once.</p>
 <p>With an identifier, resolving it draws on the shared Semantic Scholar
-rate budget.</p>
+rate budget; while Semantic Scholar is throttled, OpenAlex resolves a
+DOI, arXiv ID, PMID or PMCID instead.</p>
 <p><strong>Parameters</strong></p>
 <table>
 <thead>

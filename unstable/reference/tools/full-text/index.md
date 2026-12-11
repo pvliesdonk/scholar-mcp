@@ -8,7 +8,7 @@ These tools are hidden when `SCHOLAR_MCP_READ_ONLY=true` (the default). All but 
 
 Download the PDF of a paper.
 
-Looks first in this server's cache and in the operator's personal library, then tries the Semantic Scholar open-access URL. When that is missing, fails or serves something other than a PDF, it tries alternative sources, one after another: ArXiv (from `externalIds`), PubMed Central, and Unpaywall (by DOI, requires `SCHOLAR_MCP_CONTACT_EMAIL`). A failure lists every source tried under `attempts`.
+Looks first in this server's cache and in the operator's personal library, then tries the open-access URL of the record Semantic Scholar or OpenAlex returned; OpenAlex resolves a DOI, arXiv ID, PMID or PMCID while Semantic Scholar is throttled or lacks the paper. When that URL is missing, fails or serves something other than a PDF, it tries alternative sources, one after another: ArXiv (from `externalIds`), PubMed Central, and Unpaywall (by DOI, requires `SCHOLAR_MCP_CONTACT_EMAIL`). A failure lists every source tried under `attempts`.
 
 A library copy is the operator's own file, returned in place with source `library` and the entry's `citekey`; when Semantic Scholar has no record of the paper, `library_entry` carries the entry's own title, authors and identifiers.
 
@@ -24,7 +24,7 @@ Draws on the shared Semantic Scholar rate budget.
 
 **Returns**
 
-`{"path": "...", "source": "..."}` on success, or a structured error dict. The `source` field indicates where the PDF was obtained (`cache`, `library`, `s2_oa`, `arxiv`, `pmc`, `unpaywall`). A library copy adds `citekey`, and `library_entry` (the entry's citation key, entry type, title, authors, year and identifiers) when Semantic Scholar did not resolve the identifier or could not be reached.
+`{"path": "...", "source": "..."}` on success, or a structured error dict. The `source` field indicates where the PDF was obtained (`cache`, `library`, `s2_oa`, `openalex_oa`, `arxiv`, `pmc`, `unpaywall`). A library copy adds `citekey`, and `library_entry` (the entry's citation key, entry type, title, authors, year and identifiers) when Semantic Scholar did not resolve the identifier or could not be reached.
 
 A response looks like `{"path": "/data/scholar-mcp/pdfs/<id>.pdf", "source": "s2_oa"}`. The error forms are:
 
@@ -89,7 +89,7 @@ Requires `SCHOLAR_MCP_DOCLING_URL` to be set. VLM enrichment also requires `SCHO
 
 Resolve a paper, download its PDF, and convert to Markdown.
 
-Looks first in this server's cache and in the operator's personal library, then tries the Semantic Scholar open-access URL, then alternative sources (ArXiv, PubMed Central, Unpaywall) until one serves a PDF; a failure lists every source tried under `attempts`. Each stage fails gracefully: metadata is always returned if the paper resolves, even if PDF download or conversion fails.
+Looks first in this server's cache and in the operator's personal library, then tries the open-access URL of the record Semantic Scholar or OpenAlex returned (OpenAlex resolves a DOI, arXiv ID, PMID or PMCID while Semantic Scholar is throttled or lacks the paper), then alternative sources (ArXiv, PubMed Central, Unpaywall) until one serves a PDF; a failure lists every source tried under `attempts`. Each stage fails gracefully: metadata is always returned if the paper resolves, even if PDF download or conversion fails.
 
 A library copy is reported as `pdf_source` `library` with the entry's `citekey`; when Semantic Scholar has no record of the paper, `library_entry` carries the entry's own title, authors and identifiers in place of `metadata`.
 
@@ -115,7 +115,7 @@ Draws on the shared Semantic Scholar rate budget.
 
 **Returns**
 
-`metadata` and `markdown` on full success, or `metadata` plus an `error` key if a stage fails. `pdf_source` names where the PDF came from (`cache`, `library`, `s2_oa`, `arxiv`, `pmc`, `unpaywall`). A library copy adds `citekey`; when Semantic Scholar did not resolve the identifier or could not be reached, `library_entry` (the entry's citation key, entry type, title, authors, year and identifiers) takes the place of `metadata`. With `find`, `find_total` counts the matches and `find_matches` lists up to 20, each with `field`, `offset`, `end`, `exact` and `context`.
+`metadata` and `markdown` on full success, or `metadata` plus an `error` key if a stage fails. `pdf_source` names where the PDF came from (`cache`, `library`, `s2_oa`, `openalex_oa`, `arxiv`, `pmc`, `unpaywall`). A library copy adds `citekey`; when Semantic Scholar did not resolve the identifier or could not be reached, `library_entry` (the entry's citation key, entry type, title, authors, year and identifiers) takes the place of `metadata`. With `find`, `find_total` counts the matches and `find_matches` lists up to 20, each with `field`, `offset`, `end`, `exact` and `context`.
 
 On full success, a response looks like:
 
@@ -188,7 +188,7 @@ Create a one-time link for uploading a PDF this server cannot fetch.
 
 Use it when this server could not fetch a paper's PDF and the user can download it through their own library. Send the file as the body of an HTTP PUT to the returned `url`, outside the conversation. Never read it into the conversation. With an identifier, call `fetch_and_convert` with the same identifier once the upload is done. Without one, call `convert_pdf_to_markdown` with the returned `pdf_path`. If a converted paper turns out to be the wrong document, call this tool again with replace=true: the stored PDF and its conversion are removed at once.
 
-With an identifier, resolving it draws on the shared Semantic Scholar rate budget.
+With an identifier, resolving it draws on the shared Semantic Scholar rate budget; while Semantic Scholar is throttled, OpenAlex resolves a DOI, arXiv ID, PMID or PMCID instead.
 
 **Parameters**
 
