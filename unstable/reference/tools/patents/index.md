@@ -45,7 +45,7 @@ The tool translates parameters into EPO CQL internally. `query` will not find pa
 
 Get detailed information about a single patent.
 
-Accepts patent numbers in any format (EP, WO, US, etc.). By default returns bibliographic data only; use the sections parameter to request additional detail (claims, description, family members, legal status, cited references). Claims and description come as Markdown: one numbered block per claim, and description paragraphs under `##` section headings with their paragraph numbers (`[0001]`). The description is paged; when `next_offset` is present, call again with that value as `text_offset`. Claims and description are null when EPO holds no full text for the publication; `fetch_patent_pdf` then has the document. When sections includes 'citations', non-patent literature references are resolved on a best-effort basis: one with a DOI or arXiv ID to a Semantic Scholar `paper`, otherwise one with an ISBN to an Open Library `book`. A reference with neither may carry a title-matched `candidate` with `confidence: "unconfirmed"`: verify it before citing it. Every reference keeps its raw citation string, plus its `isbn` when it has one.
+Accepts patent numbers in any format (EP, WO, US, etc.). By default returns bibliographic data only; use the sections parameter to request additional detail (claims, description, family members, legal status, cited references). Claims and description come as Markdown: one numbered block per claim, and description paragraphs under `##` section headings with their paragraph numbers (`[0001]`). The description is paged; when `next_offset` is present, call again with that value as `text_offset`. Claims and description are null when EPO holds no full text for the publication; `fetch_patent_pdf` then has the document. When sections includes 'citations', non-patent literature references are resolved on a best-effort basis: one with a DOI or arXiv ID to a `paper` from OpenAlex or Semantic Scholar, named in `source`, otherwise one with an ISBN to an Open Library `book`. A reference with neither may carry a title-matched `candidate` with `confidence: "unconfirmed"`: verify it before citing it. Every reference keeps its raw citation string, plus its `isbn` when it has one.
 
 When EPO reports itself busy this waits for it to clear, which can take a few minutes, so the call may answer with a job handle to poll using `get_job_result` rather than the result itself. Do not reason about EPO throttle states yourself.
 
@@ -67,14 +67,14 @@ A mapping with `patent_number` (normalised DOCDB format) and the requested secti
 
 **Available sections:**
 
-| Section       | Description                                                                             | Status    |
-| ------------- | --------------------------------------------------------------------------------------- | --------- |
-| `biblio`      | Bibliographic metadata (title, applicants, inventors, dates, classifications, abstract) | Available |
-| `claims`      | Patent claims text (English preferred)                                                  | Available |
-| `description` | Full patent description text (English preferred)                                        | Available |
-| `family`      | Patent family members across jurisdictions (country, number, kind, date)                | Available |
-| `legal`       | Legal status events (date, code, description, country)                                  | Available |
-| `citations`   | Patent and non-patent literature citations, with Semantic Scholar resolution for NPL    | Available |
+| Section       | Description                                                                                                | Status    |
+| ------------- | ---------------------------------------------------------------------------------------------------------- | --------- |
+| `biblio`      | Bibliographic metadata (title, applicants, inventors, dates, classifications, abstract)                    | Available |
+| `claims`      | Patent claims text (English preferred)                                                                     | Available |
+| `description` | Full patent description text (English preferred)                                                           | Available |
+| `family`      | Patent family members across jurisdictions (country, number, kind, date)                                   | Available |
+| `legal`       | Legal status events (date, code, description, country)                                                     | Available |
+| `citations`   | Patent and non-patent literature citations, with NPL papers resolved through OpenAlex and Semantic Scholar | Available |
 
 `country` is the contracting state a legal event concerns. EPO sends it only on the event types that name one, such as `PG25` (lapsed in a state), `REG` and `PGFP`, so it is an empty string on the rest. It is what distinguishes the otherwise identical `PG25` events a patent accumulates as it lapses state by state.
 
@@ -122,7 +122,7 @@ A response has keys matching the requested sections:
 }
 ```
 
-In `citations`, NPL references with a DOI are resolved with `"confidence": "high"`. A DOI is recognised after `doi:`, `DOI`, or in a `doi.org` link, and one that does not resolve is still returned in `doi`. References without a DOI or that fail to resolve have `"confidence": null`. When citation strings contain chapter patterns (such as `Ch. 5`, `pp. 112-130`, or the German `Kap. 5` and `S. 112-130`), a `chapter_info` dict is included with parsed chapter and page information. Its `isbn` is set only when a number in the citation has a valid ISBN check digit, so a page range or a URL id of the same length is not reported as an ISBN. A page range after `S.` or `pp.` is reported whether the citation is a book chapter or a journal article; the parser does not tell them apart. When a reference resolved to a paper is cited as part of a volume (it names a chapter, a page range or an `In:` title) and the citation carries that volume's ISBN, which Open Library has, `chapter_info.parent_book` holds the volume. A reference with no paper carries its book as `book` instead, and that book is the one a cited chapter sits in.
+In `citations`, NPL references with a DOI are resolved with `"confidence": "high"`, and `source` names the source that answered, `"openalex"` or `"s2"`. A DOI is recognised after `doi:`, `DOI`, or in a `doi.org` link, and one that does not resolve is still returned in `doi`. References without a DOI or that fail to resolve have `"confidence": null`. When citation strings contain chapter patterns (such as `Ch. 5`, `pp. 112-130`, or the German `Kap. 5` and `S. 112-130`), a `chapter_info` dict is included with parsed chapter and page information. Its `isbn` is set only when a number in the citation has a valid ISBN check digit, so a page range or a URL id of the same length is not reported as an ISBN. A page range after `S.` or `pp.` is reported whether the citation is a book chapter or a journal article; the parser does not tell them apart. When a reference resolved to a paper is cited as part of a volume (it names a chapter, a page range or an `In:` title) and the citation carries that volume's ISBN, which Open Library has, `chapter_info.parent_book` holds the volume. A reference with no paper carries its book as `book` instead, and that book is the one a cited chapter sits in.
 
 ## `get_citing_patents`
 
