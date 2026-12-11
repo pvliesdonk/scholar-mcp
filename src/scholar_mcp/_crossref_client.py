@@ -123,13 +123,16 @@ class CrossRefClient:
             The first work, or None when CrossRef finds none.
 
         Raises:
-            RateLimitedError: CrossRef answered 429, or a cooldown from an
-                earlier 429 still holds; no request is sent then.
+            RateLimitedError: CrossRef answered 429, chained from that
+                response's error, or a cooldown from an earlier 429 still
+                holds, unchained, and no request is sent.
             httpx.HTTPError: CrossRef answered another error status, or could
                 not be reached.
         """
+        # The query spacing is waited out before taking the in-flight lock,
+        # so a DOI lookup queued behind it is not held for the spacing too.
+        await self.list_limiter.acquire(fail_on_cooldown=True)
         async with self._in_flight:
-            await self.list_limiter.acquire(fail_on_cooldown=True)
             r = await self._client.get(
                 "/works", params={"query.bibliographic": text, "rows": 1}
             )
@@ -140,7 +143,10 @@ class CrossRefClient:
                 "crossref_rate_limited operation=match_bibliographic retry_after_s=%s",
                 wait,
             )
-            raise RateLimitedError()
+            refused = httpx.HTTPStatusError(
+                "CrossRef answered 429", request=r.request, response=r
+            )
+            raise RateLimitedError() from refused
         r.raise_for_status()
         items = r.json()["message"]["items"]
         return items[0] if items else None

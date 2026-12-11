@@ -519,10 +519,12 @@ class CrossrefPaperProvider(Provider):
         crossref = self._service.crossref
         try:
             work = await crossref.match_bibliographic(request.identifier)
-        except RateLimitedError:
+        except RateLimitedError as exc:
+            # Unchained, the cooldown refused it and CrossRef was not asked.
+            status = 429 if exc.__cause__ else None
             return Refused(
                 self.name,
-                dict(_CROSSREF_THROTTLED),
+                {**_CROSSREF_THROTTLED, "status": status},
                 crossref.list_limiter.cooldown_remaining(),
             )
         except (httpx.HTTPError, KeyError, ValueError) as exc:

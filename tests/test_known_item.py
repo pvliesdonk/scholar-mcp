@@ -6,6 +6,7 @@ The route a patent's NPL title match asks: S2's title match, CrossRef's
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -13,9 +14,9 @@ import httpx
 import pytest
 import respx
 
-from scholar_mcp._crossref_client import crossref_work_to_paper
+from scholar_mcp._crossref_client import CrossRefClient, crossref_work_to_paper
 from scholar_mcp._paper_providers import match_known_item
-from scholar_mcp._rate_limiter import RateLimitedError
+from scholar_mcp._rate_limiter import RateLimitedError, RateLimiter
 from scholar_mcp.domain import Service
 from tests.fixtures.openalex_works import OA_BASE, nature_work
 from tests.fixtures.routes import route
@@ -239,6 +240,43 @@ async def test_a_429_without_retry_after_holds_crossref_a_minute(
         router.get(CROSSREF_WORKS).mock(return_value=httpx.Response(429))
         await match_known_item(service, TITLE)
     assert 59 < service.crossref.list_limiter.cooldown_remaining() <= 60
+
+
+async def test_a_crossref_alone_reports_its_cooldown_without_a_status(
+    service: Service,
+) -> None:
+    """The keyless default route: a held query was never sent, so no 429."""
+    route(service, "paper.search.known_item=crossref")
+    with respx.mock() as router:
+        crossref = router.get(CROSSREF_WORKS).mock(
+            return_value=httpx.Response(429, headers={"Retry-After": "30"})
+        )
+        first = await match_known_item(service, TITLE)
+        second = await match_known_item(service, TITLE)
+    assert crossref.call_count == 1
+    assert first.refusals[0].payload["status"] == 429
+    assert second.refusals[0].payload["status"] is None
+    assert 29 < (second.refusals[0].retry_after_s or 0) <= 30
+
+
+async def test_a_doi_lookup_does_not_wait_out_the_query_spacing() -> None:
+    """The one-second query spacing is waited outside the in-flight lock."""
+    async with httpx.AsyncClient(base_url="https://api.crossref.org") as http:
+        client = CrossRefClient(http, RateLimiter(delay=0.0), RateLimiter(delay=1.0))
+        with respx.mock() as router:
+            router.get(CROSSREF_WORKS).mock(return_value=_crossref_items())
+            router.get(f"{CROSSREF_WORKS}/10.1/a").mock(
+                return_value=httpx.Response(200, json={"message": {"DOI": "10.1/a"}})
+            )
+            await client.match_bibliographic(TITLE)
+            loop = asyncio.get_running_loop()
+            spaced = asyncio.create_task(client.match_bibliographic(TITLE))
+            await asyncio.sleep(0)
+            started = loop.time()
+            assert await client.get_by_doi("10.1/a") == {"DOI": "10.1/a"}
+            waited = loop.time() - started
+            await spaced
+    assert waited < 0.5
 
 
 def test_a_crossref_work_without_a_title_list_has_no_title() -> None:
