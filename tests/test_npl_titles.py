@@ -15,16 +15,16 @@ import httpx
 import pytest
 import respx
 
-from scholar_mcp._npl_resolution import _npl_s2_id
+from scholar_mcp._npl_resolution import _npl_paper_id
 from scholar_mcp._npl_titles import (
     MAX_TITLE_MATCHES,
     attach_title_candidates,
     extract_arxiv_id,
     guess_title,
 )
-from scholar_mcp._paper_providers import match_known_item
+from scholar_mcp._paper_providers import lookup_batch, match_known_item
 from scholar_mcp._providers import Answered, Refused, RouteResult
-from scholar_mcp._s2_client import S2Client
+from scholar_mcp._s2_client import FIELD_SETS, S2Client
 from tests.fixtures.routes import route
 
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
@@ -77,8 +77,8 @@ def test_extract_arxiv_id(raw: str, doi: str | None, expected: str | None) -> No
         ("A book, 1990", None, None),
     ],
 )
-def test_npl_s2_id(raw: str, doi: str | None, expected: str | None) -> None:
-    assert _npl_s2_id(raw, doi) == expected
+def test_npl_paper_id(raw: str, doi: str | None, expected: str | None) -> None:
+    assert _npl_paper_id(raw, doi) == expected
 
 
 @pytest.mark.parametrize(
@@ -272,14 +272,14 @@ async def test_citations_resolve_arxiv_ids_and_attach_candidates(service: Any) -
     )
     service.s2.batch_resolve = AsyncMock(return_value=[{"paperId": "mn"}])
     service.s2.match_title = AsyncMock(return_value=_XCEPTION)
-    route(service, "paper.search.known_item=s2")
+    route(service, "paper.search.known_item=s2;paper.lookup.batch=s2")
 
     result = await _fetch_patent_sections(
         doc=DocdbNumber("DE", "102025108780", "A1"),
         sections=["citations"],
         epo=epo,
         cache=service.cache,
-        s2=service.s2,
+        lookup_papers=lambda ids: lookup_batch(service, ids, FIELD_SETS["compact"]),
         match_title=lambda title: match_known_item(service, title),
     )
 
