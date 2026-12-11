@@ -20,6 +20,8 @@ OpenAlex answers a paper lookup first, and Semantic Scholar answers what it cann
 
 While Semantic Scholar is throttled, an OpenAlex record comes back with `paperId`, `tldr` and `fieldsOfStudy` null; see [Semantic Scholar fields on an OpenAlex record](#semantic-scholar-fields-on-an-openalex-record).
 
+A source that is throttled is skipped without a request while another source can answer. When the source at the end of a route is OpenAlex and its budget holds the lookup back, the source before it answers the lookup instead, waiting out a Semantic Scholar throttle as a lookup only Semantic Scholar serves does, rather than the call ending `rate_limited` at once.
+
 To change the order, or to leave a source out, set `SCHOLAR_MCP_ROUTES` to one or more `capability=provider,provider` entries separated by semicolons. `paper.lookup` is the route for one paper, as `get_paper` looks it up, and `paper.lookup.batch` the route for many, as `batch_resolve` and `generate_citations` look them up. The providers are `s2` and `openalex`. To ask Semantic Scholar first, as earlier releases did:
 
 ```bash

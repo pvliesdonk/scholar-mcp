@@ -194,10 +194,11 @@ async def test_the_lookup_provider_is_skipped_only_while_free_calls_cool(
     service: Service,
 ) -> None:
     provider = OpenAlexPaperProvider(service)
+    lookup = provider.capabilities[0]
     service.openalex.budget.refused("list", "daily_budget", 600.0)
-    assert provider.unavailable() is None
+    assert provider.unavailable(lookup) is None
     service.openalex.budget.refused("free", "requests_per_second", 30.0)
-    refused = provider.unavailable()
+    refused = provider.unavailable(lookup)
     assert refused is not None
     assert refused.payload["error"] == "rate_limited"
     assert refused.retry_after_s == pytest.approx(30.0, abs=0.5)

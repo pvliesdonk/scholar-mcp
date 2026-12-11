@@ -152,11 +152,23 @@ class S2PaperProvider(Provider):
         ),
     )
 
+    #: Asked as the last provider, S2 waits out a throttle and may defer.
+    waits = True
+
     def __init__(self, service: Service) -> None:
         self._service = service
 
-    def unavailable(self) -> Refused | None:
+    def unavailable(
+        self,
+        capability: Capability,  # noqa: ARG002  # one health for every capability
+    ) -> Refused | None:
         """Refuse without a request while S2 cools down or recently failed.
+
+        S2 keeps one health for every capability: its shared limiter has one
+        cooldown for every request.
+
+        Args:
+            capability: The capability asked; S2's health does not depend on it.
 
         Returns:
             A throttle refusal while the shared cooldown holds, else an
@@ -288,17 +300,24 @@ class OpenAlexPaperProvider(Provider):
     def __init__(self, service: Service) -> None:
         self._service = service
 
-    def unavailable(self) -> Refused | None:
-        """Refuse without a request while OpenAlex's free calls cool down.
+    #: OpenAlex is asked once whatever its position; it never waits.
+    waits = False
+
+    def unavailable(self, capability: Capability) -> Refused | None:
+        """Refuse without a request while the budget holds *capability*'s class.
 
         A lookup is a free call, so only a refusal that cooled every cost
-        class holds it; a spent daily budget or a search limit does not (#950).
+        class holds it; a spent daily budget or a search limit does not
+        (#950). A search is also held while the credits are under the reserve.
+
+        Args:
+            capability: The capability asked, whose cost class is checked.
 
         Returns:
             A throttle refusal with its remaining seconds, or None.
         """
-        wait = self._service.openalex.budget.cooling_down("free")
-        if wait <= 0:
+        wait = self._service.openalex.budget.blocked(capability.cost)
+        if wait is None:
             return None
         return Refused(
             self.name,
@@ -384,8 +403,9 @@ async def lookup_batch(
     providers of the route that take its kind, in route order. Each provider
     answers the entries still open in as few requests as it allows: S2 in one
     ``/paper/batch`` request, OpenAlex in list calls
-    (:func:`openalex_batch`). When S2 is the last provider of an entry, the
-    request waits on S2 and can defer the calling tool to a job, as a single
+    (:func:`openalex_batch`). When no provider after S2 in an entry's route
+    can answer now (S2 is its last provider, or OpenAlex's budget holds the
+    batch), the request waits on S2 and can defer the calling tool to a job, as a single
     lookup would; the other entries ride in the same request, which costs
     the call no time. Otherwise S2 is skipped while it is held and asked
     once without waiting.
@@ -398,6 +418,7 @@ async def lookup_batch(
     Returns:
         One route result per identifier, in order.
     """
+    held = _held_batch_providers(service)
     routes = [
         [
             provider.name
@@ -415,7 +436,12 @@ async def lookup_batch(
             i for i, route in enumerate(routes) if name in route and i not in answered
         ]
         if name == S2PaperProvider.name:
-            later = {i for i in positions if routes[i][-1] != name}
+            # S2 waits for an entry no provider after it can answer now (#989).
+            later = {
+                i
+                for i in positions
+                if any(p not in held for p in routes[i][routes[i].index(name) + 1 :])
+            }
             found = await _s2_batch(service, identifiers, positions, later, fields)
         else:
             found = await _openalex_batch(service, identifiers, positions, fields)
@@ -427,6 +453,22 @@ async def lookup_batch(
     ]
     await augment_from_s2(results, fields, service)
     return results
+
+
+def _held_batch_providers(service: Service) -> set[str]:
+    """Name the batch route's providers that never wait and cannot answer now.
+
+    Args:
+        service: The service whose registry holds the route.
+
+    Returns:
+        The names; S2, which waits, is never among them.
+    """
+    return {
+        provider.name
+        for provider, capability in service.registry.route(PAPER_LOOKUP_BATCH, DOI)
+        if not provider.waits and provider.unavailable(capability) is not None
+    }
 
 
 async def _openalex_batch(
@@ -507,7 +549,8 @@ async def _s2_batch(
         return {}
     if not fallback.issuperset(positions):
         return await _s2_batch_waiting(service, identifiers, positions, fields)
-    refusal = S2PaperProvider(service).unavailable()
+    provider = S2PaperProvider(service)
+    refusal = provider.unavailable(provider.capabilities[1])
     if refusal is None:
         try:
             records = await service.s2.batch_resolve(

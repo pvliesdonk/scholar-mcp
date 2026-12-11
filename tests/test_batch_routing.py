@@ -415,3 +415,25 @@ async def test_held_s2_is_skipped_for_dois_openalex_answers(
         data = await _batch(app, BOTH)
     assert not s2.called
     assert [e["source"] for e in data["results"]] == ["openalex", "openalex"]
+
+
+async def test_s2_waits_for_dois_while_openalex_s_list_calls_are_held(
+    app: FastMCP, service: Service, slow_jobs: Jobs
+) -> None:
+    """#989: with OpenAlex unable to answer, S2 is the last provider and waits."""
+    service.openalex.budget.refused("list", "daily_budget", 600.0)
+    with respx.mock(assert_all_called=False) as router:
+        s2 = router.post(S2_BATCH).mock(
+            return_value=httpx.Response(
+                200,
+                json=[
+                    {"paperId": "n1", "title": "Deep learning"},
+                    {"paperId": "a1", "title": "Attention Is All You Need"},
+                ],
+            )
+        )
+        listed = _list_route(router, [])
+        results = await _deferred_batch(app, service, slow_jobs, BOTH)
+    assert [e["source"] for e in results] == ["s2", "s2"]
+    assert s2.call_count == 1
+    assert not listed.called

@@ -354,16 +354,19 @@ async def test_openalex_error_status_after_s2_404_is_not_not_found(
 
 
 class _Fake:
-    def __init__(self, name: str, outcome: Outcome, *, down: bool = False) -> None:
+    def __init__(
+        self, name: str, outcome: Outcome, *, down: bool = False, waits: bool = True
+    ) -> None:
         self.name = name
         self.capabilities: tuple[Capability, ...] = (
             Capability("book", "lookup", frozenset({"isbn"})),
         )
         self._outcome = outcome
         self._down = down
+        self.waits = waits
         self.calls: list[bool] = []
 
-    def unavailable(self) -> Refused | None:
+    def unavailable(self, capability: Capability) -> Refused | None:  # noqa: ARG002
         return (
             Refused(self.name, {"error": "rate_limited"}, 5.0) if self._down else None
         )
@@ -486,3 +489,62 @@ async def test_held_s2_is_still_asked_for_what_only_it_resolves(
     assert s2.call_count == 1
     assert data["source"] == "s2"
     assert not service.s2.failure_hold.holding()
+
+
+async def test_registry_lets_a_waiting_provider_end_a_route_whose_tail_is_held() -> (
+    None
+):
+    """#989: a held provider that never waits does not take the last place."""
+    waiting = _Fake("a", Answered("a", {"title": "T"}))
+    held = _Fake("b", Answered("b", {"title": "never"}), down=True, waits=False)
+    registry = Registry([waiting, held], {"book.lookup": ("a", "b")})
+    result = await registry.ask("book.lookup", _request())
+    assert waiting.calls == [True]
+    assert held.calls == []
+    assert result.answered == Answered("a", {"title": "T"})
+
+
+async def test_registry_asks_a_held_waiting_provider_as_last() -> None:
+    down = _Fake("a", Answered("a", {"title": "T"}), down=True)
+    held = _Fake("b", Absent("b"), down=True, waits=False)
+    registry = Registry([down, held], {"book.lookup": ("a", "b")})
+    result = await registry.ask("book.lookup", _request())
+    assert down.calls == [True]
+    assert held.calls == []
+    assert result.answered is not None
+    assert result.consulted == ()
+
+
+async def test_registry_reports_the_skipped_tail_when_the_last_asked_is_absent() -> (
+    None
+):
+    waiting = _Fake("a", Absent("a"))
+    held = _Fake("b", Absent("b"), down=True, waits=False)
+    registry = Registry([waiting, held], {"book.lookup": ("a", "b")})
+    result = await registry.ask("book.lookup", _request())
+    assert result.consulted == ("a", "b")
+    assert result.error_payload("x") == {
+        "identifier": "x",
+        "error": "rate_limited",
+        "retry_after_s": 5.0,
+    }
+
+
+async def test_registry_asks_the_route_s_end_when_nothing_can_answer_or_wait() -> None:
+    first = _Fake("a", Absent("a"), down=True, waits=False)
+    second = _Fake("b", Answered("b", {"title": "T"}), down=True, waits=False)
+    registry = Registry([first, second], {"book.lookup": ("a", "b")})
+    result = await registry.ask("book.lookup", _request())
+    assert first.calls == []
+    assert second.calls == [True]
+    assert result.answered is not None
+
+
+async def test_registry_skips_a_held_waiting_provider_before_one_that_answers() -> None:
+    down = _Fake("a", Answered("a", {"title": "never"}), down=True)
+    ready = _Fake("b", Answered("b", {"title": "T"}), waits=False)
+    registry = Registry([down, ready], {"book.lookup": ("a", "b")})
+    result = await registry.ask("book.lookup", _request())
+    assert down.calls == []
+    assert ready.calls == [True]
+    assert result.consulted == ("a",)
