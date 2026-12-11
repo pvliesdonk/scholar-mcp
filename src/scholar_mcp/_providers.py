@@ -167,6 +167,17 @@ class Registry:
         self._providers = {p.name: p for p in providers}
         self._routes = {name: tuple(order) for name, order in routes.items()}
 
+    def order(self, name: str) -> tuple[str, ...]:
+        """Return the provider names of *name*'s route, in order.
+
+        Args:
+            name: The capability name.
+
+        Returns:
+            The names, empty for a capability without a route.
+        """
+        return self._routes.get(name, ())
+
     def route(self, name: str, input_kind: str) -> list[tuple[Provider, Capability]]:
         """Return the providers that serve *name* for *input_kind*, in order.
 
@@ -218,3 +229,67 @@ class Registry:
                 refusals.append(outcome)
             consulted.append(provider.name)
         return RouteResult(None, tuple(refusals), tuple(consulted))
+
+
+def parse_routes(text: str | None) -> dict[str, tuple[str, ...]]:
+    """Parse a routes override, ``capability=provider,provider;...``.
+
+    Spaces around names are ignored, as is a trailing ``;``. This checks the
+    syntax only; :func:`check_routes` checks the names.
+
+    Args:
+        text: The override, or None or blank for none.
+
+    Returns:
+        Each named capability's route, in order.
+
+    Raises:
+        ValueError: When an entry has no ``=``, no capability or no provider,
+            or names a capability or a provider twice.
+    """
+    routes: dict[str, tuple[str, ...]] = {}
+    for entry in (text or "").split(";"):
+        if not entry.strip():
+            continue
+        name, sep, order = (part.strip() for part in entry.partition("="))
+        providers = tuple(p.strip() for p in order.split(","))
+        if not sep or not name or not all(providers):
+            raise ValueError(
+                f"{entry.strip()!r} is not capability=provider[,provider...]"
+            )
+        if name in routes:
+            raise ValueError(f"{name!r} is named twice")
+        if len(set(providers)) != len(providers):
+            raise ValueError(f"{name!r} names a provider twice")
+        routes[name] = providers
+    return routes
+
+
+def check_routes(
+    routes: Mapping[str, Sequence[str]],
+    capabilities: Mapping[str, Sequence[Capability]],
+) -> None:
+    """Check that every route names known capabilities and capable providers.
+
+    Args:
+        routes: Capability name to the provider names that serve it.
+        capabilities: Each provider's name to the capabilities it declares.
+
+    Raises:
+        ValueError: Naming the first unknown capability, unknown provider,
+            or provider that does not declare the capability.
+    """
+    known = {c.name for caps in capabilities.values() for c in caps}
+    for name, order in routes.items():
+        if name not in known:
+            raise ValueError(
+                f"unknown capability {name!r}; known: {', '.join(sorted(known))}"
+            )
+        for provider in order:
+            if provider not in capabilities:
+                raise ValueError(
+                    f"unknown provider {provider!r} for {name!r}; "
+                    f"known: {', '.join(sorted(capabilities))}"
+                )
+            if all(c.name != name for c in capabilities[provider]):
+                raise ValueError(f"{provider!r} does not serve {name!r}")

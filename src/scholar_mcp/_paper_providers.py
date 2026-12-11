@@ -45,6 +45,8 @@ from ._providers import (
     Registry,
     Request,
     RouteResult,
+    check_routes,
+    parse_routes,
 )
 from ._rate_limiter import RateLimitedError
 from ._s2_augmenter import augment_from_s2
@@ -59,14 +61,22 @@ logger = logging.getLogger(__name__)
 
 PAPER_LOOKUP = "paper.lookup"
 
+#: A batch of lookups, answered by :func:`lookup_batch` with as few requests
+#: as each provider allows rather than through :meth:`Registry.ask`.
+PAPER_LOOKUP_BATCH = "paper.lookup.batch"
+
 #: Input kind of an identifier only S2 resolves (its own id, ``ACM:``,
 #: ``CorpusId:`` ...); the kinds OpenAlex also takes come from
 #: :func:`~scholar_mcp._doi_fallback.identifier_kind`.
 S2_NATIVE = "s2"
 
 #: The automatic route of each paper capability. S2 stays first in #940;
-#: OpenAlex first is a separate change (#949).
-PAPER_ROUTES = {PAPER_LOOKUP: ("s2", "openalex")}
+#: OpenAlex first is a separate change (#949). ``SCHOLAR_MCP_ROUTES``
+#: replaces the route of each capability it names (#946).
+PAPER_ROUTES = {
+    PAPER_LOOKUP: ("s2", "openalex"),
+    PAPER_LOOKUP_BATCH: ("s2", "openalex"),
+}
 
 
 def _unasked(status_class: int) -> dict[str, Any]:
@@ -114,6 +124,12 @@ class S2PaperProvider(Provider):
             frozenset({DOI, ARXIV, PMID, PMCID, S2_NATIVE}),
             cost="free",
         ),
+        Capability(
+            "paper",
+            "lookup.batch",
+            frozenset({DOI, ARXIV, PMID, PMCID, S2_NATIVE}),
+            cost="list",
+        ),
     )
 
     def __init__(self, service: Service) -> None:
@@ -136,7 +152,7 @@ class S2PaperProvider(Provider):
 
     async def call(
         self,
-        capability: Capability,  # noqa: ARG002  # one capability so far
+        capability: Capability,  # noqa: ARG002  # lookup_batch serves the batch one
         request: Request,
         *,
         last: bool,
@@ -241,6 +257,12 @@ class OpenAlexPaperProvider(Provider):
             frozenset({DOI, ARXIV, PMID, PMCID, OPENALEX}),
             cost="free",
         ),
+        Capability(
+            "paper",
+            "lookup.batch",
+            frozenset({DOI, ARXIV, PMID, PMCID, OPENALEX}),
+            cost="list",
+        ),
     )
 
     def __init__(self, service: Service) -> None:
@@ -256,7 +278,7 @@ class OpenAlexPaperProvider(Provider):
 
     async def call(
         self,
-        capability: Capability,  # noqa: ARG002  # one capability so far
+        capability: Capability,  # noqa: ARG002  # lookup_batch serves the batch one
         request: Request,
         *,
         last: bool,  # noqa: ARG002  # one request either way, never a retry
@@ -322,39 +344,79 @@ def openalex_refusal(
 async def lookup_batch(
     service: Service, identifiers: list[str], fields: str
 ) -> list[RouteResult]:
-    """Resolve many paper identifiers by the ``paper.lookup`` routing rule.
+    """Resolve many paper identifiers along the ``paper.lookup.batch`` route.
 
-    Each entry is routed as :class:`Registry` routes one lookup: S2 first,
-    then OpenAlex for the kinds OpenAlex takes, in as few requests as it
-    allows (:func:`openalex_batch`). S2 answers its entries in one request.
-    When an entry only S2 resolves is among them, S2 is that entry's last
-    provider, so the request waits on S2 and defers the calling tool to a
-    job as before; the other entries ride in the same request, which costs
-    the call no time. Otherwise S2 is skipped while it cools down and asked
+    Each entry is routed as :class:`Registry` routes one lookup, over the
+    providers of the route that take its kind, in route order. Each provider
+    answers the entries still open in as few requests as it allows: S2 in one
+    ``/paper/batch`` request, OpenAlex in list calls
+    (:func:`openalex_batch`). When S2 is the last provider of an entry, the
+    request waits on S2 and can defer the calling tool to a job, as a single
+    lookup would; the other entries ride in the same request, which costs
+    the call no time. Otherwise S2 is skipped while it is held and asked
     once without waiting.
 
     Args:
-        service: The service whose clients answer.
+        service: The service whose clients and registry answer.
         identifiers: The caller's paper identifiers.
         fields: The S2 field set, which OpenAlex records are mapped onto too.
 
     Returns:
         One route result per identifier, in order.
     """
-    kinds = [input_kind(identifier) for identifier in identifiers]
-    on_s2 = [i for i, kind in enumerate(kinds) if kind != OPENALEX]
-    on_openalex = [i for i, kind in enumerate(kinds) if kind != S2_NATIVE]
-    s2 = await _s2_batch(service, identifiers, on_s2, set(on_openalex), fields)
-    left = [i for i in on_openalex if not isinstance(s2.get(i), Answered)]
-    entries = await openalex_batch([identifiers[i] for i in left], fields, service)
-    logged: set[int] = set()
-    openalex = {
-        i: _openalex_outcome(entry, identifiers[i], logged)
-        for i, entry in zip(left, entries, strict=True)
-    }
-    results = [_route_result(s2.get(i), openalex.get(i)) for i in range(len(kinds))]
+    routes = [
+        [
+            provider.name
+            for provider, _ in service.registry.route(
+                PAPER_LOOKUP_BATCH, input_kind(identifier)
+            )
+        ]
+        for identifier in identifiers
+    ]
+    order = service.registry.order(PAPER_LOOKUP_BATCH)
+    outcomes: dict[str, dict[int, Outcome]] = {}
+    answered: set[int] = set()
+    for name in order:
+        positions = [
+            i for i, route in enumerate(routes) if name in route and i not in answered
+        ]
+        if name == S2PaperProvider.name:
+            later = {i for i in positions if routes[i][-1] != name}
+            found = await _s2_batch(service, identifiers, positions, later, fields)
+        else:
+            found = await _openalex_batch(service, identifiers, positions, fields)
+        outcomes[name] = found
+        answered |= {i for i, o in found.items() if isinstance(o, Answered)}
+    results = [
+        _route_result(*(outcomes[name].get(i) for name in order))
+        for i in range(len(identifiers))
+    ]
     await augment_from_s2(results, fields, service)
     return results
+
+
+async def _openalex_batch(
+    service: Service, identifiers: list[str], positions: list[int], fields: str
+) -> dict[int, Outcome]:
+    """Ask OpenAlex for the entries at *positions*, in as few list calls as it allows.
+
+    Args:
+        service: The service whose OpenAlex client answers.
+        identifiers: The caller's paper identifiers.
+        positions: The entries still open that OpenAlex takes.
+        fields: The S2 field set the records are mapped onto.
+
+    Returns:
+        OpenAlex's outcome for each entry at *positions*.
+    """
+    if not positions:
+        return {}
+    entries = await openalex_batch([identifiers[i] for i in positions], fields, service)
+    logged: set[int] = set()
+    return {
+        i: _openalex_outcome(entry, identifiers[i], logged)
+        for i, entry in zip(positions, entries, strict=True)
+    }
 
 
 def _openalex_outcome(entry: BatchEntry, identifier: str, logged: set[int]) -> Outcome:
@@ -401,7 +463,7 @@ async def _s2_batch(
         service: The service whose S2 client answers.
         identifiers: The caller's paper identifiers.
         positions: The entries S2 takes.
-        fallback: The entries OpenAlex can answer if S2 does not.
+        fallback: The entries a later provider can answer if S2 does not.
         fields: The S2 field set.
 
     Returns:
@@ -484,8 +546,36 @@ def paper_registry(service: Service) -> Registry:
         service: The service the providers draw their clients from.
 
     Returns:
-        The registry, with :data:`PAPER_ROUTES`.
+        The registry, with :data:`PAPER_ROUTES` as the configured override
+        changes them.
     """
     return Registry(
-        [S2PaperProvider(service), OpenAlexPaperProvider(service)], PAPER_ROUTES
+        [S2PaperProvider(service), OpenAlexPaperProvider(service)],
+        paper_routes(service.config.routes),
     )
+
+
+def paper_routes(override: str | None) -> dict[str, tuple[str, ...]]:
+    """Return :data:`PAPER_ROUTES` with each route *override* names replaced.
+
+    Args:
+        override: ``SCHOLAR_MCP_ROUTES``, such as ``paper.lookup=s2,openalex``,
+            or None.
+
+    Returns:
+        Each paper capability's route.
+
+    Raises:
+        ValueError: When the override is malformed, or names an unknown
+            capability or provider, or a provider that does not serve the
+            capability.
+    """
+    routes = parse_routes(override)
+    check_routes(
+        routes,
+        {
+            provider.name: provider.capabilities
+            for provider in (S2PaperProvider, OpenAlexPaperProvider)
+        },
+    )
+    return {**PAPER_ROUTES, **routes}

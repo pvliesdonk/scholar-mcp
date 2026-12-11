@@ -322,8 +322,18 @@ own (see [OpenAlex budget](#openalex-budget)).
 for example `paper.lookup=s2,openalex;paper.search.topical=s2`. It replaces those routes
 whole and leaves the rest automatic. The value is validated at start, like
 `SCHOLAR_MCP_ACCESS_LINKS`: an unknown capability or provider, or a provider
-that lacks the capability, is a configuration error. The field follows the
-`config-contract` skill when built.
+that lacks the capability, is a configuration error.
+
+**[evidenced: #946]** Built: `parse_routes` and `check_routes` in
+`_providers.py`, `paper_routes` in `_paper_providers.py`, checked in
+`ProjectConfig.__post_init__`. The capabilities it takes are the ones the
+providers declare, so today `paper.lookup` and `paper.lookup.batch`;
+each later capability becomes routable as its providers declare it. A route
+may leave a provider out: an entry no provider in the route takes comes back
+`not_found`. `lookup_batch` follows the `paper.lookup.batch` route in its
+configured order. Each provider answers the entries still open in as few
+requests as it allows, and S2 waits on a throttle only for the entries it is
+the last provider of, as in a single lookup.
 
 ### Visibility
 
@@ -587,8 +597,8 @@ the thin vertical one that proves the routing rule against #920's Done when.
    singletons too.
 6. **The PDF, upload and enrich tools on the `paper.lookup` route**, one slice per
    tool module.
-7. **Override and visibility.** `SCHOLAR_MCP_ROUTES` and the routes
-   and health in `get_server_info`.
+7. **Override and visibility.** `SCHOLAR_MCP_ROUTES` (#946, built) and the
+   routes and health in `get_server_info`.
 8. **OpenAlex budget.** Header tracking, the reserve, and the per-class
    cooldowns.
 9. **Known-item search** through Crossref and OpenAlex, used by the patent

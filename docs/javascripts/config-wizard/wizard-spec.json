@@ -560,6 +560,13 @@
       "help": "OpenAlex API key, sent as a Bearer token to OpenAlex only. Optional. Without a key, OpenAlex allows a smaller daily budget and fewer requests per second. Create one at https://openalex.org/settings/api-key."
     },
     {
+      "id": "routes",
+      "label": "Routes",
+      "type": "text",
+      "var": "SCHOLAR_MCP_ROUTES",
+      "help": "Which sources answer each capability you name, in order: `capability=provider,provider` entries separated by semicolons, such as `paper.lookup=s2,openalex`. A named route replaces the automatic one; the rest stay automatic. Capabilities: `paper.lookup` and `paper.lookup.batch`; providers: `s2` and `openalex`. The server refuses to start on a name it does not know, or on a provider that does not serve the capability."
+    },
+    {
       "id": "epo_consumer_key",
       "label": "Epo Consumer Key",
       "type": "text",

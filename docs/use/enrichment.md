@@ -14,6 +14,16 @@ Paper and book results are filled in from more sources than the one that answere
 
 A paper OpenAlex served, marked `source: "openalex"`, lacks three fields only Semantic Scholar has: `paperId`, `tldr` and `fieldsOfStudy`. When the call did not already ask Semantic Scholar for that paper, scholar-mcp asks it once, by DOI, and fills in those of the requested fields the record leaves empty. One request covers every such paper in a `get_paper`, `batch_resolve` or `generate_citations` call. It waits at most five seconds and never retries, and it is skipped while Semantic Scholar is throttled or failing, so the fields stay null then and the record is returned without delay.
 
+## Choosing which source answers
+
+Semantic Scholar answers a paper lookup first, and OpenAlex answers what it cannot. To change the order, or to leave a source out, set `SCHOLAR_MCP_ROUTES` to one or more `capability=provider,provider` entries separated by semicolons. `paper.lookup` is the route for one paper, as `get_paper` looks it up, and `paper.lookup.batch` the route for many, as `batch_resolve` and `generate_citations` look them up. The providers are `s2` and `openalex`:
+
+```bash
+SCHOLAR_MCP_ROUTES="paper.lookup=openalex,s2;paper.lookup.batch=openalex,s2"
+```
+
+Each route you name replaces the automatic one; the others stay as they are. An identifier only Semantic Scholar resolves, such as its own paper ID, is found only on a route that includes `s2`. The server refuses to start when the value names a capability or provider it does not know.
+
 ## Books cited as papers
 
 When `get_paper`, `get_citations`, `get_references` or `get_citation_graph` returns a paper whose `externalIds.ISBN` is present and not empty, Open Library metadata is fetched and attached to the record as `book_metadata`:
