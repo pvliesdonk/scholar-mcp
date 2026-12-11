@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
     from fastmcp_pvl_core import Jobs, JobsConfig
 
-    from ._npl_resolution import BookResolver, TitleMatcher
+    from ._npl_resolution import BookResolver, PaperLookup, TitleMatcher
 
 from fastmcp import FastMCP
 from fastmcp.dependencies import Depends
@@ -31,10 +31,10 @@ from ._epo_client import (
 )
 from ._epo_xml import biblio_has_data
 from ._npl_resolution import resolve_npl_refs
-from ._paper_providers import match_known_item
+from ._paper_providers import lookup_batch, match_known_item
 from ._patent_numbers import DocdbNumber, normalize
 from ._protocols import CacheProtocol
-from ._s2_client import S2Client
+from ._s2_client import FIELD_SETS
 from ._s2_jobs import register_s2_tool
 from ._server_deps import get_service
 from ._text_window import (
@@ -381,8 +381,8 @@ async def get_patent(
     holds no full text for the publication; fetch_patent_pdf then has the
     document. When sections includes 'citations', non-patent literature
     references are resolved on a best-effort basis: one with a DOI or arXiv
-    ID to a Semantic Scholar ``paper``, otherwise one with an ISBN to an Open
-    Library ``book``. A reference with neither may carry a title-matched
+    ID to a ``paper`` from OpenAlex or Semantic Scholar, named in ``source``,
+    otherwise one with an ISBN to an Open Library ``book``. A reference with neither may carry a title-matched
     ``candidate`` with ``confidence: "unconfirmed"``: verify it before citing
     it. Every reference keeps its raw citation string, plus its ``isbn`` when
     it has one.
@@ -457,7 +457,7 @@ async def get_patent(
             sections=effective_sections,
             epo=epo,
             cache=service.cache,
-            s2=service.s2,
+            lookup_papers=lambda ids: lookup_batch(service, ids, FIELD_SETS["compact"]),
             resolve_book=lambda isbn: resolve_book_by_isbn(isbn, service),
             match_title=lambda title: match_known_item(service, title),
         )
@@ -825,7 +825,7 @@ class _SectionContext:
     doc: DocdbNumber
     epo: EpoClient
     cache: CacheProtocol
-    s2: S2Client | None
+    lookup_papers: PaperLookup | None
     resolve_book: BookResolver | None
     match_title: TitleMatcher | None = None
 
@@ -943,7 +943,7 @@ async def _section_citations(ctx: _SectionContext) -> dict[str, Any]:
     )
     npl_refs = await resolve_npl_refs(
         citations["npl_refs"],
-        s2=ctx.s2,
+        lookup_papers=ctx.lookup_papers,
         resolve_book=ctx.resolve_book,
         patent_id=ctx.patent_id,
         match_title=ctx.match_title,
@@ -989,7 +989,7 @@ async def _fetch_patent_sections(
     sections: Sequence[str],
     epo: EpoClient,
     cache: CacheProtocol,
-    s2: S2Client | None = None,
+    lookup_papers: PaperLookup | None = None,
     resolve_book: BookResolver | None = None,
     match_title: TitleMatcher | None = None,
 ) -> dict[str, Any]:
@@ -1007,7 +1007,8 @@ async def _fetch_patent_sections(
         sections: List of section names to include.
         epo: EPO client instance.
         cache: Cache instance with patent get/set methods.
-        s2: Optional S2 client for NPL resolution.
+        lookup_papers: Optional paper lookup along the batch lookup route,
+            for NPL references that name a DOI or arXiv ID.
         resolve_book: Optional ISBN lookup for NPL references that cite a
             book; without it, no book is resolved.
         match_title: Optional known-item title lookup for NPL references
@@ -1016,7 +1017,7 @@ async def _fetch_patent_sections(
     Returns:
         A mapping with patent_number and the requested section data.
     """
-    ctx = _SectionContext(doc, epo, cache, s2, resolve_book, match_title)
+    ctx = _SectionContext(doc, epo, cache, lookup_papers, resolve_book, match_title)
     names = [s for s in sections if s in _SECTION_FETCHERS]
     # Always probe biblio for not-found detection, even when not requested.
     if "biblio" not in names:

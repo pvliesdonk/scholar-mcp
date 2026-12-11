@@ -33,6 +33,7 @@ from tests.conftest import PlainClient, tasks_server
 from tests.fixtures.conversions import converted
 from tests.fixtures.jobs import config_of
 from tests.fixtures.mocks import install, mocked
+from tests.fixtures.routes import route
 
 # ---------------------------------------------------------------------------
 # Inline fixtures
@@ -894,6 +895,7 @@ async def test_get_patent_citations_section(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """get_patent with sections=['citations'] returns citation data."""
+    route(service, "paper.lookup.batch=s2")
     citations_data = {
         "patent_refs": [{"country": "US", "number": "9876543", "kind": "B2"}],
         "npl_refs": [
@@ -940,6 +942,7 @@ async def test_citations_npl_resolution_with_s2(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """NPL references with DOIs are resolved via S2 when available."""
+    route(service, "paper.lookup.batch=s2")
     citations_data = {
         "patent_refs": [],
         "npl_refs": [
@@ -988,6 +991,7 @@ async def test_get_patent_npl_resolution_reads_the_doi_from_raw_text(
     The stored ``doi`` is ``None``, as in citations parsed and cached before
     the fix, so resolution has to read the DOI from ``raw`` itself.
     """
+    route(service, "paper.lookup.batch=s2")
     citations_data = {
         "patent_refs": [],
         "npl_refs": [
@@ -1228,6 +1232,7 @@ async def test_npl_chapter_info_with_s2_resolution(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """NPL chapter_info is attached even when S2 resolution succeeds."""
+    route(service, "paper.lookup.batch=s2")
     citations_data = {
         "patent_refs": [],
         "npl_refs": [
@@ -1270,10 +1275,10 @@ async def test_npl_chapter_info_with_s2_resolution(
     assert ci["page_end"] == 67
 
 
-async def test_npl_chapter_info_no_s2_branch(
+async def test_npl_chapter_info_without_a_paper_lookup(
     service: Service,
 ) -> None:
-    """NPL chapter_info is attached via the else branch when s2=None."""
+    """NPL chapter_info is attached when no paper lookup is given."""
     from scholar_mcp._patent_numbers import DocdbNumber
 
     citations_data = {
@@ -1292,7 +1297,7 @@ async def test_npl_chapter_info_no_s2_branch(
         sections=["citations"],
         epo=epo,
         cache=service.cache,
-        s2=None,
+        lookup_papers=None,
     )
     npl = result["citations"]["npl_refs"]
     assert len(npl) == 1

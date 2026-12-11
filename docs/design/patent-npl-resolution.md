@@ -11,8 +11,15 @@ The pipeline is `resolve_npl_refs` in `src/scholar_mcp/_npl_resolution.py`
 ## Papers by DOI
 
 A DOI found in the raw text ([DOIs in free-text citations](reference/doi-in-citation-text.md))
-is resolved in one Semantic Scholar batch. A match is `paper` with
-`confidence: "high"`; a DOI that does not resolve is kept as `doi`.
+is resolved along the `paper.lookup.batch` route, the route `batch_resolve`
+takes ([providers](providers.md)), so OpenAlex answers what Semantic Scholar
+cannot answer now (#997). A match is `paper` with `confidence: "high"` and the
+serving source in `source`, `"openalex"` or `"s2"`; a DOI that does not
+resolve is kept as `doi`. An OpenAlex `paper` carries Semantic Scholar's
+`paperId` only when Semantic Scholar could supply it, as on any OpenAlex
+record. A cited paper that no source after Semantic Scholar on the route can
+answer still waits for Semantic Scholar, so a throttle can still defer the
+call, as it can a `batch_resolve` call.
 
 ## Books by ISBN (#70)
 

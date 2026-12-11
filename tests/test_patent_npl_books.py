@@ -24,6 +24,14 @@ from scholar_mcp._epo_client import EpoClient
 from scholar_mcp._tools_patent import register_patent_tools
 from scholar_mcp.domain import Service
 from tests.conftest import tasks_server
+from tests.fixtures.routes import route
+
+
+@pytest.fixture(autouse=True)
+def _s2_resolves_cited_papers(service: Service) -> None:
+    """Pin the batch lookup to S2, whose answers these tests mock."""
+    route(service, "paper.lookup.batch=s2")
+
 
 _BOOK = "VAJNA, Sándor [et al.]: CAx für Ingenieure. Wiesbaden : Springer, 2018. ISBN 978-3-662-54623-9."
 _CHAPTER = (
