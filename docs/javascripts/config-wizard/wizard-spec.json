@@ -564,7 +564,7 @@
       "label": "Routes",
       "type": "text",
       "var": "SCHOLAR_MCP_ROUTES",
-      "help": "Which sources answer each capability you name, in order: `capability=provider,provider` entries separated by semicolons, such as `paper.lookup=s2,openalex`. A named route replaces the automatic one; the rest stay automatic. Automatically, OpenAlex answers first, or Semantic Scholar when it has a key and OpenAlex has none. Capabilities: `paper.lookup` and `paper.lookup.batch`; providers: `s2` and `openalex`. The server refuses to start on a name it does not know, or on a provider that does not serve the capability."
+      "help": "Which sources answer each capability you name, in order: `capability=provider,provider` entries separated by semicolons, such as `paper.lookup=s2,openalex`. A named route replaces the automatic one; the rest stay automatic. Automatically, OpenAlex answers a lookup first, or Semantic Scholar when it has a key and OpenAlex has none; a title match asks Semantic Scholar if it has a key, then CrossRef, then OpenAlex if it has a key. Capabilities: `paper.lookup`, `paper.lookup.batch` and `paper.search.known_item`; providers: `s2`, `openalex` and `crossref`, which serves only `paper.search.known_item`. The server refuses to start on a name it does not know, or on a provider that does not serve the capability."
     },
     {
       "id": "epo_consumer_key",

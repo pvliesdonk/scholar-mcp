@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import re
 from typing import Any
 
 import httpx
@@ -12,6 +13,7 @@ import respx
 
 from scholar_mcp._paper_providers import (
     OPENALEX_FIRST,
+    PAPER_KNOWN_ITEM,
     PAPER_LOOKUP,
     PAPER_LOOKUP_BATCH,
     S2_FIRST,
@@ -60,7 +62,34 @@ def test_openalex_goes_first_unless_only_s2_is_keyed(
 ) -> None:
     """#949: the automatic order, from the deployment's keys."""
     routes = default_paper_routes(s2_keyed=s2_keyed, openalex_keyed=openalex_keyed)
-    assert routes == {PAPER_LOOKUP: order, PAPER_LOOKUP_BATCH: order}
+    assert routes[PAPER_LOOKUP] == order
+    assert routes[PAPER_LOOKUP_BATCH] == order
+
+
+@pytest.mark.parametrize(
+    ("s2_keyed", "openalex_keyed", "order"),
+    [
+        (False, False, ("crossref",)),
+        (False, True, ("crossref", "openalex")),
+        (True, True, ("s2", "crossref", "openalex")),
+        (True, False, ("s2", "crossref")),
+    ],
+    ids=["no-keys", "openalex-keyed", "both-keyed", "only-s2-keyed"],
+)
+def test_known_item_search_asks_keyed_sources_and_crossref(
+    s2_keyed: bool, openalex_keyed: bool, order: tuple[str, ...]
+) -> None:
+    """#951: S2 and OpenAlex only with a key; CrossRef spends no credits."""
+    routes = default_paper_routes(s2_keyed=s2_keyed, openalex_keyed=openalex_keyed)
+    assert routes[PAPER_KNOWN_ITEM] == order
+
+
+def test_crossref_serves_only_known_item_search() -> None:
+    assert paper_routes("paper.search.known_item=crossref", **_UNKEYED)[
+        PAPER_KNOWN_ITEM
+    ] == ("crossref",)
+    with pytest.raises(ValueError, match=re.escape("'crossref' does not serve")):
+        paper_routes("paper.lookup=crossref", **_UNKEYED)
 
 
 @pytest.mark.parametrize("text", [None, "", " ; "])
@@ -98,7 +127,7 @@ def test_the_registry_takes_its_order_from_the_keys(service: Service) -> None:
         ("paper.lookup=s2;paper.lookup=openalex", "named twice"),
         ("paper.lookup=s2,s2", "names a provider twice"),
         ("paper.search=s2", "unknown capability 'paper.search'"),
-        ("paper.lookup=crossref", "unknown provider 'crossref'"),
+        ("paper.lookup=epo", "unknown provider 'epo'"),
     ],
 )
 def test_a_bad_override_stops_the_server_at_start(text: str, message: str) -> None:

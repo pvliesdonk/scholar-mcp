@@ -4,7 +4,7 @@ Status: **approved in #932, being built** (design task
 [#930](https://github.com/pvliesdonk/scholar-mcp/issues/930), for epic
 [#920](https://github.com/pvliesdonk/scholar-mcp/issues/920) and its
 refinement [#921](https://github.com/pvliesdonk/scholar-mcp/issues/921)).
-Slices 1 to 8 are built; the [slices](#slices-for-refinement)
+Slices 1 to 9 are built; the [slices](#slices-for-refinement)
 say which. The rest describes the design, not the code.
 
 The registry is not specific to papers. A provider is an upstream service,
@@ -694,7 +694,11 @@ the thin vertical one that proves the routing rule against #920's Done when.
 8. **OpenAlex budget** (#950, built: `_openalex_budget.py`). Header
    tracking, the reserve, and the per-class cooldowns.
 9. **Known-item search** through Crossref and OpenAlex, used by the patent
-   NPL resolver.
+   NPL resolver (#951, built: `CrossrefPaperProvider` and
+   `match_known_item` in `_paper_providers.py`). Each source is asked once
+   and none waits, S2 included, as before; S2's `waits` makes it the last
+   asked when the others are held, which for this capability still means
+   one request.
 10. **Topical and filtered search** through OpenAlex (two slices).
 11. **References and citing works** from OpenAlex for papers S2 lacks
     (two slices).

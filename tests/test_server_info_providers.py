@@ -35,6 +35,7 @@ async def test_reports_the_automatic_routes_before_the_server_runs(
     assert block["routes"] == {
         "paper.lookup": list(OPENALEX_FIRST),
         "paper.lookup.batch": list(OPENALEX_FIRST),
+        "paper.search.known_item": ["crossref"],
     }
     assert block["health"] == {
         "s2": {"keyed": False, "cooling_down_s": None, "failing_s": None},
