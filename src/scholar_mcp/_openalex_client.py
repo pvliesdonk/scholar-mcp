@@ -12,6 +12,8 @@ from urllib.parse import quote
 
 import httpx
 
+from ._openalex_budget import CostClass, OpenAlexBudget
+
 logger = logging.getLogger(__name__)
 
 # Statuses that mean OpenAlex refused the request, not that the DOI is absent:
@@ -64,33 +66,62 @@ def doi_list_chunks(dois: list[str]) -> list[list[str]]:
 class OpenAlexRefusedError(Exception):
     """OpenAlex refused a request: a rejected key (403) or a throttle (429).
 
+    A refusal the budget makes without a request reads as a 429 too: the
+    call's cost class is cooling down, or a search would eat into the
+    credits kept for list calls (#950).
+
     Attributes:
         status: The HTTP status OpenAlex answered with.
         code: The ``error`` field of the response body, when it had one.
+        reason: The ``reason`` field of a 429 body, when it had one.
+        retry_after_s: The seconds to wait before asking again, if known.
+        local: Whether the budget refused the call without a request.
         retryable: Whether the same request can succeed later unchanged.
     """
 
-    def __init__(self, status: int, code: str | None) -> None:
+    def __init__(
+        self,
+        status: int,
+        code: str | None,
+        *,
+        reason: str | None = None,
+        retry_after_s: float | None = None,
+        local: bool = False,
+    ) -> None:
         """Record the refusal.
 
         Args:
             status: The HTTP status OpenAlex answered with.
             code: The ``error`` field of the response body, or None.
+            reason: The ``reason`` field of a 429 body, or None.
+            retry_after_s: The seconds to wait before asking again, or None.
+            local: Whether the budget refused the call without a request.
         """
         super().__init__(f"OpenAlex refused the request with HTTP {status}")
         self.status = status
         self.code = code
+        self.reason = reason
+        self.retry_after_s = retry_after_s
+        self.local = local
         self.retryable = status == 429
 
 
-def _error_code(response: httpx.Response) -> str | None:
-    """Return the ``error`` field of a JSON error body, or None."""
+def _body_field(response: httpx.Response, name: str) -> str | None:
+    """Return the string field *name* of a JSON error body, or None."""
     try:
         body = response.json()
     except ValueError:
         return None
-    code = body.get("error") if isinstance(body, dict) else None
-    return code if isinstance(code, str) else None
+    value = body.get(name) if isinstance(body, dict) else None
+    return value if isinstance(value, str) else None
+
+
+def _retry_after(response: httpx.Response) -> float | None:
+    """Return the ``Retry-After`` seconds of a response, or None."""
+    try:
+        return float(response.headers["Retry-After"])
+    except (KeyError, ValueError):
+        return None
 
 
 def _refusal(response: httpx.Response, work: str) -> OpenAlexRefusedError:
@@ -99,11 +130,17 @@ def _refusal(response: httpx.Response, work: str) -> OpenAlexRefusedError:
     A throttle heals itself, so it logs WARNING; a rejected key needs the
     operator, so it logs ERROR. Neither line carries the key.
     """
-    error = OpenAlexRefusedError(response.status_code, _error_code(response))
+    error = OpenAlexRefusedError(
+        response.status_code,
+        _body_field(response, "error"),
+        reason=_body_field(response, "reason"),
+        retry_after_s=_retry_after(response),
+    )
     if error.retryable:
         logger.warning(
-            "openalex_rate_limited work=%s retry_after=%s",
+            "openalex_rate_limited work=%s reason=%s retry_after=%s",
             work,
+            error.reason,
             response.headers.get("Retry-After"),
         )
     else:
@@ -119,12 +156,58 @@ def _refusal(response: httpx.Response, work: str) -> OpenAlexRefusedError:
 class OpenAlexClient:
     """Thin async client for the OpenAlex API.
 
+    Every request goes through the client's :class:`OpenAlexBudget`: a call
+    whose cost class is cooling down, or a search the reserve holds back, is
+    refused without a request, and each answer and refusal updates it (#950).
+
     Args:
         http_client: Pre-configured httpx.AsyncClient pointed at OpenAlex.
+        budget: The budget to keep; a fresh one when None.
     """
 
-    def __init__(self, http_client: httpx.AsyncClient) -> None:
+    def __init__(
+        self, http_client: httpx.AsyncClient, budget: OpenAlexBudget | None = None
+    ) -> None:
         self._client = http_client
+        self.budget = budget if budget is not None else OpenAlexBudget()
+
+    async def _get(
+        self,
+        path: str,
+        cost: CostClass,
+        work: str,
+        params: dict[str, Any] | None = None,
+    ) -> httpx.Response:
+        """Send one GET through the budget.
+
+        Args:
+            path: The request path.
+            cost: The call's cost class.
+            work: What the call is for, for the log.
+            params: The query parameters, if any.
+
+        Returns:
+            The response, for any status but a refusal.
+
+        Raises:
+            OpenAlexRefusedError: The budget held the call back, or OpenAlex
+                rejected the key (403) or throttled the request (429).
+        """
+        wait = self.budget.blocked(cost)
+        if wait is not None:
+            logger.info(
+                "openalex_skipped work=%s cost=%s wait_s=%.1f", work, cost, wait
+            )
+            raise OpenAlexRefusedError(429, None, retry_after_s=wait, local=True)
+        r = await self._client.get(path, params=params)
+        if r.status_code in _REFUSED_STATUSES:
+            error = _refusal(r, work)
+            if error.retryable:
+                self.budget.refused(cost, error.reason, error.retry_after_s)
+            raise error
+        if r.is_success:
+            self.budget.observe(r.headers)
+        return r
 
     async def get_by_doi(self, doi: str) -> dict[str, Any] | None:
         """Fetch OpenAlex work metadata by DOI.
@@ -160,14 +243,13 @@ class OpenAlexClient:
 
         Raises:
             OpenAlexRefusedError: OpenAlex rejected the key (403) or throttled
-                the request (429), so the work's presence is unknown.
+                the request (429), or the budget held it back, so the work's
+                presence is unknown.
             httpx.HTTPStatusError: OpenAlex answered with another error status.
         """
-        r = await self._client.get(f"/works/{key}")
+        r = await self._get(f"/works/{key}", "free", key)
         if r.status_code == 404:
             return None
-        if r.status_code in _REFUSED_STATUSES:
-            raise _refusal(r, key)
         r.raise_for_status()
         return r.json()  # type: ignore[no-any-return]  # httpx returns Any
 
@@ -189,15 +271,15 @@ class OpenAlexClient:
 
         Raises:
             OpenAlexRefusedError: OpenAlex rejected the key (403) or throttled
-                the request (429).
+                the request (429), or the budget held it back.
             httpx.HTTPStatusError: OpenAlex answered with another error status.
         """
-        r = await self._client.get(
+        r = await self._get(
             "/works",
+            "list",
+            f"doi_list:{len(dois)}",
             params={"filter": "doi:" + "|".join(dois), "per_page": DOI_LIST_MAX},
         )
-        if r.status_code in _REFUSED_STATUSES:
-            raise _refusal(r, f"doi_list:{len(dois)}")
         r.raise_for_status()
         return r.json()["results"]  # type: ignore[no-any-return]  # httpx returns Any
 
@@ -439,9 +521,13 @@ def openalex_refusal_payload(error: OpenAlexRefusedError) -> dict[str, Any]:
         error: The refusal raised by :meth:`OpenAlexClient.get_by_doi`.
 
     Returns:
-        ``error`` and ``retryable`` fields to merge into a result entry.
+        ``error`` and ``retryable`` fields to merge into a result entry, and
+        ``retry_after_s`` when OpenAlex or its budget named a wait.
     """
-    return {
+    payload: dict[str, Any] = {
         "error": "rate_limited" if error.retryable else "openalex_unavailable",
         "retryable": error.retryable,
     }
+    if error.retryable and error.retry_after_s is not None:
+        payload["retry_after_s"] = round(error.retry_after_s, 1)
+    return payload

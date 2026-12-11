@@ -5,8 +5,8 @@ after ``SCHOLAR_MCP_ROUTES``. ``health`` gives each provider's key and, while
 the server runs, how long it is still skipped: S2 after a throttle
 (``cooling_down_s``) or after failing to answer (``failing_s``) (#947). An
 agent that sees an OpenAlex-served record can read here whether OpenAlex
-comes first or S2 was held. OpenAlex's credits are not tracked
-yet (#950), so its health has no budget.
+comes first or S2 was held. OpenAlex's health adds the credits left today,
+prepaid included, and how long each cost class is still held (#950).
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from fastmcp.server.dependencies import get_context
 
+from ._openalex_budget import COST_CLASSES
 from ._paper_providers import paper_routes
 from ._server_deps import config_for
 
@@ -40,6 +41,20 @@ def _s2_hold(service: Service | None) -> dict[str, float | None]:
     }
 
 
+def _openalex_budget(service: Service | None) -> dict[str, Any]:
+    """OpenAlex's credits left and per-class holds, ``None`` each without a service."""
+    if service is None:
+        return {"credits_left": None, "cooling_down_s": None}
+    budget = service.openalex.budget
+    credits = budget.credits_left()
+    return {
+        "credits_left": None if credits is None else round(credits),
+        "cooling_down_s": {
+            cost: round(budget.cooling_down(cost), 1) for cost in COST_CLASSES
+        },
+    }
+
+
 def providers_block(mcp: FastMCP) -> dict[str, Any]:
     """Report each capability's route and each provider's health.
 
@@ -50,7 +65,10 @@ def providers_block(mcp: FastMCP) -> dict[str, Any]:
         ``routes``, capability name to provider names in order, and
         ``health``: ``s2`` with ``keyed``, ``cooling_down_s`` and
         ``failing_s`` (seconds still skipped, ``None`` before the server
-        runs), and ``openalex`` with ``keyed``.
+        runs), and ``openalex`` with ``keyed``, ``credits_left`` (today's
+        credits plus the prepaid balance, ``None`` until OpenAlex has
+        answered) and ``cooling_down_s`` per cost class (``free``, ``list``,
+        ``search``).
     """
     config = config_for(mcp)
     service = _running_service()
@@ -67,6 +85,6 @@ def providers_block(mcp: FastMCP) -> dict[str, Any]:
         "routes": {name: list(order) for name, order in routes.items()},
         "health": {
             "s2": {"keyed": s2_keyed, **_s2_hold(service)},
-            "openalex": {"keyed": openalex_keyed},
+            "openalex": {"keyed": openalex_keyed, **_openalex_budget(service)},
         },
     }

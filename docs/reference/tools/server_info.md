@@ -61,12 +61,16 @@ Besides the version fields, the response carries four blocks about this deployme
   },
   "providers": {
     "routes": {
-      "paper.lookup": ["s2", "openalex"],
-      "paper.lookup.batch": ["s2", "openalex"]
+      "paper.lookup": ["openalex", "s2"],
+      "paper.lookup.batch": ["openalex", "s2"]
     },
     "health": {
       "s2": {"keyed": false, "cooling_down_s": 0.0, "failing_s": 0.0},
-      "openalex": {"keyed": false}
+      "openalex": {
+        "keyed": false,
+        "credits_left": 984,
+        "cooling_down_s": {"free": 0.0, "list": 0.0, "search": 0.0}
+      }
     }
   }
 }
@@ -83,7 +87,7 @@ Besides the version fields, the response carries four blocks about this deployme
 
 - `providers` says which sources answer a paper lookup, and how healthy each is:
     - `routes` lists, per capability, the sources asked in order: `paper.lookup` for one paper, `paper.lookup.batch` for many. `SCHOLAR_MCP_ROUTES` changes them; see [Choosing which source answers](../../use/enrichment.md#choosing-which-source-answers).
-    - `health` says whether each source has a key (`keyed`). For Semantic Scholar it also gives the seconds it is still skipped after throttling (`cooling_down_s`) or after failing to answer (`failing_s`); 0 means it is asked. The two are `null` until the server has started serving. A paper with `source: "openalex"` came from OpenAlex because it is first in the route, or because Semantic Scholar was skipped, refused or lacked the paper.
+    - `health` says whether each source has a key (`keyed`). For Semantic Scholar it also gives the seconds it is still skipped after throttling (`cooling_down_s`) or after failing to answer (`failing_s`); 0 means it is asked. The two are `null` until the server has started serving. For OpenAlex it gives the credits left today, the prepaid balance included (`credits_left`), and the seconds each kind of call is still held back after OpenAlex refused one (`cooling_down_s`): `free` for a lookup of one paper, `list` for a batch, `search` for a search. `credits_left` is `null` until OpenAlex has answered a request, and again after its daily reset at midnight UTC. A paper with `source: "openalex"` came from OpenAlex because it is first in the route, or because Semantic Scholar was skipped, refused or lacked the paper.
 
 `sources` is computed on each call from the tools a client can see, the same listing `deployment` and the served skills' gating read, so a tool removed by `SCHOLAR_MCP_TOOLS_DENY` shows up here as well.
 <!-- DOMAIN-EXAMPLE-get_server_info-END -->
