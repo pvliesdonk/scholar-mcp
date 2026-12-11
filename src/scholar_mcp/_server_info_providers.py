@@ -46,9 +46,9 @@ def _openalex_budget(service: Service | None) -> dict[str, Any]:
     if service is None:
         return {"credits_left": None, "cooling_down_s": None}
     budget = service.openalex.budget
-    credits = budget.credits_left()
+    left = budget.credits_left()
     return {
-        "credits_left": None if credits is None else round(credits),
+        "credits_left": None if left is None else round(left),
         "cooling_down_s": {
             cost: round(budget.cooling_down(cost), 1) for cost in COST_CLASSES
         },

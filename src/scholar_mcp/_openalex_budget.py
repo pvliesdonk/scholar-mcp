@@ -149,10 +149,10 @@ class OpenAlexBudget:
         Returns:
             True when the credits left are known and under the reserve.
         """
-        credits = self.credits_left()
-        if credits is None or self._limit is None:
+        left = self.credits_left()
+        if left is None or self._limit is None:
             return False
-        return credits < self._limit * _RESERVE_SHARE
+        return left < self._limit * _RESERVE_SHARE
 
     def blocked(self, cost: CostClass) -> float | None:
         """Return why a *cost* call must not be sent now, as seconds to wait.

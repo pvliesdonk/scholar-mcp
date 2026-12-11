@@ -154,8 +154,9 @@ async def test_the_client_records_a_refusal_by_its_reason(
             headers={"Retry-After": "5000"},
         )
     )
+    client = _client(budget)
     with pytest.raises(OpenAlexRefusedError) as raised:
-        await _client(budget).get_works_by_dois(["10.1/a", "10.1/b"])
+        await client.get_works_by_dois(["10.1/a", "10.1/b"])
     assert raised.value.reason == "daily_budget"
     assert raised.value.retry_after_s == 5000.0
     assert raised.value.local is False
@@ -169,8 +170,9 @@ async def test_the_client_refuses_a_cooling_class_without_a_request(
 ) -> None:
     route = respx_mock.get("/works")
     budget.refused("list", "daily_budget", 60.0)
+    client = _client(budget)
     with pytest.raises(OpenAlexRefusedError) as raised:
-        await _client(budget).get_works_by_dois(["10.1/a", "10.1/b"])
+        await client.get_works_by_dois(["10.1/a", "10.1/b"])
     assert raised.value.local is True
     assert raised.value.retryable is True
     assert raised.value.retry_after_s == pytest.approx(60.0)
