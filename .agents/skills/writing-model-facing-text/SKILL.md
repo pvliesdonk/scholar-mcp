@@ -44,6 +44,13 @@ Every sentence passes both or moves.
    needs for one argument lives in that parameter's description, not also
    in the tool description and again in instructions.
 
+The gates decide what a description says; the docs prose rules decide how
+it is written. `scripts/gen_reference.py` publishes every tool, parameter,
+resource, prompt and skill description on the generated `docs/reference/`
+pages, and Vale lints those pages like any other. A description that breaks
+the project's Vale rules (an em-dash, for one) fails the docs check, so
+write it to pass them.
+
 ## The contract, not the failures
 
 A description states the contract: what the call does, what it needs and
@@ -253,6 +260,7 @@ total down by writing each description to this skill.
   act on when choosing this call?
 - Is each fact in exactly one surface?
 - Any URL, env var, CLI command, exception class or framework name? Move it.
+- Would the sentence pass Vale on the reference page that publishes it?
 - Does a resource or prompt description instruct the model? Move it.
 - Does an instructions snippet restate a tool description? Cut it.
 - Does a description say how the call fails or what to do on an error?
