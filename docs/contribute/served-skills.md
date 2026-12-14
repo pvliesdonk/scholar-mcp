@@ -12,7 +12,7 @@ A skill is a folder with a `SKILL.md` in it, written for the model, such as a lo
 ## Add a skill
 
 1. Create `src/scholar_mcp/skills/<name>/SKILL.md`. The folder name must equal the `name` in its front matter.
-2. Write the front matter: `name`, a `description` that follows the tool-description recipe in `writing-model-facing-text`, and `metadata.requires-tools` when the skill is about tools a deployment can hide (next section).
+2. Write the front matter: `name`, a `description` that follows the tool-description recipe in `writing-model-facing-text`, and `metadata.requires-tools` when the skill is about tools a deployment can hide (next section). The description also appears on `docs/reference/resources.md`, which Vale lints, so it must pass the project's prose rules too, which reject an em-dash.
 
     ```yaml
     ---
