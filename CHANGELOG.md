@@ -2,6 +2,37 @@
 
 <!-- version list -->
 
+## 3.9.0 (2026-12-11)
+
+### Features
+
+- carry the arXiv id, journal and venue on OpenAlex records (#956)
+- say whether an S2 failure is worth retrying (#957)
+- answer a DOI from OpenAlex while S2 is throttled or failing (#961)
+- look up arXiv, PMID, PMCID and OpenAlex ids in OpenAlex (#962)
+- resolve DOIs from OpenAlex while S2 is throttled (#963)
+- fill an OpenAlex-served record with S2's TLDR, paperId and fields of study (#970)
+- let SCHOLAR_MCP_ROUTES choose which source answers a capability (#971)
+- report each capability's route and each provider's health (#973)
+- resolve fetch_paper_pdf and fetch_and_convert along the paper.lookup route (#974)
+- resolve create_upload_link's identifier along the paper.lookup route (#975)
+- resolve enrich_paper's DOI along the paper.lookup route (#976)
+- ask OpenAlex first for a paper lookup (#981)
+- track OpenAlex's daily budget per cost class (#988)
+- let a provider that can wait end a route whose tail is held (#990)
+- match cited titles through Crossref and OpenAlex while S2 is throttled (#992)
+- answer search_papers from OpenAlex while S2 is throttled (#993)
+- answer search_papers_bulk from OpenAlex while S2 is throttled (#994)
+
+### Bug Fixes
+
+- answer not_found for a seed Semantic Scholar does not hold (#964)
+- address review findings across the 066 stack (#965)
+- hold S2 longer for each throttle in a row on a single try (#966)
+- skip a failing S2 for a while where OpenAlex follows (#967)
+- name an OpenAlex-served paper's PDF by S2's paperId (#978)
+- resolve cited DOIs along the paper lookup route (#998)
+
 ## 3.9.0-rc.1 (2026-12-11)
 
 ### Features
