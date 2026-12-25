@@ -37,13 +37,25 @@ _RE_PAGES = re.compile(
     re.IGNORECASE,
 )
 
-# Parent book title: "In: {title}" up to comma+(year|ISBN), an edition
-# statement ("1st edition", "2. Aufl."), a chapter/page marker, or end of string
+# Proceedings give dates in either order. Require a month and year so
+# numbers and ranges within a title do not end it.
+_MONTH = r"(?:January|February|March|April|May|June|July|August|September|October|November|December)"
+_DAYS = rf"\d{{1,2}}(?:\s*{_DASH}\s*\d{{1,2}})?"
+_DATE = rf"(?:{_DAYS}\s+{_MONTH}\s+|{_MONTH}\s+{_DAYS},\s*)\d{{4}}\b"
+
+# Parent title: stop at publication metadata or chapter/page markers.
 _RE_PARENT = re.compile(
-    r"\bIn:\s+(.+?)(?=,\s*(?:\d{4}|ISBN\b)"
+    rf"\bIn:\s+(.+?)(?=,\s*(?:\d{{4}}|ISBN\b|vol\.\s*\d+(?=,\s*\d{{4}}\b)|(?P<date>{_DATE}))"
     r"|\.\s+(?:\d+(?:st|nd|rd|th)\s+ed|\d+\.\s*aufl|(?:kap|ch|chap|s|pp?)\.\s+\d)"
     r"|$)",
     re.IGNORECASE,
+)
+
+# A venue can precede the date. Only trim city and country (optionally
+# a region) after an event name, not arbitrary comma-separated subtitles.
+_RE_VENUE = re.compile(
+    r"\b(?i:conference|symposium|meeting|workshop|congress)"
+    r"(?P<venue>(?:,\s*[A-Z][^\W\d_]*(?:[ -][A-Z][^\W\d_]*){0,3}){2,3})$"
 )
 
 # ISBN-13: starts with 97[89], 13 digits, optional hyphens/spaces between groups
@@ -175,7 +187,10 @@ def parse_chapter_hint(citation: str) -> ChapterHint:
     # Parent book title
     m = _RE_PARENT.search(citation)
     if m:
-        hint.parent_title = m.group(1).strip()
+        title = m.group(1).strip()
+        if m["date"] and (venue := _RE_VENUE.search(title)):
+            title = title[: venue.start("venue")]
+        hint.parent_title = title
         logger.debug("parse_chapter_hint parent_title=%s", hint.parent_title)
 
     # ISBN — prefer ISBN-13 over ISBN-10; a failed check digit is no ISBN
