@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from scholar_mcp._chapter_parser import ChapterHint, hint_to_dict, parse_chapter_hint
 
 
@@ -44,6 +46,36 @@ class TestPageRanges:
 
 
 class TestParentTitle:
+    @pytest.mark.parametrize(
+        ("title", "suffix"),
+        [
+            (
+                "2024 IEEE Conference (HPCC)",
+                ", 13-15 December 2024, Wuhan. NJ : IEEE, 2024.",
+            ),
+            (
+                "7th two-phase flow meeting",
+                ", 11\u201315 October 2015, Zermatt. Lausanne : EPFL, 2015.",
+            ),
+            (
+                "IEEE intelligent vehicles symposium",
+                ", Changshu, Suzhou, China, June 26-30, 2018.",
+            ),
+            ("IEEE Access", ", Vol. 9, 2021, S. 1-10."),
+            ("IEEE Internet of Things Journal", ", vol. 7, 2020"),
+            ("Computing, Science and Technology", ", June 26\u201330, 2018."),
+            ("Data, Vol. 2 of 3", ", 2020"),
+            ("A Symposium, Theory and Practice, Control", ", June 20, 2020"),
+            ("Networks, Vol. Control", ", 2019"),
+            ("Robotics, 3-5 experiments", ", 2020"),
+            ("Proceedings, Part II", ", ISBN 978-0-262-03561-3"),
+            ("Annual Symposium, Systems, Control", ", 2018"),
+        ],
+    )
+    def test_parent_title_before_metadata(self, title: str, suffix: str) -> None:
+        hint = parse_chapter_hint(f"In: {title}{suffix}")
+        assert hint.parent_title == title
+
     def test_in_book_title(self) -> None:
         hint = parse_chapter_hint("Smith, 'Neural Networks', In: Handbook of AI, 2020")
         assert hint.parent_title == "Handbook of AI"
