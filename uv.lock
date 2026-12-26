@@ -184,14 +184,14 @@ wheels = [
 
 [[package]]
 name = "bibtexparser"
-version = "2.1.0"
+version = "2.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pylatexenc" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/40/bb/38f8b2ee3e3da9161fb4a845fb04b4ccb0b8d5a5f5e25aaea39154073532/bibtexparser-2.1.0.tar.gz", hash = "sha256:9f48851eef4693cb7ef6897f7628966c5d0ef49b6403b13a862679a4c313d176", size = 88630, upload-time = "2026-10-02T16:11:35.234Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3c/53/92eac3117ed3aa277b9f6b6b940188c31de09ad2c984a2f9245f1cae88d2/bibtexparser-2.1.1.tar.gz", hash = "sha256:efc4b968be2a964b67fc18e752bde858aebf968aa49d62d4ded033cf7e0c0aaa", size = 95497, upload-time = "2026-12-26T22:13:11.826Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/86/df/b0898588ad7c1a1c1cb50dcf1afbac1b656ad1ce5373c895b49138b00894/bibtexparser-2.1.0-py3-none-any.whl", hash = "sha256:3b4b1de50ce45ee9091ccca72e1efc8732ab3ef615b70bcecc537c17cd84753e", size = 50128, upload-time = "2026-10-02T16:11:34.111Z" },
+    { url = "https://files.pythonhosted.org/packages/3e/f4/8904666811bd4c91fd226003f5fc8145323b254063893c9a6ba6a170e6eb/bibtexparser-2.1.1-py3-none-any.whl", hash = "sha256:0290265ee0039b669d8a68f2694505fdb8a863eb4b74a43093079f4cfefb8cbe", size = 53252, upload-time = "2026-12-26T22:13:10.827Z" },
 ]
 
 [[package]]
