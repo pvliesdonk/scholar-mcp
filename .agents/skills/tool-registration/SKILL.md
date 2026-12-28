@@ -26,9 +26,11 @@ Drop SVG / PNG / ICO / JPEG files into `src/scholar_mcp/static/icons/` and bulk-
 
 ## Server Info Tool (`get_server_info`)
 
-`make_server()` registers `get_server_info` (via `fastmcp_pvl_core.register_server_info_tool`) so operators can answer "is the latest fix actually deployed?" with a single MCP call. The default response carries `server_name`, `server_version`, and `core_version`.
+`make_server()` registers `get_server_info` (via `fastmcp_pvl_core.register_server_info_tool`) so operators can answer "is the latest fix actually deployed?" with a single MCP call. The default response carries `server_name`, `server_version`, `core_version`, the connection's `protocol`, and a `deployment` block that pvl-core derives from the tools a client can see: `read_only`, `hidden_tags`, `hidden_tools` and `operator_hidden_tools`. Nothing in this project configures it.
 
 For services that talk to a remote upstream (e.g. paperless, an HTTP API), wire the upstream version inside the `DOMAIN-UPSTREAM-START` / `DOMAIN-UPSTREAM-END` sentinel in `src/scholar_mcp/server.py`. Pass `upstream_version=` (a zero-arg callable returning a dict / str / None) and optionally `upstream_label="<service>"` (default `"upstream"`). The simplest pattern is a module-level upstream client (typically constructed from env vars at import time) whose version method is referenced from the callable — `CurrentContext()` is a FastMCP DI marker that only resolves inside parameter defaults, so it cannot be called directly from a zero-arg provider. The block is preserved across `copier update`.
+
+To report more than one block of your own, pass `extra_blocks={"<key>": provider, ...}` in the same sentinel; each provider is shaped and guarded like `upstream_version`, and a reserved key (`server_name`, `server_version`, `core_version`, `protocol`, `deployment`) raises at startup. A provider that reports on tool availability reads `fastmcp_pvl_core.list_visible_tools(mcp)`, the listing `deployment` is derived from, rather than listing tools itself, so the two blocks cannot disagree.
 
 ## Reaching the resolved config from a registrar
 
