@@ -2456,8 +2456,7 @@ ever carried the regressions; they are recorded here only because the
 fixes are otherwise invisible to <code>CHANGELOG.md</code>.</p>
 <p>A fourth issue surfaced from an actual release attempt rather than from
 review: publishing <code>v1.9.1-rc.0</code> to PyPI failed at the <code>Publish to PyPI</code>
-step with <code>InvalidDistribution: Invalid distribution metadata: '2.5' is
-not a valid metadata version</code>. Root-caused upstream as
+step with <code>InvalidDistribution: Invalid distribution metadata: '2.5' is not a valid metadata version</code>. Root-caused upstream as
 <a href="https://github.com/pvliesdonk/fastmcp-server-template/issues/479">fastmcp-server-template#479</a>:
 two template-owned pins encoded one invariant that nothing asserted:
 <code>pyproject.toml</code> left <code>hatchling</code> unbounded while <code>release.yml</code> pinned

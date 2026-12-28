@@ -2662,8 +2662,7 @@ independent retry ladder in each call
 <a href="https://github.com/pvliesdonk/scholar-mcp/pull/462">#462</a>). Separate server
 processes are not coordinated.</p>
 <p>For MCP callers, throttled work continues through the existing jobs system. A
-plain call promptly returns a handle with the reason <code>Semantic Scholar is
-throttling requests; work continues.</code> Poll <code>get_job_result</code>; the running body
+plain call promptly returns a handle with the reason <code>Semantic Scholar is throttling requests; work continues.</code> Poll <code>get_job_result</code>; the running body
 resumes from where it paused rather than restarting. With the default one-hour
 result TTL, retries may continue for 50 minutes before the job settles as
 <code>{"error":"rate_limited","retryable":true}</code>

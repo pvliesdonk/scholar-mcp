@@ -2513,8 +2513,7 @@ from the conversion, so a <code>use_vlm=true</code> conversion in which every VL
 call failed was reported as enriched and cached in the enriched file
 (<a href="https://github.com/pvliesdonk/scholar-mcp/issues/604">#604</a>). The server
 now checks what the enrichment returned. When every attempt failed, the
-result says <code>vlm_used: false</code> with <code>vlm_skip_reason:
-"vlm_enrichment_failed"</code>, the standard conversion is cached instead, and a
+result says <code>vlm_used: false</code> with <code>vlm_skip_reason: "vlm_enrichment_failed"</code>, the standard conversion is cached instead, and a
 later <code>use_vlm=true</code> call tries again
 (<a href="https://github.com/pvliesdonk/scholar-mcp/pull/910">#910</a>,
 <a href="../../use/pdf-conversion/#vlm-enrichment">VLM enrichment</a>).</p>

@@ -2447,8 +2447,7 @@ answer), or
 the EPO outcome for a patent (<code>not_found</code>, <code>epo_not_configured</code>,
 <code>rate_limited</code>, <code>epo_unavailable</code>, <code>invalid_patent_number</code>,
 <code>resolve_failed</code>).</p>
-<p>When nothing resolves, <code>{"error": "no_papers_resolved", "failed":
-[...], "errors": [{"identifier": ..., "reason": ...}, ...]}</code>. Other
+<p>When nothing resolves, <code>{"error": "no_papers_resolved", "failed": [...], "errors": [{"identifier": ..., "reason": ...}, ...]}</code>. Other
 failures return an error mapping.</p>
 <p>The key is <code>output</code> rather than <code>citations</code> because the CSL-JSON
 formatter emits its own <code>citations</code> key, which would collide.</p>

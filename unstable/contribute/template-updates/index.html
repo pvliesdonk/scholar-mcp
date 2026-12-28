@@ -2467,8 +2467,7 @@
 <h1 id="working-through-a-template-update">Working Through a Template Update<a class="headerlink" href="#working-through-a-template-update" title="Permanent link">&para;</a></h1>
 <p>This project is generated from
 <a href="https://github.com/pvliesdonk/fastmcp-server-template">fastmcp-server-template</a>
-and tracks it. Once a week the <code>copier-update</code> workflow runs <code>copier update
---trust</code> and opens a pull request on the <code>copier/update</code> branch. Automated
+and tracks it. Once a week the <code>copier-update</code> workflow runs <code>copier update --trust</code> and opens a pull request on the <code>copier/update</code> branch. Automated
 runs advance one template major at a time, so a project several majors
 behind sees one pull request per major, each with its own upgrade notes; a
 manual dispatch with an explicit <code>vcs_ref</code> jumps straight to a chosen
@@ -2516,13 +2515,11 @@ this project that says why it does not yet.</p>
    work; the conflict markers are the part of it the template also touched.
    Where a drifted file carries a conflict marker, the report shows which
    side of the hunk is local drift. If the report is missing or could not
-   be computed, run <code>uv run --script scripts/check_template_conformance.py --rev
-   origin/main --ref &lt;previous version&gt;</code> to produce it.</li>
+   be computed, run <code>uv run --script scripts/check_template_conformance.py --rev origin/main --ref &lt;previous version&gt;</code> to produce it.</li>
 <li>
 <p><strong>Resolve conflict markers.</strong> <code>copier update</code> runs a three-way merge and
    leaves diff3-style markers where a template change and a local change
-   collide: <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt; before updating</code> (the local side), <code>||||||| last
-   update</code> (the common base), <code>=======</code>, and <code>&gt;&gt;&gt;&gt;&gt;&gt;&gt; after updating</code> (the
+   collide: <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt; before updating</code> (the local side), <code>||||||| last update</code> (the common base), <code>=======</code>, and <code>&gt;&gt;&gt;&gt;&gt;&gt;&gt; after updating</code> (the
    template side). Resolving a hunk means keeping one side and deleting
    all four marker lines and the base block between <code>|||||||</code> and
    <code>=======</code>. Which side wins turns on whether the hunk is inside a sentinel
@@ -2585,8 +2582,7 @@ this project that says why it does not yet.</p>
    noise to ignore: the template ships these files as complete starting
    points, and corrections to them reach this project only this way.
 6. <strong>Refresh the lock file.</strong> <code>uv lock</code> after any floor change (the
-   upgrade notes say when), then <code>uv sync --all-extras --all-groups
-   --locked</code>.
+   upgrade notes say when), then <code>uv sync --all-extras --all-groups --locked</code>.
 7. <strong>Run the update gate.</strong> This is wider than the everyday gate, because
    an update can leave drift that only these checks see:</p>
 <div class="highlight"><pre><span></span><code>git<span class="w"> </span>diff<span class="w"> </span>--check
@@ -2604,8 +2600,7 @@ uv<span class="w"> </span>run<span class="w"> </span>mkdocs<span class="w"> </sp
 uv<span class="w"> </span>run<span class="w"> </span>pre-commit<span class="w"> </span>run<span class="w"> </span>--all-files
 uv<span class="w"> </span>run<span class="w"> </span>--script<span class="w"> </span>scripts/check_template_conformance.py
 </code></pre></div>
-<p>An MCP Apps project also runs <code>uv run python scripts/vendor_spa.py
-   --check</code>. The last command lists every template-owned file that still
+<p>An MCP Apps project also runs <code>uv run python scripts/vendor_spa.py --check</code>. The last command lists every template-owned file that still
    differs from the template outside its sentinel blocks; each one must
    have a Decay issue from step 4. CI runs the other checks on the pull
    request.
