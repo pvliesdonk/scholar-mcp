@@ -941,7 +941,7 @@ wheels = [
 
 [[package]]
 name = "diff-cover"
-version = "12.1.1"
+version = "12.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "chardet" },
@@ -949,9 +949,9 @@ dependencies = [
     { name = "pluggy" },
     { name = "pygments" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c7/b7/d65cf8a899acd3a7a35f2a66bd45a88b92992e8ad7940654b9a35a011e2a/diff_cover-12.1.1.tar.gz", hash = "sha256:2dae44f484a9c84a3d28358cdd588891bf2ce57a38178bb1377c57dff6a776a9", size = 115220, upload-time = "2026-12-30T03:14:30.839Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a9/68/d75c71210bd19ee9888762af62ded4c2e6404705c58c1dae6ed5124c08ac/diff_cover-12.1.2.tar.gz", hash = "sha256:a8488286c84a38f1bf7b3d9755475bb0e012faa883c190aeeb2cbc995c8f94c4", size = 115640, upload-time = "2026-12-30T19:25:28.075Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/81/4b/dbf4df3315ea38d4bd68cc3b84f65592e6a17998f419d887cc32d2fd0ad0/diff_cover-12.1.1-py3-none-any.whl", hash = "sha256:98474fc73f29dfb9f625a3cbe79735047ad463c63f76ba4b4fda88d2b415425a", size = 65348, upload-time = "2026-12-30T03:14:29.465Z" },
+    { url = "https://files.pythonhosted.org/packages/2f/48/5b495250f1fc9e641da60eb9c8d2bdcb57f0edf2e04e5764ce2f37acbbb8/diff_cover-12.1.2-py3-none-any.whl", hash = "sha256:cdd568676f7405a4c18298ceb1f46ee1462541f8eabd81e56b9f70ec2ee7b4ac", size = 65427, upload-time = "2026-12-30T19:25:26.945Z" },
 ]
 
 [[package]]
@@ -1901,16 +1901,30 @@ wheels = [
 ]
 
 [[package]]
-name = "mdformat-tables"
+name = "mdformat-gfm"
 version = "1.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
+    { name = "markdown-it-py" },
     { name = "mdformat" },
+    { name = "mdit-py-plugins" },
     { name = "wcwidth" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/64/fc/995ba209096bdebdeb8893d507c7b32b7e07d9a9f2cdc2ec07529947794b/mdformat_tables-1.0.0.tar.gz", hash = "sha256:a57db1ac17c4a125da794ef45539904bb8a9592e80557d525e1f169c96daa2c8", size = 6106, upload-time = "2024-08-23T23:41:33.413Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/56/6f/a626ebb142a290474401b67e2d61e73ce096bf7798ee22dfe6270f924b3f/mdformat_gfm-1.0.0.tar.gz", hash = "sha256:d1d49a409a6acb774ce7635c72d69178df7dce1dc8cdd10e19f78e8e57b72623", size = 10112, upload-time = "2025-10-16T09:12:22.402Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2a/37/d78e37d14323da3f607cd1af7daf262cb87fe614a245c15ad03bb03a2706/mdformat_tables-1.0.0-py3-none-any.whl", hash = "sha256:94cd86126141b2adc3b04c08d1441eb1272b36c39146bab078249a41c7240a9a", size = 5104, upload-time = "2024-08-23T23:41:31.863Z" },
+    { url = "https://files.pythonhosted.org/packages/e6/18/6bc2189b744dd383cad03764f41f30352b1278d2205096f77a29c0b327ad/mdformat_gfm-1.0.0-py3-none-any.whl", hash = "sha256:7305a50efd2a140d7c83505b58e3ac5df2b09e293f9bbe72f6c7bee8c678b005", size = 10970, upload-time = "2025-10-16T09:12:21.276Z" },
+]
+
+[[package]]
+name = "mdit-py-plugins"
+version = "0.8.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "markdown-it-py" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/29/89/fdbd5e6b47375564709eacb00d1c546e5f707d2a4e834e40ba8e7f77460d/mdit_py_plugins-0.8.0.tar.gz", hash = "sha256:7a6e8cfb7e01906ea60ac6d81b2375090a06e32484fcf2f6aa55dd56b00c3c26", size = 56997, upload-time = "2026-12-16T17:23:38.819Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/14/48/4e237c2bdf843b527a6f5ef23681974335ff92653b5729290d9d44539916/mdit_py_plugins-0.8.0-py3-none-any.whl", hash = "sha256:f8a0ef23a46fd7f647512f9df77b66aefeabd9909ac0fa384ccfa5619c06f31d", size = 78930, upload-time = "2026-12-16T17:23:37.525Z" },
 ]
 
 [[package]]
@@ -2002,17 +2016,17 @@ wheels = [
 
 [[package]]
 name = "mkdocs-llmstxt"
-version = "0.5.1"
+version = "0.5.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "beautifulsoup4" },
     { name = "markdownify" },
     { name = "mdformat" },
-    { name = "mdformat-tables" },
+    { name = "mdformat-gfm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/72/f2/7a6002602398d3cb7ae787d6ae4ec1628da2b66dccc63a8c6bf2e606f94a/mkdocs_llmstxt-0.5.1.tar.gz", hash = "sha256:c890b3af4a9d0dad155bdca8cc632c778d9340e7b9d480142f26a7ea38a10862", size = 35791, upload-time = "2026-10-06T10:31:02.144Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/92/64/1f255cb2b89881d9837126937ac2f42f8483323385ea6662d1ff12eb632b/mkdocs_llmstxt-0.5.2.tar.gz", hash = "sha256:b6cf1c3bc421a9a10a88a89f72c3fe80432e59dc9b77b3916b32d5c29b6c2d68", size = 45517, upload-time = "2026-12-30T18:35:05.647Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/50/a0/6df8c83e574dccf7c38f37570353bf5fb23544dc626f985aa4cb17f65606/mkdocs_llmstxt-0.5.1-py3-none-any.whl", hash = "sha256:bc3ffa62f0e511159918554f18e9495d60b4fd704695704e9bdb3bf5985d745d", size = 15913, upload-time = "2026-10-06T10:31:00.989Z" },
+    { url = "https://files.pythonhosted.org/packages/2e/f7/8554d1cec5fbd1e4b816048d5f9503bc8db7268e0ceded53caf995871915/mkdocs_llmstxt-0.5.2-py3-none-any.whl", hash = "sha256:c54b1fc39812fb5b840b7af9fb8532afb4da7c9cbeb5982ef82d1c4f8f703c57", size = 19609, upload-time = "2026-12-30T18:35:03.757Z" },
 ]
 
 [[package]]
@@ -3650,7 +3664,7 @@ wheels = [
 
 [[package]]
 name = "typer"
-version = "0.33.0"
+version = "0.34.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "annotated-doc" },
@@ -3660,9 +3674,9 @@ dependencies = [
     { name = "shellingham" },
     { name = "typing-extensions", marker = "python_full_version < '3.13'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/6a/eb/6d22c1ff20748ec08bc77d92c6b02307448ca382d32c53f11cf898dce6c9/typer-0.33.0.tar.gz", hash = "sha256:efef0de082a72f37737f68075b41218c9445c7271b79be0f177a7195e7ffc37b", size = 217804, upload-time = "2026-12-30T13:36:28.535Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f3/46/5ead6e38b6db53bc6624babc33d599a1823e2f8176bc65bac179a91d0130/typer-0.34.0.tar.gz", hash = "sha256:61cb083a192423e053bdf341f0d52b65112bf057681fffec5874fc4a301d19b9", size = 218644, upload-time = "2026-12-30T18:08:26.943Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6a/74/6b3b3586ebfc4a28faedf7ee8ca1c267913f51a9d781b712443b790f63b4/typer-0.33.0-py3-none-any.whl", hash = "sha256:d4c1e13f5b76f7f97fd678f7da7fcefa7ec7c30a11e81715b33fbed97491e691", size = 125766, upload-time = "2026-12-30T13:36:27.255Z" },
+    { url = "https://files.pythonhosted.org/packages/f9/aa/b6e0a8ca043ccafae2ec246d2dcc792c841ebfd3d724ce405cce590f232e/typer-0.34.0-py3-none-any.whl", hash = "sha256:68f2838437a9b34d51124d1959c34980bb04f7bd572741a870f400cf57437188", size = 126141, upload-time = "2026-12-30T18:08:25.691Z" },
 ]
 
 [[package]]
