@@ -941,7 +941,7 @@ wheels = [
 
 [[package]]
 name = "diff-cover"
-version = "12.1.0"
+version = "12.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "chardet" },
@@ -949,9 +949,9 @@ dependencies = [
     { name = "pluggy" },
     { name = "pygments" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ef/55/b4db15108a731265014c083d32244e5b7d88d5785f86e89a0dcea6c2f373/diff_cover-12.1.0.tar.gz", hash = "sha256:66dc744196ee2ee1128a6094da27b57d5cdb5ed0780642345195f171063a6085", size = 115061, upload-time = "2026-12-29T04:51:45.485Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c7/b7/d65cf8a899acd3a7a35f2a66bd45a88b92992e8ad7940654b9a35a011e2a/diff_cover-12.1.1.tar.gz", hash = "sha256:2dae44f484a9c84a3d28358cdd588891bf2ce57a38178bb1377c57dff6a776a9", size = 115220, upload-time = "2026-12-30T03:14:30.839Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/96/37/e1b464bf3634d6afb05f428e96e59f877292c23fe06b14e750912c9d4c49/diff_cover-12.1.0-py3-none-any.whl", hash = "sha256:38489ab2596970f96bd37fa8a7e9b6832d74e23983c631cfe5f278f35f1875c1", size = 65314, upload-time = "2026-12-29T04:51:44.586Z" },
+    { url = "https://files.pythonhosted.org/packages/81/4b/dbf4df3315ea38d4bd68cc3b84f65592e6a17998f419d887cc32d2fd0ad0/diff_cover-12.1.1-py3-none-any.whl", hash = "sha256:98474fc73f29dfb9f625a3cbe79735047ad463c63f76ba4b4fda88d2b415425a", size = 65348, upload-time = "2026-12-30T03:14:29.465Z" },
 ]
 
 [[package]]
@@ -3650,7 +3650,7 @@ wheels = [
 
 [[package]]
 name = "typer"
-version = "0.31.0"
+version = "0.31.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "annotated-doc" },
@@ -3659,9 +3659,9 @@ dependencies = [
     { name = "rich" },
     { name = "shellingham" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/38/03/30a93a44bdb210960b829f15dc72d0d1bfc0622f714836c72cedc5f517ad/typer-0.31.0.tar.gz", hash = "sha256:5ed6a7257c9486c9e0cbb9336550c675588d2c8f10e87283b86ec81f9eb84804", size = 215642, upload-time = "2026-12-29T15:11:33.65Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f3/2c/11da05a5406c622bf10b220824d1ed1ab7bb71c354d7db32ecdd30629d61/typer-0.31.1.tar.gz", hash = "sha256:522f4f38e1ce9cc6a64a0b101e8cba74f24b474c31d9c499fcd5949ace805685", size = 215922, upload-time = "2026-12-29T23:34:52.936Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/57/1d/11690b4d33d0affe16fc0f5b667bfd252eb92a0f39ec06cad4e3e29242fb/typer-0.31.0-py3-none-any.whl", hash = "sha256:682aa9814dfd4ded6cea33343fcdf0a590bcd8936b7d8b2f3f84a1ce07021a8c", size = 124762, upload-time = "2026-12-29T15:11:32.048Z" },
+    { url = "https://files.pythonhosted.org/packages/49/04/effbb330d1ff4ee6a35ce8ef2ea09465ac7cc0f19c2fd055d661162b6d7b/typer-0.31.1-py3-none-any.whl", hash = "sha256:b5a177de8d2ecbb324e8793eaca60cfb7e732b50c07ccdaa6951874c3a954208", size = 124785, upload-time = "2026-12-29T23:34:51.638Z" },
 ]
 
 [[package]]
